@@ -17,17 +17,20 @@ import type {
   DataDodani,
   DataFinance,
   DataKlienti,
+  DataKombinace,
   DataKomunikace,
   DataKontakt,
   DataKvalita,
   DataLide,
   DataMoznosti,
+  DataNavazani,
   DataPipeline,
   DataPrognoza,
   DataRada,
   DataRadky,
   DataSouhrn,
   DataTrychtyr,
+  VolbyNavazani,
   DuvodOdmitnutiKod,
   FazeOdmitnuti,
   FiltryMlceni,
@@ -175,6 +178,20 @@ export const BEZ_073_LIDE = 'Součty víc lidí server ještě neumí (chybí na
  * funkce prehled_*). Přehled pak ukáže chybu s touhle větou, nikdy ukázková data místo skutečných (koordinátor 18. 11. 2026).
  */
 export const BEZ_073_PREHLED = 'Přehled potřebuje migraci 073. Server ji zatím nemá, takže čísla Přehledu ještě nejdou ukázat.';
+/**
+ * Migrace 087 (Pavlovy reporty, Pavel 25. 11. 2026, Albert 26. 11. 2026): bloky Kombinace a Navázání po návrhu proti serveru, který
+ * má 073, ale ještě ne 087 (PGRST202 = prehledRpc hodí BEZ_073_PREHLED). Blok pak ukáže tuhle větu, nikdy ukázková data.
+ */
+export const BEZ_087_PREHLED = 'Tahle část Přehledu potřebuje migraci 087. Server ji zatím nemá, takže ji ještě nejde ukázat.';
+/** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
+async function prehled087<T>(volani: Promise<T>): Promise<T> {
+  try {
+    return await volani;
+  } catch (e) {
+    if (e instanceof Error && e.message === BEZ_073_PREHLED) throw new Error(BEZ_087_PREHLED);
+    throw e;
+  }
+}
 /** Volání funkce Přehledu (073): PGRST202 = BEZ_073_PREHLED, jiná chyba projde doslova. */
 async function prehledRpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
   try {
@@ -997,6 +1014,19 @@ export const supabaseApi: Api = {
   },
   async prehledDefinice(token: string): Promise<PrehledObalka<DataDefinice>> {
     return prehledRpc('prehled_definice', { p_token: token });
+  },
+  // Pavlovy reporty (migrace 087): přes prehledRpc (kontrola 271), server bez 087 = BEZ_087_PREHLED; parametry doslova jako server
+  async prehledKombinace(token: string, filtr: PrehledFiltrVstup | null = null): Promise<PrehledObalka<DataKombinace>> {
+    return prehled087(prehledRpc('prehled_kombinace', { p_token: token, p_filtr: filtr }));
+  },
+  async prehledNavazani(
+    token: string,
+    filtr: PrehledFiltrVstup | null = null,
+    volby: Partial<VolbyNavazani> | null = null,
+    kurzor: string | null = null,
+    limit = 50
+  ): Promise<PrehledObalka<DataNavazani>> {
+    return prehled087(prehledRpc('prehled_navazani', { p_token: token, p_filtr: filtr, p_volby: volby, p_kurzor: kurzor, p_limit: limit }));
   },
 
   // Přehled vedení, nastavení (migrace 072, úkol 14b, kontrakt §4.3 až §4.5): parametry doslova jako server; seznam bez řádků

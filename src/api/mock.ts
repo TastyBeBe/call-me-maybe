@@ -16,6 +16,15 @@ import type {
   DataDodani,
   DataFinance,
   DataKlienti,
+  DataKombinace,
+  DataNavazani,
+  PoctyKombinace,
+  RadekKombinace,
+  RadekNavazani,
+  SablonaZdroj,
+  SkupinaNavazani,
+  VolbyNavazani,
+  ZnamkaNavazani,
   DataKomunikace,
   DataKontakt,
   DataKvalita,
@@ -6726,6 +6735,223 @@ function otiskFiltru(s: string): string {
   return (h >>> 0).toString(36);
 }
 /** prehled_radky (§5.15): pevné pořadí, stránky po limit řádků s kurzorem. */
+/* ---- Pavlovy reporty (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026; spec docs/superpowers/specs/2026-11-28-pavel-reporty-design.md
+   §2 a §3): kombinace a navázání po návrhu jako server. Demo nemá záznamy šablon webu ani testovací kontakty: šablonu dostane kontakt
+   s návrhem podle id (sablonaDemo; každý pátý bez šablony, ať je vidět „bez šablony“), testovacích je 0, joby automatizace demo nevede. ---- */
+const SLOUPCE_KOMBINACE: DataKombinace['sloupce'] = {
+  navrhy: 'Klienti, kterým v období odešel první návrh webu (bez testovacích kontaktů).',
+  odpovedelo: 'Odpověděli po návrhu: hovor s výsledkem, lidská zpráva v Gmailu, jinak poslední odpověď klienta. Odpověď může být i odmítnutí; za zájem se nepočítá.',
+  odpovedi_neznamo: 'Odpověď nejde zjistit: stav k datu u návrhu, který Gmail nepokrývá a po kterém do té doby nebyl hovor.',
+  zajem: 'Doložený zájem po návrhu: hovor s výsledkem „Mají zájem“ nebo zápis „Zavolal/a jsem“ s výsledkem „Chce web“.',
+  upravy: 'Po návrhu se dostal do stavu „Úpravy ve výrobě“ (chtěl úpravy). Stav, ne potvrzený zájem.',
+  prodano: 'Prodáno k datu (pravidlo Přehledu: stav Schváleno a dál).',
+  odmitlo: 'Stav k datu Odmítnuto.',
+  osoba: 'Komu se návrh připíše podle atribuce filtru (výchozí: poslední hovor se zájmem); bez doloženého volajícího = nikdo.',
+  sablona: 'Dnešní záznam šablony webu (architekti, obory, chaty), ne historický stav při odeslání; chybí = bez šablony.',
+  varianta: 'Dnešní varianta: u architektů kresba úvodu, u oborů varianta, barva, podtyp a úvod, u chat řada šablon.',
+  bez_sablony: 'Návrhy bez zapsané šablony (údaj chybí, nedopočítává se).',
+  web_upraven_po_navrhu: 'Záznam webu se změnil po prvním návrhu; nemusí to být změna šablony.',
+  zmena_webu_neznama: 'U chat a návrhů bez šablony se změna záznamu webu nezaznamenává.',
+  jiny_vzhled_odeslan: 'Po návrhu odešel jiný vzhled webu (druhá šablona).',
+  web_zrusen: 'Náhled webu byl později zrušen.',
+};
+const POPIS_KOMBINACI = 'Pozorování, ne důkaz účinku šablony ani volajícího. Šablona a varianta jsou dnešní záznam webu; odpověď může být i odmítnutí, zájem je jen doložený po návrhu.';
+const POPIS_NAVAZANI = 'Úplný seznam klientů po prvním návrhu (bez testovacích kontaktů). Období filtru se nepoužije; skupina říká, jestli navázat, napřed ověřit, nebo nenavazovat. Jen pro dnešek.';
+/** Šablona dema k návrhu (na serveru dnešní architekt_weby, obor_weby nebo web_sablony). */
+function sablonaDemo(c: Kontakt): { zdroj: SablonaZdroj; sablona: string; varianta: Record<string, string | number | null>; text: string } | null {
+  if (c.id % 5 === 0) return null;
+  const s = segmentOf(c);
+  if (s === 'chata') return { zdroj: 'web_sablony', sablona: ['02 chata-hradek', '06 u-pohodare', '12 viktorka'][c.id % 3], varianta: { rodina: 'stara' }, text: 'stará řada' };
+  if (s === 'architekt') { const k = 1 + (c.id % 3); return { zdroj: 'architekt_weby', sablona: String(13 + (c.id % 4)).padStart(2, '0'), varianta: { kresba: k }, text: `kresba ${k}` }; }
+  const foto = c.id % 2 === 0;
+  return { zdroj: 'obor_weby', sablona: `0${1 + (c.id % 3)}-demo${foto ? '-foto' : ''}`, varianta: { varianta: 1, barva: 'V0', podtyp: 'obecny', uvod: foto ? 'foto' : 'kresba' },
+    text: `1/V0, obecny, ${foto ? 'úvod s fotkou' : 'úvod s kresbou'}` };
+}
+/** Doložený zájem po návrhu do kMs (087 app_prehled_zajem_po_navrhu): hovor „Mají zájem“ nebo dovolání „Chce web“; odpověď nikdy. */
+function zajemPoNavrhu(c: Kontakt, kMs: number): boolean {
+  const n = casMs(navrhAt(c));
+  if (n === null) return false;
+  return callLog.some((l) => l.kontakt_id === c.id && l.outcome === 'zajem' && Date.parse(l.created_at) > n && Date.parse(l.created_at) <= kMs)
+    || oznaceniRadky.some((o) => o.kontakt_id === c.id && o.vysledek === 'chce_web' && !!o.zavolano_at && Date.parse(o.zavolano_at) > n && Date.parse(o.zavolano_at) <= kMs);
+}
+const podil6 = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 1e6) / 1e6 : null);
+interface JednotkaKombinace { c: Kontakt; at: string; osoba: number | null; sab: ReturnType<typeof sablonaDemo>; odp: boolean | null; zajem: boolean; upravy: boolean; prodano: boolean; odmitlo: boolean }
+function poctyKombinace(j: JednotkaKombinace[], znamy: boolean): PoctyKombinace {
+  const n = j.length;
+  const nez = j.filter((u) => u.odp === null).length;
+  const pocet = (f: (u: JednotkaKombinace) => boolean) => j.filter(f).length;
+  const casy = j.map((u) => u.at).sort();
+  return {
+    navrhy: n, odpovedelo: pocet((u) => u.odp === true), odpovedi_neznamo: nez, zajem: pocet((u) => u.zajem),
+    upravy: znamy ? pocet((u) => u.upravy) : null, prodano: znamy ? pocet((u) => u.prodano) : null, odmitlo: znamy ? pocet((u) => u.odmitlo) : null,
+    podil_odpovedi: podil6(pocet((u) => u.odp === true), n - nez), podil_zajmu: podil6(pocet((u) => u.zajem), n), podil_prodeje: znamy ? podil6(pocet((u) => u.prodano), n) : null,
+    bez_sablony: pocet((u) => u.sab === null), web_upraven_po_navrhu: 0, zmena_webu_neznama: pocet((u) => u.sab === null || u.sab.zdroj === 'web_sablony'),
+    jiny_vzhled_odeslan: 0, web_zrusen: 0, prvni_navrh_at: casy[0] ?? null, posledni_navrh_at: casy[casy.length - 1] ?? null,
+  };
+}
+/** prehled_kombinace (087): kohorta prvních návrhů období, lidé podle atribuce, šablona dema, odpověď ≠ zájem. */
+function prehledKombinaceMock(me: MockUser, vstup: unknown): PrehledObalka<DataKombinace> {
+  const x = kontextPrehledu(me, vstup);
+  const znamy = !stavNeznamy(x);
+  const jednotky: JednotkaKombinace[] = kontakty.flatMap((c) => {
+    const at = navrhAt(c);
+    if (!at || !x.vObdobi(at) || !x.sedi(c)) return [];
+    const osoba = x.osoba(c);
+    if (!x.lidi(osoba)) return [];
+    const n = Date.parse(at);
+    const hovor = callLog.some((l) => l.kontakt_id === c.id && l.outcome !== 'nedovolano' && Date.parse(l.created_at) > n && Date.parse(l.created_at) <= x.kMs);
+    const gmail = PREHLED_ZPRAVY.some((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && Date.parse(z.prijato_at) > n && Date.parse(z.prijato_at) <= x.kMs);
+    const lcr = !x.f.k_datu && !!c.last_client_reply_at && Date.parse(c.last_client_reply_at) > n;
+    const stav = stavKDatu(c, x.kMs) ?? c.status;
+    return [{
+      c, at, osoba, sab: sablonaDemo(c), odp: hovor || gmail || lcr ? true : x.f.k_datu ? null : false, zajem: zajemPoNavrhu(c, x.kMs),
+      upravy: stav === 'upravy_ve_vyrobe' || HISTORIE_STAVU.some((h) => h.kontakt_id === c.id && h.nova === 'upravy_ve_vyrobe' && Date.parse(h.at) > n && Date.parse(h.at) <= x.kMs),
+      prodano: PRODANO_STAVY.includes(stav), odmitlo: skupinaStavu(stav) === 'ztraceno',
+    }];
+  });
+  const skupiny = new Map<string, JednotkaKombinace[]>();
+  for (const u of jednotky) {
+    const k = JSON.stringify([segmentOf(u.c), u.sab?.zdroj ?? null, u.sab?.sablona ?? null, u.sab?.varianta ?? null, u.osoba]);
+    skupiny.set(k, [...(skupiny.get(k) ?? []), u]);
+  }
+  const poradiSegmentu = (s: string) => (s === 'chata' ? 0 : s === 'architekt' ? 1 : 2 + (oborNikyMock.find((n) => n.klic === s)?.poradi ?? 99));
+  const nazevSegmentu = (s: string) => (s === 'chata' ? 'Chaty' : s === 'architekt' ? 'Architekti' : oborNikyMock.find((n) => n.klic === s)?.nazev ?? s);
+  const radky: RadekKombinace[] = [...skupiny.values()].map((v) => {
+    const u = v[0];
+    const s = segmentOf(u.c);
+    return { segment: s, nazev_segmentu: nazevSegmentu(s), sablona_zdroj: u.sab?.zdroj ?? null, sablona: u.sab?.sablona ?? null, varianta: u.sab?.varianta ?? null,
+      varianta_text: u.sab?.text ?? null, osoba: osobaPrehledu(u.osoba), ...poctyKombinace(v, znamy) };
+  });
+  const cmp = (a: string | null | undefined, b: string | null | undefined) => (a === b ? 0 : a === null || a === undefined ? 1 : b === null || b === undefined ? -1 : a < b ? -1 : 1);
+  radky.sort((a, b) => b.navrhy - a.navrhy || poradiSegmentu(a.segment) - poradiSegmentu(b.segment) || cmp(a.segment, b.segment) || cmp(a.sablona, b.sablona)
+    || cmp(a.varianta_text, b.varianta_text) || cmp(a.osoba?.display_name, b.osoba?.display_name) || (a.osoba?.user_id ?? 0) - (b.osoba?.user_id ?? 0));
+  const data: DataKombinace = { popis: POPIS_KOMBINACI, atribuce: x.f.atribuce, vylouceno_testu: 0, stavy_znamy: znamy, sloupce: SLOUPCE_KOMBINACE, radky,
+    soucet: poctyKombinace(jednotky, znamy) };
+  return obalkaPrehledu(x, data, ['hovory', 'dovolani', 'kontakty', 'prodeje', 'navrhy', 'historie', 'gmail'],
+    varovaniPrehledu(x, { historie: 'k_datu', zdroje: ['hovory', 'navrhy', 'dovolani'] }));
+}
+const SKUPINY_NAVAZANI_MOCK: SkupinaNavazani[] = ['k_navazani', 'overit', 'zakaznik', 'archiv', 'nenavazovat'];
+const NAZVY_SKUPIN_NAVAZANI: Record<SkupinaNavazani, string> = {
+  k_navazani: 'Navázat', overit: 'Napřed ověřit', zakaznik: 'Zákazník (už koupil)', archiv: 'Archiv (neozval se)', nenavazovat: 'Nenavazovat (odmítl, nekontaktovat, nerelevantní)',
+};
+/** Volby seznamu navázání jako 087 app_prehled_navazani_volby (věty doslova). */
+function volbyNavazani(v: unknown): VolbyNavazani {
+  if (v === null || v === undefined) return { skupina: null, znamka: null };
+  if (typeof v !== 'object' || Array.isArray(v)) fail('Neplatné volby: p_volby');
+  const o = v as Record<string, unknown>;
+  const cizi = Object.keys(o).filter((k) => k !== 'skupina' && k !== 'znamka').sort()[0];
+  if (cizi) fail(`Neplatné volby: ${cizi}`);
+  const pole = <T extends string>(klic: 'skupina' | 'znamka', povolene: readonly T[]): T[] | null => {
+    const h = o[klic];
+    if (h === null || h === undefined) return null;
+    if (!Array.isArray(h) || h.some((x) => typeof x !== 'string' || !povolene.includes(x as T))) fail(`Neplatné volby: ${klic}`);
+    const u = [...new Set(h as T[])].sort();
+    return u.length ? u : null;
+  };
+  return { skupina: pole('skupina', SKUPINY_NAVAZANI_MOCK), znamka: pole<ZnamkaNavazani>('znamka', ['A', 'B', 'C', 'bez']) };
+}
+/** Všechny řádky navázání teď (087 app_prehled_navazani_radky): skupina, řadicí klíč a řádek. */
+function radkyNavazaniMock(x: KontextPrehledu): { klic: string; radek: RadekNavazani }[] {
+  const ted = Date.now();
+  const akce = new Map(pripadyAkce(x).map((p) => [p.kontakt_id, p]));
+  const duvody = duvodyRadky();
+  return kontakty.flatMap((c) => {
+    const navrh = navrhAt(c);
+    if (!navrh || Date.parse(navrh) > ted || !x.sedi(c)) return [];
+    const vlastnik = x.osoba(c);
+    if (!x.lidi(vlastnik)) return [];
+    const ak = akce.get(c.id);
+    const hv = zavolatRadky.filter((z) => z.kontakt_id === c.id && z.stav === 'ceka').sort((a, b) => a.kdy.localeCompare(b.kdy) || a.id - b.id)[0];
+    const oz = oznaceniRadky.filter((o) => o.kontakt_id === c.id && !o.uzavreno_at).sort((a, b) => a.lhuta_do.localeCompare(b.lhuta_do) || a.id - b.id)[0];
+    const hl = callLog.filter((l) => l.kontakt_id === c.id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0];
+    const dvOzn = oznaceniRadky.filter((o) => o.kontakt_id === c.id && o.zavolano_at && o.vysledek).sort((a, b) => b.zavolano_at!.localeCompare(a.zavolano_at!))[0];
+    const dvBez = [...(dovolaniUspesna.get(c.id) ?? [])].sort().pop();
+    const dv = dvOzn && (!dvBez || dvOzn.zavolano_at! >= dvBez) ? { at: dvOzn.zavolano_at!, vysledek: dvOzn.vysledek } : dvBez ? { at: dvBez, vysledek: null } : null;
+    const od = duvody.filter((d) => d.kontakt_id === c.id).sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)[0];
+    const sl = (slevy.get(c.id) ?? []).map((e) => e.created_at).sort().pop();
+    const ko = kontrolaZapnuta.get(c.id) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
+    const keSchvaleni = navrhyKeKontrole.filter((n) => n.kontakt_id === c.id && n.stav === 'ceka').length;
+    const otazka = !!ak?.signaly.some((s) => s.kod === 'otazka');
+    const sk = skupinaStavu(c.status);
+    const duvodyOvereni = [
+      c.status === 'pozdeji' ? 'Klient se ozve později (stav Ozve se později).' : null,
+      c.status === 'pozastaveno' ? 'Klient je pozastavený.' : null,
+      c.status === 'eskalace' ? 'Klient je v eskalaci (čeká na Alberta nebo super admina).' : null,
+      ko?.pozastaveno_at ? 'Super admin klienta pozastavil (kontrola odpovědí).' : null,
+      otazka ? 'Otevřená otázka automatizace k tomuto klientovi.' : null,
+      sk !== 'otevrene' ? `Stav „${nazevStavu(c.status)}“ po návrhu: napřed ověřit.` : null,
+    ].filter((d): d is string => d !== null);
+    const skupina: SkupinaNavazani = sk === 'prodano' ? 'zakaznik' : sk === 'ztraceno' || sk === 'vyrazeno' ? 'nenavazovat' : sk === 'archiv' ? 'archiv'
+      : duvodyOvereni.length > 0 ? 'overit' : 'k_navazani';
+    const konecSlevy = sl ? new Date(Date.parse(sl) + SLEVA_PLATI_DNI * 86400000).toISOString() : null;
+    const dalsi = ak
+      ? { kod: ak.signaly[0].kod, text: ak.dalsi_krok, problem: ak.problem, termin: ak.termin, po_terminu: Date.parse(ak.termin) < ted, zdroj: ak.signal_zdroj }
+      : hv ? { kod: 'naplanovany_hovor', text: 'Zavolat (naplánovaný hovor)', problem: null, termin: hv.kdy, po_terminu: Date.parse(hv.kdy) < ted, zdroj: 'Naplánované hovory' }
+        : oz ? { kod: 'oznaceni', text: 'Zavolat (označeno k zavolání)', problem: null, termin: oz.lhuta_do, po_terminu: oz.lhuta_do < denPraha(new Date()), zdroj: 'Označení k zavolání' }
+          : c.status === 'sleva_nabidnuta' && konecSlevy
+            ? { kod: 'sleva_plati', text: 'Počkat na odpověď na nabídku za polovinu (platí 14 dní)', problem: null, termin: konecSlevy, po_terminu: Date.parse(konecSlevy) < ted, zdroj: 'Nabídky za polovinu' }
+            : null;
+    const terminMs = dalsi ? (dalsi.kod === 'oznaceni' ? zacatekDnePraha(dalsi.termin) : Date.parse(dalsi.termin)) : null;
+    const znamka = c.rating === 'A' || c.rating === 'B' || c.rating === 'C' ? c.rating : null;
+    const klic = [SKUPINY_NAVAZANI_MOCK.indexOf(skupina) + 1, terminMs === null ? '9'.repeat(16) : String(terminMs).padStart(16, '0'),
+      znamka ? ['A', 'B', 'C'].indexOf(znamka) + 1 : 4, String(c.id).padStart(19, '0')].join('|');
+    const pr = prehledy.get(c.id)?.prehled;
+    const radek: RadekNavazani = {
+      kontakt_id: c.id, jmeno: jmenoKontaktu(c), segment: segmentOf(c), nazev_segmentu: segmentOf(c) === 'chata' ? 'Chaty' : segmentOf(c) === 'architekt' ? 'Architekti' : oborNikyMock.find((n) => n.klic === segmentOf(c))?.nazev ?? segmentOf(c),
+      status: c.status, nazev_stavu: nazevStavu(c.status), skupina, nazev_skupiny: NAZVY_SKUPIN_NAVAZANI[skupina], duvody_overeni: skupina === 'overit' ? duvodyOvereni : [],
+      znamka, hvezda: !!c.hvezda_at, priznak: c.flag_kind ?? null, nahled_url: c.live_url ?? null, jiny_vzhled_url: null,
+      vlastnik: osobaPrehledu(vlastnik), spravuje: osobaPrehledu(pripsanyClovek(c, 'spravuje', ted)),
+      navrh_at: navrh, status_od: c.status_changed_at ?? null, posledni_klient_at: c.last_client_reply_at ?? null, posledni_my_at: c.last_our_reply_at ?? null,
+      naposled: !c.last_client_reply_at && !c.last_our_reply_at ? null : !c.last_our_reply_at || (!!c.last_client_reply_at && c.last_client_reply_at > c.last_our_reply_at) ? 'klient' : 'my',
+      klient_psal_po_navrhu: !!c.last_client_reply_at && Date.parse(c.last_client_reply_at) > Date.parse(navrh), zajem_po_navrhu: zajemPoNavrhu(c, ted),
+      posledni_hovor: hl ? { at: hl.created_at, vysledek: hl.outcome, osoba: osobaPrehledu(hl.user_id) } : null,
+      posledni_dovolani: dv,
+      dalsi_krok: dalsi,
+      ukoly: {
+        naplanovany_hovor: hv ? { kdy: hv.kdy, osoba: osobaPrehledu(hv.user_id), poznamka: bezKontaktu(hv.poznamka) } : null,
+        oznaceni: oz ? { kategorie: oz.kategorie, lhuta_do: oz.lhuta_do, pokusy: oz.pokusy, posledni_pokus_at: oz.posledni_pokus_at } : null,
+        ke_schvaleni: keSchvaleni, automatizace_pracuje: false, otazka,
+      },
+      odmitnuti: od ? { faze: od.faze, duvod: od.duvod, nazev: DUVODY_ODMITNUTI.find((d) => d.kod === od.duvod)?.text ?? null, at: od.at } : null,
+      kontrola_odpovedi: { zapnuta: !!ko, pozastaveno_at: ko?.pozastaveno_at ?? null },
+      prehled: pr ? { ted: bezKontaktu(pr.ted ?? null), klient_chce: (pr.klient_chce ?? []).map((k) => bezKontaktu(k.text) ?? ''), pozor: (pr.pozor ?? []).map((k) => bezKontaktu(k.text) ?? ''),
+        at: (c as { prehled_at?: string | null }).prehled_at ?? null } : null,
+    };
+    return [{ klic, radek }];
+  });
+}
+/** prehled_navazani (087): stránka v pořadí skupina, termín, známka, id; kurzor vázaný na filtr a volby; s k_datu prázdný seznam. */
+function prehledNavazaniMock(me: MockUser, vstup: unknown, volbyVstup: unknown, kurzor: unknown, limit: unknown): PrehledObalka<DataNavazani> {
+  const x = kontextPrehledu(me, vstup);
+  const volby = volbyNavazani(volbyVstup);
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 200) fail(`Neplatný limit: ${String(limit)} (povoleno 1 až 200).`);
+  const otisk = JSON.stringify([x.f, volby]);
+  let od: string | null = null;
+  if (kurzor !== undefined && kurzor !== null) {
+    type KurzorNavazani = { v?: unknown; z?: unknown; h?: unknown; p?: unknown };
+    let k: KurzorNavazani | null;
+    try {
+      k = typeof kurzor === 'string' ? (JSON.parse(atob(kurzor)) as KurzorNavazani) : null;
+    } catch {
+      k = null;
+    }
+    if (!k || k.v !== 1 || k.z !== 'navazani' || typeof k.h !== 'string' || typeof k.p !== 'string') fail('Neplatný kurzor.');
+    if (k.h !== otisk) fail('Kurzor patří k jinému filtru nebo zdroji; načtěte řádky znovu od začátku.');
+    od = k.p;
+  }
+  const zdroje: ZdrojKlicPrehledu[] = ['hovory', 'dovolani', 'kontakty', 'navrhy', 'gmail', 'duvody', 'oznaceni', 'zavolat'];
+  if (x.f.k_datu) return obalkaPrehledu(x, { popis: POPIS_NAVAZANI, radky: [], celkem: null, pocty: null, dalsi_kurzor: null, volby }, zdroje, varovaniPrehledu(x));
+  const zn = volby.znamka;
+  const sk = volby.skupina;
+  const z = radkyNavazaniMock(x).filter((r) => !zn || zn.includes(r.radek.znamka ?? 'bez'));
+  const s = z.filter((r) => !sk || sk.includes(r.radek.skupina)).sort((a, b) => (a.klic < b.klic ? -1 : a.klic > b.klic ? 1 : 0));
+  const zbytek = s.filter((r) => od === null || r.klic > od);
+  const stranka = zbytek.slice(0, limit);
+  const dalsi = zbytek.length > limit ? btoa(JSON.stringify({ v: 1, z: 'navazani', h: otisk, p: stranka[stranka.length - 1].klic })) : null;
+  const pocty = Object.fromEntries(SKUPINY_NAVAZANI_MOCK.map((g) => [g, z.filter((r) => r.radek.skupina === g).length])) as Record<SkupinaNavazani, number>;
+  return obalkaPrehledu(x, { popis: POPIS_NAVAZANI, radky: stranka.map((r) => r.radek), celkem: s.length, pocty, dalsi_kurzor: dalsi, volby }, zdroje, varovaniPrehledu(x));
+}
+
 function prehledRadkyMock(me: MockUser, zdroj: unknown, vstup: unknown, kurzor: unknown, limit: unknown): PrehledObalka<DataRadky> {
   const x = kontextPrehledu(me, vstup, true);
   if (typeof zdroj !== 'string' || !ZDROJE_RADKU.includes(zdroj as RadkyZdroj)) fail(`Neplatný zdroj řádků: ${String(zdroj)}. Povolené: ${ZDROJE_RADKU.join(', ')}.`);
@@ -9309,6 +9535,11 @@ const mockApiZaklad: Api = {
   },
   async prehledKontakt(token: string, kontaktId: number) { await delay(); return prehledKontaktMock(auth(token), kontaktId); },
   async prehledDefinice(token: string) { await delay(); return prehledDefiniceMock(auth(token)); },
+  async prehledKombinace(token: string, filtr: PrehledFiltrVstup | null = null) { await delay(); return prehledKombinaceMock(auth(token), filtr); },
+  async prehledNavazani(token: string, filtr: PrehledFiltrVstup | null = null, volby: Partial<VolbyNavazani> | null = null, kurzor: string | null = null, limit = 50) {
+    await delay();
+    return prehledNavazaniMock(auth(token), filtr, volby, kurzor, limit);
+  },
 
   // Přehled vedení, nastavení (migrace 072, úkol 14b): napřed relace a stráž super admina, pak parametry (R3); bez obálky
   async nakladySeznam(token: string) { await delay(); superNastaveni(token); return nakladySeznamMock(); },

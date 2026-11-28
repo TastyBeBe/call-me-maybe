@@ -6708,3 +6708,29 @@ table.kontakty.kompakt .mlceni-bunka > * {
   margin: 4px 0;
   overflow-wrap: anywhere;
 }
+
+/* Pavlovy reporty (migrace 087, 28. 11. 2026): čipy bloku Navázání po návrhu, tlačítko karty klienta v řádku, definice sloupců Kombinací */
+.navazani-volby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.navazani-volby .segmented {
+  flex-wrap: wrap;
+}
+.navazani-karta {
+  display: block;
+  margin-top: 6px;
+}
+.prehled-definice-sloupcu {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.prehled-definice-sloupcu dt {
+  font-weight: 700;
+}
+.prehled-definice-sloupcu dd {
+  margin: 0 0 0 12px;
+}

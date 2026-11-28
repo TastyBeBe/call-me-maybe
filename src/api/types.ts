@@ -1633,6 +1633,126 @@ export interface DataAkce {
   souhrn: { pripadu: number | null; podle_signalu: { kod: SignalKod; nazev: string; n: number }[] };
 }
 
+/* ---- Pavlovy reporty (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026; spec docs/superpowers/specs/2026-11-28-pavel-reporty-design.md
+   §3): kombinace segment × šablona × varianta × volající a úplný seznam navázání po návrhu. Jen super admin (strážce první na serveru,
+   v appce jen ve stránce Přehledu); pravidla z 073 (kohorta návrhů, odpověď, atribuce, prodej, akční seznam). ---- */
+export type SablonaZdroj = 'architekt_weby' | 'obor_weby' | 'web_sablony';
+/** Počty kombinace (řádek i součet): odpověď může být i odmítnutí a za zájem se nepočítá; null = k datu neznámé, nikdy 0. */
+export interface PoctyKombinace {
+  navrhy: number;
+  odpovedelo: number;
+  odpovedi_neznamo: number;
+  zajem: number;
+  upravy: number | null;
+  prodano: number | null;
+  odmitlo: number | null;
+  podil_odpovedi: number | null;
+  podil_zajmu: number | null;
+  podil_prodeje: number | null;
+  bez_sablony: number;
+  web_upraven_po_navrhu: number;
+  zmena_webu_neznama: number;
+  jiny_vzhled_odeslan: number;
+  web_zrusen: number;
+  prvni_navrh_at: string | null;
+  posledni_navrh_at: string | null;
+}
+export interface RadekKombinace extends PoctyKombinace {
+  segment: string;
+  nazev_segmentu: string;
+  /** odkud je šablona (dnešní záznam webu); null = bez šablony */
+  sablona_zdroj: SablonaZdroj | null;
+  sablona: string | null;
+  /** architekti {kresba}, obory {varianta, barva, podtyp, uvod}, chaty {rodina}; null = bez šablony */
+  varianta: Record<string, string | number | null> | null;
+  varianta_text: string | null;
+  /** komu se návrhy řádku připíšou podle atribuce filtru; null = bez doloženého volajícího */
+  osoba: OsobaPrehledu | null;
+}
+export type SloupecKombinace =
+  | 'navrhy' | 'odpovedelo' | 'odpovedi_neznamo' | 'zajem' | 'upravy' | 'prodano' | 'odmitlo' | 'osoba' | 'sablona' | 'varianta'
+  | 'bez_sablony' | 'web_upraven_po_navrhu' | 'zmena_webu_neznama' | 'jiny_vzhled_odeslan' | 'web_zrusen';
+/** data funkce prehled_kombinace. */
+export interface DataKombinace {
+  popis: string;
+  atribuce: AtribucePrehledu;
+  /** testovací kontakty (obor_udaje.test, architekt_udaje.test) vyřazené z kohorty */
+  vylouceno_testu: number;
+  /** stav k datu je známý (bez k_datu vždy; před historií stavů false a upravy, prodano, odmitlo jsou null) */
+  stavy_znamy: boolean;
+  sloupce: Record<SloupecKombinace, string>;
+  radky: RadekKombinace[];
+  soucet: PoctyKombinace;
+}
+export type SkupinaNavazani = 'k_navazani' | 'overit' | 'zakaznik' | 'archiv' | 'nenavazovat';
+export type ZnamkaNavazani = 'A' | 'B' | 'C' | 'bez';
+/** Volby seznamu navázání (normalizované serverem): null = všechny skupiny a známky. */
+export interface VolbyNavazani {
+  skupina: SkupinaNavazani[] | null;
+  znamka: ZnamkaNavazani[] | null;
+}
+export interface DalsiKrokNavazani {
+  /** signál akčního seznamu (SignalKod), naplanovany_hovor, oznaceni nebo sleva_plati */
+  kod: string;
+  text: string;
+  problem: string | null;
+  /** okamžik, u označení jen den RRRR-MM-DD */
+  termin: string;
+  po_terminu: boolean;
+  zdroj: string;
+}
+export interface RadekNavazani {
+  kontakt_id: number;
+  jmeno: string;
+  segment: string;
+  nazev_segmentu: string;
+  status: StavPrehledu;
+  nazev_stavu: string;
+  skupina: SkupinaNavazani;
+  nazev_skupiny: string;
+  /** proč napřed ověřit (jen ve skupině overit) */
+  duvody_overeni: string[];
+  znamka: 'A' | 'B' | 'C' | null;
+  hvezda: boolean;
+  priznak: FlagKind | null;
+  nahled_url: string | null;
+  jiny_vzhled_url: string | null;
+  /** kdo klienta vede podle atribuce filtru (jako akční seznam) */
+  vlastnik: OsobaPrehledu | null;
+  /** current last_caller (atribuce spravuje) */
+  spravuje: OsobaPrehledu | null;
+  navrh_at: string;
+  status_od: string | null;
+  posledni_klient_at: string | null;
+  posledni_my_at: string | null;
+  naposled: 'klient' | 'my' | null;
+  klient_psal_po_navrhu: boolean;
+  zajem_po_navrhu: boolean;
+  posledni_hovor: { at: string; vysledek: string; osoba: OsobaPrehledu | null } | null;
+  posledni_dovolani: { at: string; vysledek: string | null } | null;
+  dalsi_krok: DalsiKrokNavazani | null;
+  ukoly: {
+    naplanovany_hovor: { kdy: string; osoba: OsobaPrehledu | null; poznamka: string | null } | null;
+    oznaceni: { kategorie: string; lhuta_do: string; pokusy: number; posledni_pokus_at: string | null } | null;
+    ke_schvaleni: number;
+    automatizace_pracuje: boolean;
+    otazka: boolean;
+  };
+  odmitnuti: { faze: FazeOdmitnuti; duvod: DuvodOdmitnutiKod; nazev: string | null; at: string } | null;
+  kontrola_odpovedi: { zapnuta: boolean; pozastaveno_at: string | null };
+  prehled: { ted: string | null; klient_chce: string[]; pozor: string[]; at: string | null } | null;
+}
+/** data funkce prehled_navazani: stránka řádků; se zadaným k_datu prázdná s celkem a počty null. */
+export interface DataNavazani {
+  popis: string;
+  radky: RadekNavazani[];
+  celkem: number | null;
+  /** počty po skupinách po volbě známky (čipy) */
+  pocty: Record<SkupinaNavazani, number> | null;
+  dalsi_kurzor: string | null;
+  volby: VolbyNavazani;
+}
+
 /* prehled_radky (§5.15): řádek podle zdroje (pole zdroj); klíče doslova jako §7 Radek*. ⚠ Úkol 14c (kontrakt §5.15 a §9 5b,
    AMENDED 2026-11-19): volné texty řádků (cena_web, cena_text, popis, poznamka, text) jsou bez telefonu a e-mailu (R20: adresa
    „[e-mail]“, číslo s aspoň 9 číslicemi „[telefon]“), CenaRozbor se dál čte z původního textu */
@@ -2259,6 +2379,13 @@ export interface Api {
   prehledKontakt(token: string, kontaktId: number): Promise<PrehledObalka<DataKontakt>>;
   /** Katalog metrik a registry (§5.17); appka ho drží podle definice_verze. */
   prehledDefinice(token: string): Promise<PrehledObalka<DataDefinice>>;
+  /** Kombinace segment × šablona × varianta × volající pro návrhy období (migrace 087, Pavel 25. 11. 2026); server bez 087 = BEZ_087_PREHLED. */
+  prehledKombinace(token: string, filtr?: PrehledFiltrVstup | null): Promise<PrehledObalka<DataKombinace>>;
+  /**
+   * Úplný seznam klientů po návrhu po stránkách (migrace 087): `volby` skupina a známka (null = vše), `kurzor` = dalsi_kurzor předchozí
+   * stránky (patří k filtru a volbám), `limit` 1 až 200; období filtru se nepoužije, se zadaným k_datu je seznam prázdný.
+   */
+  prehledNavazani(token: string, filtr?: PrehledFiltrVstup | null, volby?: Partial<VolbyNavazani> | null, kurzor?: string | null, limit?: number): Promise<PrehledObalka<DataNavazani>>;
   /*
    * Přehled vedení, nastavení (migrace 072, úkol 14b, kontrakt §4.3 až §4.5): všechny jen super admin („Přehled vidí jen super
    * admin.“ před kontrolou parametrů), bez obálky; server bez 072 (PGRST202) = chyba BEZ_072_NASTAVENI. Zrušení je měkké

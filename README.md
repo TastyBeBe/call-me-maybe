@@ -792,6 +792,22 @@ nastavení cílů, nákladů a výplat je od úkolu 14b v oddílu „nastavení 
   datum napsané klávesnicí, obrácené období, Zpět a Vpřed s panelem a s Vlastní, čerstvost po 5 minutách a nová verze
   katalogu, chyba kurzoru na 3. stránce, CSV zastavené zavřením panelu).
 
+## Pavlovy reporty: Kombinace a Navázání po návrhu (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026)
+
+Dva bloky ve stávajících záložkách Přehledu, stejný filtr v adrese, výběr lidí a atribuce (spec
+`docs/superpowers/specs/2026-11-28-pavel-reporty-design.md` v repu webdomov):
+
+- **Klienti a sektory → Kombinace segment × šablona × volající** (`src/pages/prehled/Kombinace.tsx`, `prehled_kombinace`): návrhy období
+  podle segmentu, dnešní šablony a varianty webu a připsaného volajícího; odpovědi (i odmítnutí, za zájem se nepočítají), doložený zájem,
+  úpravy, prodeje, odmítnutí, podíl prodejů a příznaky poctivosti dat; řádek Celkem; „—“ = k datu neznámé; definice sloupců v rozbalení.
+- **Pipeline → Navázání po návrhu** (`src/pages/prehled/Navazani.tsx`, `src/navazani.ts`, `prehled_navazani`): úplný seznam klientů po
+  návrhu po 50 („Načíst další“ kurzorem), čipy skupin s počty (Navázat, Napřed ověřit, Zákazník, Archiv, Nenavazovat) a známek, kdo klienta
+  vede, poslední kontakt, další krok a termín (z akčního seznamu, naplánovaného hovoru, označení nebo nabídky), úkoly a odkaz na náhled;
+  „Karta klienta“ otevře kartu z Kontaktů (`KontaktDrawer`, klient se najde přes `listKontakty`). Se „Stav k datu“ jen věta, nic se nevolá.
+- Server bez 087: blok ukáže `BEZ_087_PREHLED` („Tahle část Přehledu potřebuje migraci 087…“), nikdy ukázková data. Volající bloky nevidí
+  (jsou jen ve stránce Přehledu; server i mock odmítnou „Přehled vidí jen super admin.“). Mock: `prehledKombinaceMock`,
+  `prehledNavazaniMock` (šablony dema podle id kontaktu). Test: `tests/pavelreporty.test.mjs` (v `npm test`).
+
 ## Přehled vedení: záložky s daty a grafy (úkol 14a, Albert 17. 11. 2026)
 
 Obsah osmi záložek Přehledu nad kostrou úkolu 13 (spec `../docs/superpowers/specs/2026-11-17-prehled-vedeni-design.md` §7.2,

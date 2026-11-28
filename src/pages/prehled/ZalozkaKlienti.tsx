@@ -10,6 +10,7 @@ import { Blok, CisloTlacitko, TabulkaObal } from '../../components/prehled/Tabul
 import { formatPocet, formatPodil, pocetSlovy } from '../../prehled';
 import { ZAKLAD_POPISKY } from '../../prehledFiltr';
 import Karty from './Karty';
+import Kombinace from './Kombinace';
 import { useOtevriRadky, usePrehled, usePrehledData } from './kontext';
 import TabulkaDimenze from './TabulkaDimenze';
 
@@ -134,6 +135,8 @@ export default function ZalozkaKlienti() {
           );
         }}
       </NacitanyObsah>
+      {/* migrace 087 (Pavel 25. 11. 2026): kombinace segment × šablona × volající, vlastní načtení stejným filtrem */}
+      <Kombinace />
     </section>
   );
 }
