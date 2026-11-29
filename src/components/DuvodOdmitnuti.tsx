@@ -78,6 +78,15 @@ export function duvodChybi(v: VolbaDuvodu): string | null {
   return null;
 }
 
+/**
+ * Jako duvodChybi, jen s `povinne` false (super admin v detailu klienta, migrace 088, Albert 29. 11. 2026) prázdný výběr nic
+ * nechybí: uložení nebrání a nic se neuloží. Vybraný důvod musí být úplný (u Jiný důvod text), jinak by se neuložil.
+ */
+export function duvodChybiPro(v: VolbaDuvodu, povinne: boolean): string | null {
+  if (!povinne && !v.duvod) return null;
+  return duvodChybi(v);
+}
+
 /** Co uložení potřebuje od API (getApi()). */
 export interface DuvodApi {
   odmitnutiDuvodZapis(
@@ -112,6 +121,9 @@ export async function ulozDuvod(
 /**
  * Výběr „Proč návrh odmítl“ (povinný select s registrem) a u „Jiný důvod“ pole textu. `id` je předpona: `<id>-vyber`,
  * `<id>-text`. Stav drží stránka (volba, onVolba); co chybí, řekne duvodChybi (stránka podle něj vypne uložení).
+ * ⚠ Migrace 088 (Albert 29. 11. 2026): `povinne` false (super admin v detailu klienta) = výběr nepovinný: popisek
+ * „(nepovinné)“, první volba „Nevybráno“ jde vybrat i zpátky, prázdný výběr uložení nebrání (duvodChybiPro); vybraný důvod
+ * se uloží jako dřív. Detail od 088 tlačítko nevypíná, co chybí, řekne věta u tlačítka (ulozeniChybi v ui.tsx).
  */
 export default function DuvodOdmitnuti({
   faze,
@@ -119,14 +131,16 @@ export default function DuvodOdmitnuti({
   onVolba,
   disabled = false,
   id = 'duvod-odmitnuti',
+  povinne = true,
 }: {
   faze: FazeOdmitnuti;
   volba: VolbaDuvodu;
   onVolba: (v: VolbaDuvodu) => void;
   disabled?: boolean;
   id?: string;
+  povinne?: boolean;
 }) {
-  // před výběrem stačí „Vyber důvod…“ a „(povinné)“ (uložení je vypnuté); věta, co chybí, až u Jiný důvod bez textu
+  // před výběrem stačí „Vyber důvod…“ a „(povinné)“ (co chybí, řekne stránka); věta, co chybí, až u Jiný důvod bez textu
   const chybi = volba.duvod === null ? null : duvodChybi(volba);
   const jine = volba.duvod === 'jine';
   const delka = [...(textDuvodu(volba.text) ?? '')].length;
@@ -134,20 +148,20 @@ export default function DuvodOdmitnuti({
     <div className="duvod-odmitnuti">
       <div className="field">
         <label htmlFor={`${id}-vyber`}>
-          Proč návrh odmítl <span className="req">(povinné)</span>
+          Proč návrh odmítl <span className="req">{povinne ? '(povinné)' : '(nepovinné)'}</span>
         </label>
         <select
           id={`${id}-vyber`}
-          required
-          aria-required="true"
-          aria-invalid={volba.duvod === null || undefined}
+          required={povinne}
+          aria-required={povinne ? 'true' : undefined}
+          aria-invalid={(povinne && volba.duvod === null) || undefined}
           aria-describedby={`${id}-faze`}
           value={volba.duvod ?? ''}
           disabled={disabled}
           onChange={(e) => onVolba({ ...volba, duvod: (e.target.value || null) as DuvodOdmitnutiKod | null })}
         >
-          <option value="" disabled>
-            Vyber důvod…
+          <option value="" disabled={povinne}>
+            {povinne ? 'Vyber důvod…' : 'Nevybráno'}
           </option>
           {DUVODY.map((d) => (
             <option key={d.kod} value={d.kod}>

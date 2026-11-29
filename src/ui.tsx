@@ -29,7 +29,7 @@ import {
 import { nikaInfo, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from './obory';
 import { isoDen, posunDen, prahaCas, prahaDen } from './praha';
 import { jeKlicNiky, rodinaOf, SEGMENTY, segmentOf } from './segment';
-import { OWNER_USER_ID } from './roles';
+import { OWNER_USER_ID, isSuperAdmin } from './roles';
 import { useZobrazenyStav } from './zobrazeni';
 
 /** České popisky statusů kontaktu. */
@@ -67,11 +67,40 @@ export const ALL_STATUSES = Object.keys(STATUS_LABELS) as KontaktStatus[];
 
 /**
  * Důvod ruční změny stavu (migrace 059, Albert 30. 10. 2026): server (update_kontakt) změnu stavu bez krátkého důvodu
- * odmítne; Albert (users.id 1) ho mít nemusí. Nejvýš 500 znaků, mezery a konce řádků server sloučí.
+ * odmítne. Nejvýš 500 znaků, mezery a konce řádků server sloučí.
+ * ⚠ Migrace 088 (Albert 29. 11. 2026: super admin změní u klienta jednu malou věc a uloží; žádný Volající nedostane nové
+ * právo): důvod nemusí Albert (users.id 1) ani super admin (role super_admin), Volající (role admin) ano. NAHRAZUJE
+ * „Albert (users.id 1) ho mít nemusí“ (jen Albert). Napsaný důvod se uloží vždy (status_duvod).
  */
 export const STATUS_DUVOD_MAX = 500;
-export function stavChceDuvod(userId: number): boolean {
-  return userId !== OWNER_USER_ID;
+export function stavChceDuvod(userId: number, role: string | null | undefined): boolean {
+  return userId !== OWNER_USER_ID && !isSuperAdmin(role);
+}
+
+/**
+ * Co chybí k uložení detailu klienta (KontaktDrawer, migrace 088, Albert 29. 11. 2026: „the save button won't let them,
+ * there are some requirements“; ⚠ NAHRAZUJE tlačítko vypnuté s vysvětlením jen v title, které na telefonu nikdo neviděl).
+ * Tlačítko Uložit změny je vypnuté jen bez změny nebo při ukládání. Co chybí, říká věta `napoveda` u tlačítka, dokud to
+ * chybí; klik na tlačítko ukáže `kliknuto` (role alert) a k poli `pole` (id v detailu, první chybějící v pořadí stránky)
+ * posune a zaměří ho. `odmitnuti` = co chybí ve výběru „Proč návrh odmítl“ (duvodChybiPro z DuvodOdmitnuti, null = nic),
+ * `duvodStavu` = Volající mění stav bez důvodu (stavChceDuvod). Nic nechybí = null.
+ */
+export interface UlozeniChybi {
+  pole: string;
+  napoveda: string;
+  kliknuto: string;
+}
+export function ulozeniChybi(o: { duvodStavu: boolean; odmitnuti: string | null; poleOdmitnuti: string }): UlozeniChybi | null {
+  const co: { pole: string; veta: string }[] = [];
+  // pořadí jako na stránce: výběr „Proč návrh odmítl“ stojí nad polem „Proč měníš stav“
+  if (o.odmitnuti) {
+    const v = o.odmitnuti.trim().replace(/\.$/, '');
+    co.push({ pole: o.poleOdmitnuti, veta: `${v.charAt(0).toLocaleLowerCase('cs')}${v.slice(1)} (pole „Proč návrh odmítl“)` });
+  }
+  if (o.duvodStavu) co.push({ pole: 'duvod-stavu', veta: 'napiš krátce, proč měníš stav (pole „Proč měníš stav“)' });
+  if (co.length === 0) return null;
+  const vety = co.map((c) => c.veta).join(' a ');
+  return { pole: co[0].pole, napoveda: `Než uložíš: ${vety}.`, kliknuto: `Neuloženo: ${vety}. Pak ulož znovu.` };
 }
 
 /**

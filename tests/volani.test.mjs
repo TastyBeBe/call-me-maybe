@@ -955,8 +955,11 @@ await blok('X', async () => {
   const barvy = U.ALL_STATUSES.map((s) => U.STATUS_COLORS[s]?.bg);
   over('X2', Object.keys(NOVE).every((s) => U.STATUS_COLORS[s]?.bg && U.STATUS_COLORS[s]?.fg) && new Set(barvy).size === barvy.length,
     'každý stav má vlastní barvu (nové nejsou stejné jako jiný stav)', barvy.join());
-  over('X3', U.stavChceDuvod(2) === true && U.stavChceDuvod(1) === false && U.STATUS_DUVOD_MAX === 500,
-    'důvod změny stavu chce každý kromě Alberta (users.id 1), nejvýš 500 znaků');
+  // ⚠ migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (NAHRAZUJE „každý kromě Alberta“); podrobně
+  // tests/ulozeni.test.mjs (U1 až U11)
+  over('X3', U.stavChceDuvod(2, 'admin') === true && U.stavChceDuvod(1, 'super_admin') === false && U.stavChceDuvod(4, 'super_admin') === false
+    && U.STATUS_DUVOD_MAX === 500,
+    'důvod změny stavu chce jen Volající (Albert ani super admin ne, migrace 088), nejvýš 500 znaků');
   // vlastní klient Petry (smí ho upravit) pro změny stavu
   const mojiRows = (await api.myKontakty(petra, 500, 0)).rows.filter((r) => r.smi_upravit !== false);
   const k = mojiRows.find((r) => r.status === 'navrh_odeslan') ?? mojiRows[0];
@@ -1041,10 +1044,15 @@ await blok('X', async () => {
   const drawer = readFileSync(join(ROOT, 'src/components/KontaktDrawer.tsx'), 'utf8');
   // ⚠ Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): tlačítko je vypnuté i bez povinného důvodu odmítnutí klienta s návrhem
   // (chybiDuvodOdmitnuti, tests/pracovnicas.test.mjs W4); NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi}“ bez něj
-  over('X15', /const duvodChybi = stavZmenen && stavChceDuvod\(session\.user_id\) && duvod\.trim\(\) === '';/.test(drawer)
-    && /if \(duvod\.trim\(\)\) patch\.status_duvod = duvod\.trim\(\);/.test(drawer) && /disabled=\{busy \|\| !dirty \|\| duvodChybi \|\| chybiDuvodOdmitnuti\}/.test(drawer)
+  // ⚠ migrace 088 (Albert 29. 11. 2026): tlačítko je vypnuté jen bez změny nebo při ukládání, co chybí, řekne věta u něj a klik
+  // (if (chybi) { … }) nic neodešle; důvod podle role (NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi ||
+  // chybiDuvodOdmitnuti}“ a stavChceDuvod(session.user_id) bez role; podrobně tests/ulozeni.test.mjs U9)
+  over('X15', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role\);/.test(drawer)
+    && /const duvodChybi = stavZmenen && duvodPovinny && duvod\.trim\(\) === '';/.test(drawer)
+    && /if \(duvod\.trim\(\)\) patch\.status_duvod = duvod\.trim\(\);/.test(drawer) && /disabled=\{busy \|\| !dirty\}/.test(drawer)
+    && /if \(chybi\) \{/.test(drawer)
     && /\{stavZmenen && \(/.test(drawer) && /maxLength=\{STATUS_DUVOD_MAX\}/.test(drawer),
-    'detail: pole důvodu jen při změně stavu, nejvýš 500 znaků, bez důvodu nejde uložit, důvod jde jako status_duvod');
+    'detail: pole důvodu jen při změně stavu, nejvýš 500 znaků, Volající bez důvodu neuloží (věta u tlačítka, vypnuté jen bez změny), důvod jde jako status_duvod');
 });
 
 /* ---------------- Y) migrace 060 (Albert 1. 11. 2026): dovolání označeného klienta není nový hovor ---------------- */

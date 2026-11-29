@@ -26,7 +26,7 @@ npm install
 npm run dev      # dev server ⚠ bez DEMO jede proti ŽIVÉ DB, viz níž
 npm run build    # produkční build do dist/ (tsc -b, zapnuté noUnusedLocals, pak vite build)
 npm run preview  # náhled produkčního buildu
-npm test         # test chování segmentu, e-mailového příznaku, volání, rozvrhu, od 056 filtrů, od úkolu 11 panelu filtrů, od 062 dovolání, od úkolu 12 časovače práce a důvodu odmítnutí, od úkolu 10 výběru lidí, od úkolu 13 Přehledu vedení, od úkolu 14a jeho záložek a grafů a od úkolu 14b jeho nastavení (cíle, náklady, výplaty provizí) a od úkolu 14c parity mocku s databází 073 a 074 nad demo mockem (bez sítě, bez živé DB)
+npm test         # test chování segmentu, e-mailového příznaku, volání, rozvrhu, od 056 filtrů, od úkolu 11 panelu filtrů, od 062 dovolání, od úkolu 12 časovače práce a důvodu odmítnutí, od úkolu 10 výběru lidí, od úkolu 13 Přehledu vedení, od úkolu 14a jeho záložek a grafů a od úkolu 14b jeho nastavení (cíle, náklady, výplaty provizí) a od úkolu 14c parity mocku s databází 073 a 074, od migrace 088 uložení detailu klienta nad demo mockem (bez sítě, bez živé DB)
 npm run test:e2e # zkouška stránek v DEMO v headless prohlížeči (viz níž)
 ```
 
@@ -716,7 +716,9 @@ Podklady pro Přehled vedení (super admin), migrace 072 (kontrakt `../docs/supe
   a klient bez návrhu beze změny, bez otázky. Výsledek (`zapis_hovor`, `update_kontakt`, `resolve_call`) se uloží napřed
   a beze změny, důvod (`odmitnuti_duvod_zapis`) hned po něm; fáze **sleva** u stavu Nabídnuta sleva, jinak **nahled**. Když
   se důvod neuloží (server bez 072: „Důvod odmítnutí server ještě neumí (chybí na něm migrace 072).“), výsledek zůstává
-  uložený a stránka připíše „Důvod odmítnutí se ale neuložil: …“.
+  uložený a stránka připíše „Důvod odmítnutí se ale neuložil: …“. ⚠ Od migrace 088 (Albert 29. 11. 2026) je výběr v detailu
+  klienta pro super admina (i Alberta) **nepovinný** (oddíl „Uložení detailu klienta“ níž); okno „Zavolal/a jsem“ a volání
+  beze změny.
 - **Mock**: `praceTep` a `odmitnutiDuvodZapis` jako kontrakt (signál jen za sebe, karta jen u kontaktu, který přihlášený
   smí dělat, cizí a neexistující stejnou odpovědí bez zápisu, tep nejvýš jednou za 20 s; důvod Volající jen u svého klienta
   s návrhem, cizí, neexistující a bez návrhu jednou větou, super admin u každého klienta s návrhem, maska jmen kolegů),
@@ -726,6 +728,31 @@ Podklady pro Přehled vedení (super admin), migrace 072 (kontrakt `../docs/supe
   ve volání pošle kartu a tep, konec, nic po odhlášení; „Nechce web“ po návrhu chce důvod, před návrhem ne; fáze sleva;
   detail; chyba uložení důvodu hovor nezruší; volání) a upravené V4a, V6a (signály časovače se nepočítají) a O61b (u 93
   a 94 „Nechce web“ chce důvod).
+
+## Uložení detailu klienta: super admin bez důvodu, tlačítko nikdy potichu vypnuté (migrace 088, Albert 29. 11. 2026)
+
+Albert 29. 11. 2026: v Kontaktech, Moji klienti a Označených šla změna jediné věci (jen stav, jen poznámka) „99 % of the time“
+neuložit, tlačítko Uložit změny mělo „some requirements“. Super admin má u každého klienta, kterého smí upravit, změnit
+jednu malou věc a uložit; Volající u svých klientů taky; žádný Volající nedostane právo, které nemá (kdo smí kterého klienta
+upravit, dál rozhoduje server, `smi_upravit`, migrace 077).
+
+- **Důvod změny stavu** (`stavChceDuvod(userId, role)` v `src/ui.tsx`): chce ho jen Volající; Albert ani super admin ne
+  (⚠ NAHRAZUJE „každý kromě Alberta“ z migrace 059). Pole „Proč měníš stav“ má u popisku „(povinné)“ nebo „(nepovinné)“,
+  napsaný důvod jde serveru vždy (`status_duvod`). Server totéž od migrace 088 (`db/migration_088_super_admin_bez_duvodu.sql`
+  v repu webdomov): super admin bez důvodu má v události `stav_rucne` prázdný důvod („Důvod: “), který automatizace čte dál.
+- **„Proč návrh odmítl“** (D8) v detailu: super adminovi nepovinné (`povinne` v `DuvodOdmitnuti`, `duvodChybiPro`; první volba
+  „Nevybráno“), vybraný důvod se uloží jako dřív; Volajícímu povinné.
+- **Tlačítko Uložit změny** je vypnuté jen bez změny nebo při ukládání (⚠ NAHRAZUJE vypnutí kvůli chybějícímu povinnému poli
+  s vysvětlením jen v `title`, které na telefonu nikdo neviděl). Co chybí, říká věta hned nad tlačítkem, dokud to chybí
+  (`ulozeniChybi` v `src/ui.tsx`: „Než uložíš: …“); klik s chybějícím polem ukáže hlášku „Neuloženo: … Pak ulož znovu.“
+  (role alert), pole posune do obrazu, zaměří a zvýrazní a nic neodešle.
+- **Ke schválení** předává detailu uložený řádek (`onSaved`) jako ostatní stránky; bez něj detail po uložené změně stavu
+  porovnával další úpravy se starým řádkem, chtěl důvod znovu a uložit nešlo.
+- **Mock** (`src/api/mock.ts`) jako server: super admin bez důvodu projde, zrušený naplánovaný hovor má „(bez důvodu)“.
+- **Testy**: `tests/ulozeni.test.mjs` (U1 až U11: kdo důvod potřebuje, věty a pole, mock = server 088, jen poznámka obou,
+  zrušený hovor, kotvy detailu, každá stránka s detailem předá onSaved), `tests/volani.test.mjs` X3 a X15; `npm run test:e2e`
+  bloky U088 (super admin uloží jen stav bez důvodu i Odmítnuto bez výběru, jen poznámku; Volající na telefonu: věta, klik
+  zaměří pole, s důvodem uloží, jen poznámka hned) a upravený T12k (bez výběru věta a zaměření, ne vypnuté tlačítko).
 
 ## Přehled vedení: stránka, filtr v adrese, karty, řádky a CSV (úkol 13, Albert 17. 11. 2026)
 

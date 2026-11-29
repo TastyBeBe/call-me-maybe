@@ -7755,6 +7755,8 @@ const mockApiZaklad: Api = {
     }
     // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (status_duvod, nejvýš 500 znaků), Albert ne; server
     // zapíše událost stav_rucne se starým a novým stavem a důvodem (mock události nevede). Stejné hlášky jako server.
+    // ⚠ Migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (role super_admin), Volající ano; NAHRAZUJE „Albert ne“
+    // (jen Albert). Napsaný důvod a strop 500 znaků platí pro všechny.
     if ('status_duvod' in patch && !('status' in patch)) {
       fail('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).');
     }
@@ -7768,7 +7770,7 @@ const mockApiZaklad: Api = {
         if (VE_FRONTE(kontakt.status)) fail('Naplánujte hovor (Naplánovat hovor), klient je ve frontě volání.');
         fail(`Stav „${novy === 'pozdeji' ? 'Ozve se později' : 'Archiv – neodpověděl'}“ jde nastavit jen klientovi, kterému už odešel návrh webu.`);
       }
-      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID) {
+      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID && me.role !== 'super_admin') {
         fail(`Napište krátce důvod změny stavu (z ${kontakt.status} na ${novy}). Bez důvodu stav změnit nejde.`);
       }
       if (novy !== kontakt.status && duvod.length > 500) fail('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.');
@@ -7879,7 +7881,8 @@ const mockApiZaklad: Api = {
     if (kontakt.status !== stavPred && ['nekontaktovat', 'nerelevantni', 'odmitnuto'].includes(kontakt.status)) {
       const z = cekajiciHovor(kontakt.id);
       if (z) {
-        const duvod = String(patch.status_duvod ?? '').replace(/\s+/g, ' ').trim() || '(bez důvodu, Albert)';
+        // migrace 088: super admin bez důvodu „(bez důvodu)“, Albert dál „(bez důvodu, Albert)“ (jako server)
+        const duvod = String(patch.status_duvod ?? '').replace(/\s+/g, ' ').trim() || (me.id === OWNER_ID ? '(bez důvodu, Albert)' : '(bez důvodu)');
         z.stav = 'zruseno';
         z.uzavreno_at = now();
         z.zmenil_id = me.id;
