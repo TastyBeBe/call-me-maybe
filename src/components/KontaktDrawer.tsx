@@ -29,6 +29,12 @@
 // Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): změna stavu na Odmítnuto u klienta, kterému odešel návrh, chce povinný
 // výběr „Proč návrh odmítl“ (DuvodOdmitnuti). Stav se uloží napřed a beze změny (update_kontakt), důvod (odmitnuti_duvod_zapis)
 // hned po něm; když se neuloží, stav zůstane uložený a detail řekne proč. Klient bez návrhu se na důvod neptá.
+// Migrace 088 (Albert 29. 11. 2026: změna jediné věci, jen stav nebo jen poznámka, „99 % of the time can't be saved“, tlačítko
+// má „some requirements“): super admin (i Albert) důvod změny stavu ani výběr „Proč návrh odmítl“ psát nemusí (obě pole
+// „nepovinné“, vyplněné se uloží jako dřív); Volající dál ano, žádné nové právo. Tlačítko Uložit změny je vypnuté JEN bez
+// změny nebo při ukládání (⚠ NAHRAZUJE „disabled i bez povinného důvodu“ s vysvětlením jen v title, které na telefonu nikdo
+// neviděl): co chybí, říká věta u tlačítka, dokud to chybí, a klik s chybějícím polem ukáže hlášku (role alert), pole posune
+// do obrazu a zaměří (ulozeniChybi v ui.tsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -75,6 +81,7 @@ import {
   priznakProRoli,
   priznakVidi,
   stavChceDuvod,
+  ulozeniChybi,
   VOLITELNE_FLAGS,
   STAVY_BEZ_HOVORU,
   ZMENA_RUSI_HOVORY,
@@ -86,8 +93,8 @@ import DuvodOdmitnuti, {
   DUVOD_NEULOZEN,
   PRAZDNA_VOLBA,
   chceDuvod,
-  // v detailu je duvodChybi už důvod změny stavu (migrace 059)
-  duvodChybi as chybiVDuvoduOdmitnuti,
+  // v detailu je duvodChybi už důvod změny stavu (migrace 059); migrace 088: výběr super admina nepovinný (duvodChybiPro)
+  duvodChybiPro,
   fazeOdmitnuti,
   ulozDuvod,
   type VolbaDuvodu,
@@ -719,15 +726,31 @@ export default function KontaktDrawer({
   // Migrace 071 (Albert 17. 11. 2026): zobrazený stav přihlášeného u tohohle kontaktu (src/zobrazeni.ts), jen popisek;
   // hodnota v menu a uložení zůstávají skutečný stav (kontakt.status)
   const zobrazeny = useZobrazenyStav(kontakt.id, kontakt.status);
-  // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne; Albert ho mít nemusí).
-  // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; důvod jde serveru jako status_duvod.
+  // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne). ⚠ Migrace 088 (Albert
+  // 29. 11. 2026): Albert ani super admin ho mít nemusí (pole „nepovinné“), Volající ano (NAHRAZUJE „Albert ho mít nemusí“).
+  // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; napsaný důvod jde serveru jako status_duvod.
   const [duvod, setDuvod] = useState('');
   const stavZmenen = status !== kontakt.status;
-  const duvodChybi = stavZmenen && stavChceDuvod(session.user_id) && duvod.trim() === '';
-  // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá)
+  const duvodPovinny = stavChceDuvod(session.user_id, session.role);
+  const duvodChybi = stavZmenen && duvodPovinny && duvod.trim() === '';
+  // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá).
+  // ⚠ Migrace 088: super admin (i Albert) ho vybrat nemusí, vybraný se uloží jako dřív; Volající dál povinně
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
   const ptatSeNaDuvod = status === 'odmitnuto' && kontakt.status !== 'odmitnuto' && chceDuvod(kontakt);
-  const chybiDuvodOdmitnuti = ptatSeNaDuvod && chybiVDuvoduOdmitnuti(volbaDuvodu) !== null;
+  const odmitnutiPovinne = !isSuperAdmin(session.role);
+  const coChybiVOdmitnuti = ptatSeNaDuvod ? duvodChybiPro(volbaDuvodu, odmitnutiPovinne) : null;
+  const chybiDuvodOdmitnuti = coChybiVOdmitnuti !== null;
+  // migrace 088: co chybí k uložení (věta u tlačítka); klik s chybějícím polem ji ukáže jako hlášku a pole zaměří
+  const chybi = ulozeniChybi({
+    duvodStavu: duvodChybi,
+    odmitnuti: coChybiVOdmitnuti,
+    poleOdmitnuti: volbaDuvodu.duvod ? 'detail-duvod-text' : 'detail-duvod-vyber',
+  });
+  const [kliknutoChybi, setKliknutoChybi] = useState(false);
+  const nicNechybi = chybi === null;
+  useEffect(() => {
+    if (nicNechybi) setKliknutoChybi(false);
+  }, [nicNechybi]);
   const [email, setEmail] = useState(kontakt.email ?? '');
   const [note, setNote] = useState(kontakt.note ?? '');
   const [cenaWeb, setCenaWeb] = useState(kontakt.cena_web ?? '');
@@ -779,6 +802,18 @@ export default function KontaktDrawer({
     rating !== (kontakt.rating ?? '');
 
   const save = async () => {
+    // migrace 088 (Albert 29. 11. 2026): tlačítko nebývá potichu vypnuté; když něco povinného chybí, hláška u tlačítka a pole
+    // se posune do obrazu a zaměří (nic se neodešle)
+    if (chybi) {
+      setKliknutoChybi(true);
+      audio.play('error');
+      const pole = document.getElementById(chybi.pole);
+      if (pole) {
+        pole.scrollIntoView({ block: 'center' });
+        pole.focus({ preventScroll: true });
+      }
+      return;
+    }
     const patch: Record<string, unknown> = {};
     if (status !== kontakt.status) {
       patch.status = status;
@@ -793,8 +828,7 @@ export default function KontaktDrawer({
     if (cenaHosting !== (kontakt.cena_hosting ?? '')) patch.cena_hosting = cenaProServer(cenaHosting);
     if (rating !== (kontakt.rating ?? '')) patch.rating = rating;
     if (Object.keys(patch).length === 0) return;
-    if (chybiDuvodOdmitnuti) return;
-    // úkol 12 (D8): fáze ze stavu PŘED změnou (po uložení už je Odmítnuto)
+    // úkol 12 (D8): fáze ze stavu PŘED změnou (po uložení už je Odmítnuto); super admin bez výběru nic neuloží (ulozDuvod)
     const duvodPoUlozeni = ptatSeNaDuvod && 'status' in patch ? { faze: fazeOdmitnuti(kontakt.status), volba: volbaDuvodu } : null;
     setBusy(true);
     setError('');
@@ -1021,26 +1055,32 @@ export default function KontaktDrawer({
                 ))}
               </select>
             </div>
-            {/* úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem web nechce, povinně (bez návrhu se neptá) */}
+            {/* úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem web nechce, povinně (bez návrhu se neptá);
+                migrace 088: super admin nepovinně (povinne), po kliku s chybějícím výběrem zvýrazněné (chybi) */}
             {ptatSeNaDuvod && (
-              <DuvodOdmitnuti
-                id="detail-duvod"
-                faze={fazeOdmitnuti(kontakt.status)}
-                volba={volbaDuvodu}
-                onVolba={setVolbaDuvodu}
-                disabled={busy}
-              />
+              <div className={kliknutoChybi && chybiDuvodOdmitnuti ? 'duvod-odmitnuti-obal chybi' : 'duvod-odmitnuti-obal'}>
+                <DuvodOdmitnuti
+                  id="detail-duvod"
+                  faze={fazeOdmitnuti(kontakt.status)}
+                  volba={volbaDuvodu}
+                  onVolba={setVolbaDuvodu}
+                  disabled={busy}
+                  povinne={odmitnutiPovinne}
+                />
+              </div>
             )}
             {stavZmenen && (
-              <div className="field duvod-stavu">
+              <div className={kliknutoChybi && duvodChybi ? 'field duvod-stavu chybi' : 'field duvod-stavu'}>
                 <label htmlFor="duvod-stavu">
-                  Proč měníš stav{stavChceDuvod(session.user_id) ? '' : ' (nepovinné)'}
+                  Proč měníš stav <span className="req">{duvodPovinny ? '(povinné)' : '(nepovinné)'}</span>
                 </label>
                 <textarea
                   id="duvod-stavu"
                   rows={2}
                   maxLength={STATUS_DUVOD_MAX}
                   value={duvod}
+                  aria-required={duvodPovinny ? 'true' : undefined}
+                  aria-invalid={(kliknutoChybi && duvodChybi) || undefined}
                   placeholder="Krátce, třeba „nechce web, řekl v telefonu“"
                   onChange={(e) => setDuvod(e.target.value)}
                 />
@@ -1108,15 +1148,24 @@ export default function KontaktDrawer({
         )}
 
         {!obsahJenCteni && (
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="pill-btn go" onClick={() => void save()} disabled={busy || !dirty || duvodChybi || chybiDuvodOdmitnuti}
-              title={duvodChybi ? 'Napiš krátce, proč stav měníš' : chybiDuvodOdmitnuti ? 'Vyber, proč klient návrh odmítl' : undefined}>
-              {busy ? 'Ukládám…' : 'Uložit změny'}
-            </button>
-            <button className="pill-btn" onClick={onClose} disabled={busy}>
-              Zavřít
-            </button>
-          </div>
+          <>
+            {/* migrace 088 (Albert 29. 11. 2026): co chybí, stojí hned u tlačítka, dokud to chybí (na telefonu title nikdo
+                nevidí); po kliku jako hláška (role alert) a pole se zaměří. Vypnuté jen bez změny nebo při ukládání. */}
+            {dirty && chybi && (
+              <p id="ulozit-chybi" className={kliknutoChybi ? 'ulozit-chybi chyba' : 'muted ulozit-chybi'} role={kliknutoChybi ? 'alert' : undefined}>
+                {kliknutoChybi ? chybi.kliknuto : chybi.napoveda}
+              </p>
+            )}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="pill-btn go" onClick={() => void save()} disabled={busy || !dirty}
+                aria-describedby={dirty && chybi ? 'ulozit-chybi' : undefined}>
+                {busy ? 'Ukládám…' : 'Uložit změny'}
+              </button>
+              <button className="pill-btn" onClick={onClose} disabled={busy}>
+                Zavřít
+              </button>
+            </div>
+          </>
         )}
 
         {/* Vzkaz agentovi je pro workera závazný pokyn, takže ke klientovi píše jen ten, kdo ho

@@ -3518,20 +3518,138 @@ await blok050('T12k petra', async () => {
   await page.locator('#duvod-stavu').fill('návrh se mu nelíbí, řekl v telefonu');
   const vyber = page.locator('.drawer select#detail-duvod-vyber');
   const sVyberem = await vyber.count();
-  const bezDuvodu = await ulozit().isDisabled();
+  // ⚠ migrace 088 (Albert 29. 11. 2026): bez výběru tlačítko vypnuté není (NAHRAZUJE „bez něj Uložit vypnuté“); věta nad ním
+  // řekne, co chybí, klik ukáže hlášku, zaměří výběr a nic neodešle
+  const bezDuvodu = !(await ulozit().isDisabled());
+  const napoveda = txt(await page.locator('.drawer #ulozit-chybi').innerText().catch(() => ''));
+  const pred = (await zapisyDuvodu(page)).length;
+  await ulozit().click();
+  await klid(page, 300);
+  const hlaska = txt(await page.locator('.drawer #ulozit-chybi[role="alert"]').innerText().catch(() => ''));
+  const fokus = await page.evaluate(() => document.activeElement?.id ?? '');
+  const nicNeodeslano = (await zapisyDuvodu(page)).length === pred;
   await vyber.selectOption('navrh');
-  const lze = !(await ulozit().isDisabled());
+  const lze = !(await ulozit().isDisabled()) && (await page.locator('.drawer #ulozit-chybi').count()) === 0;
   await ulozit().click();
   await klid(page, 700);
   const vs = (await zapisyDuvodu(page)).filter((v) => v.fn === 'updateKontakt' || v.fn === 'odmitnutiDuvodZapis');
   const s = await stav(page);
   over('T12k', bezNavrhu === 0 && predZmenou === 0 && sVyberem === 1 && bezDuvodu && lze
+    && napoveda === 'Než uložíš: vyber, proč návrh odmítl (pole „Proč návrh odmítl“).'
+    && hlaska === 'Neuloženo: vyber, proč návrh odmítl (pole „Proč návrh odmítl“). Pak ulož znovu.' && fokus === 'detail-duvod-vyber' && nicNeodeslano
     && JSON.stringify(vs.map((v) => v.fn)) === '["updateKontakt","odmitnutiDuvodZapis"]' && vs.every((v) => v.ok)
     && vs[0].args[1]?.status === 'odmitnuto' && vs[0].args[1]?.status_duvod === 'návrh se mu nelíbí, řekl v telefonu'
     && JSON.stringify(vs[1].args) === '[94,"nahled","navrh",null]' && s.kontakty.find((k) => k.id === 94)?.status === 'odmitnuto'
     && (await page.locator('.drawer .error-box').count()) === 0,
-    'detail: Odmítnuto u klienta s návrhem chce „Proč návrh odmítl“ (bez něj Uložit vypnuté), stav jde stejně jako dřív a důvod po něm; bez návrhu (20) se neptá',
-    JSON.stringify({ bezNavrhu, predZmenou, sVyberem, bezDuvodu, lze, vs: vs.map((v) => [v.fn, v.args]) }));
+    'detail: Odmítnuto u klienta s návrhem chce „Proč návrh odmítl“ (bez něj věta u Uložit, klik zaměří výběr a nic neodešle), stav jde stejně jako dřív a důvod po něm; bez návrhu (20) se neptá',
+    JSON.stringify({ bezNavrhu, predZmenou, sVyberem, bezDuvodu, napoveda, hlaska, fokus, nicNeodeslano, lze, vs: vs.map((v) => [v.fn, v.args]) }));
+  await ctx.close();
+});
+
+/* ---------------- U088) migrace 088 (Albert 29. 11. 2026): jedna malá změna v detailu klienta jde uložit ---------------- */
+// „99 % of the time can't be saved … there are some requirements“: super admin uloží jen stav bez důvodu (i Odmítnuto bez výběru
+// „Proč návrh odmítl“), oba jen poznámku; Volajícímu bez důvodu tlačítko vypnuté není, věta nad ním řekne, co chybí, klik ukáže
+// hlášku, zaměří pole a nic neodešle; s důvodem se uloží. Server: db/tests/test_088_super_admin_bez_duvodu.sql (webdomov).
+const otevriVKontaktech = async (page, hledat) => {
+  if (await page.locator('.drawer-close').count()) {
+    await page.locator('.drawer-close').click();
+    await klid(page, 250);
+  }
+  await jdi(page, '#/admin', 700);
+  await page.locator('input.search-input').fill(hledat);
+  await klid(page, 800);
+  await page.locator('table.kontakty tbody tr', { hasText: hledat }).first().click(KRATKE);
+  await klid(page, 500);
+};
+const stavDetailu = (page) => page.locator('.drawer .field:has(> label:text-is("Status")) > select');
+const ulozitDetail = (page) => page.locator('.drawer').getByRole('button', { name: 'Uložit změny' });
+const updatyKontaktu = async (page) => (await volani(page)).filter((v) => v.fn === 'updateKontakt' || v.fn === 'odmitnutiDuvodZapis');
+await blok050('U088 mikulas', async () => {
+  const { ctx, page } = await novaStranka('mikulas');
+  // Petřin klient s návrhem (Mikuláš ho smí upravit, plný přístup 077): jen stav na Odmítnuto, bez důvodu a bez výběru
+  await otevriVKontaktech(page, 'Roubenka Na Kopci');
+  await stavDetailu(page).selectOption('odmitnuto');
+  const popisek = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
+  const popisekVyberu = txt(await page.locator('.drawer label[for="detail-duvod-vyber"]').innerText().catch(() => ''));
+  const zapnute = !(await ulozitDetail(page).isDisabled());
+  const vetaU = await page.locator('.drawer #ulozit-chybi').count();
+  const p0 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u = (await updatyKontaktu(page)).slice(p0);
+  const s = await stav(page);
+  over('U088a', popisek === 'Proč měníš stav (nepovinné)' && popisekVyberu === 'Proč návrh odmítl (nepovinné)' && zapnute && vetaU === 0
+    && JSON.stringify(u.map((v) => v.fn)) === '["updateKontakt"]' && u[0].ok && JSON.stringify(u[0].args[1]) === '{"status":"odmitnuto"}'
+    && s.kontakty.find((k) => k.id === 94)?.status === 'odmitnuto' && (await page.locator('.drawer .error-box').count()) === 0
+    && (await page.locator('.drawer .info-box', { hasText: 'Uloženo' }).count()) === 1,
+    'super admin: jen stav (Odmítnuto) bez důvodu a bez výběru „Proč návrh odmítl“ se uloží jedním update_kontakt, obě pole „nepovinné“',
+    JSON.stringify({ popisek, popisekVyberu, zapnute, vetaU, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  // jen poznámka
+  await otevriVKontaktech(page, 'Chalupa Na Vršku');
+  const pole = page.locator('.drawer .field:has(> label:text-is("Poznámky")) > textarea');
+  await pole.fill(`${await pole.inputValue()}\nMikuláš: domluveno na pondělí`);
+  const p1 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u2 = (await updatyKontaktu(page)).slice(p1);
+  over('U088b', u2.length === 1 && u2[0].ok && Object.keys(u2[0].args[1]).join() === 'note' && /Mikuláš: domluveno na pondělí/.test(u2[0].args[1].note)
+    && /Mikuláš: domluveno na pondělí/.test((await stav(page)).kontakty.find((k) => k.id === 20)?.note ?? ''),
+    'super admin: jen poznámka se uloží', JSON.stringify(u2.map((v) => [v.fn, v.args, v.ok])));
+  await ctx.close();
+});
+await blok050('U088 petra', async () => {
+  const { ctx, page } = await novaStranka('petra', { sirka: 390, vyska: 844 });
+  await jdi(page, '#/moji', 700);
+  const otevri = async (jmeno) => {
+    if (await page.locator('.drawer-close').count()) {
+      await page.locator('.drawer-close').click();
+      await klid(page, 250);
+    }
+    await page.locator('table.kontakty tbody tr', { hasText: jmeno }).first().locator('td.row-name').click();
+    await klid(page, 500);
+  };
+  // jen stav bez důvodu: tlačítko zapnuté, věta nad ním, klik hláška a zaměření pole, nic se neodešle; s důvodem uloží
+  await otevri('Chalupa Pod Skálou');
+  await stavDetailu(page).selectOption('nedovolano');
+  const zapnute = !(await ulozitDetail(page).isDisabled());
+  const popisek = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
+  const napoveda = txt(await page.locator('.drawer #ulozit-chybi').innerText().catch(() => ''));
+  const p0 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 300);
+  const hlaska = txt(await page.locator('.drawer #ulozit-chybi[role="alert"]').innerText().catch(() => ''));
+  const fokus = await page.evaluate(() => document.activeElement?.id ?? '');
+  const videt = await page.locator('#duvod-stavu').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight;
+  });
+  const nic = (await updatyKontaktu(page)).length === p0;
+  await page.locator('#duvod-stavu').fill('zavolat znovu v pátek');
+  const vetaPryc = (await page.locator('.drawer #ulozit-chybi').count()) === 0;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u = (await updatyKontaktu(page)).slice(p0);
+  over('U088c', zapnute && popisek === 'Proč měníš stav (povinné)'
+    && napoveda === 'Než uložíš: napiš krátce, proč měníš stav (pole „Proč měníš stav“).'
+    && hlaska === 'Neuloženo: napiš krátce, proč měníš stav (pole „Proč měníš stav“). Pak ulož znovu.' && fokus === 'duvod-stavu' && videt && nic && vetaPryc
+    && u.length === 1 && u[0].ok && JSON.stringify(u[0].args[1]) === '{"status":"nedovolano","status_duvod":"zavolat znovu v pátek"}'
+    && (await stav(page)).kontakty.find((k) => k.id === 95)?.status === 'nedovolano',
+    'Volající na telefonu: bez důvodu tlačítko zapnuté, věta nad ním, klik zaměří pole „Proč měníš stav“ a nic neodešle; s důvodem uloží',
+    JSON.stringify({ zapnute, popisek, napoveda, hlaska, fokus, videt, nic, vetaPryc, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  // jen poznámka u svého klienta: bez důvodu, hned
+  await otevri('Chalupa Na Vršku');
+  const pole = page.locator('.drawer .field:has(> label:text-is("Poznámky")) > textarea');
+  await pole.fill(`${await pole.inputValue()}\nPetra: pošlu fotky`);
+  const vetaPoznamka = await page.locator('.drawer #ulozit-chybi').count();
+  const p1 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u2 = (await updatyKontaktu(page)).slice(p1);
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  over('U088d', vetaPoznamka === 0 && u2.length === 1 && u2[0].ok && Object.keys(u2[0].args[1]).join() === 'note'
+    && /Petra: pošlu fotky/.test((await stav(page)).kontakty.find((k) => k.id === 20)?.note ?? '') && w <= 390,
+    'Volající: jen poznámka svého klienta se uloží bez důvodu (na telefonu bez posouvání do strany)',
+    JSON.stringify({ vetaPoznamka, u2: u2.map((v) => [v.fn, v.args, v.ok]), w }));
   await ctx.close();
 });
 

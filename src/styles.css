@@ -4615,6 +4615,28 @@ table.kontakty.kompakt .mlceni-bunka > * {
   margin: 0 0 12px;
 }
 
+/* Migrace 088 (Albert 29. 11. 2026): co chybí k uložení detailu stojí hned nad tlačítkem Uložit změny (title na telefonu
+   nikdo neviděl); po kliku jako hláška a chybějící pole zvýrazněné (pole mají v appce outline: none) */
+.drawer .ulozit-chybi {
+  margin: 12px 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.drawer .ulozit-chybi.chyba {
+  background: var(--pink);
+  color: var(--paper-on-dark);
+  border: var(--border);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow-hard-sm);
+  padding: 10px 16px;
+}
+.drawer .field.chybi textarea,
+.drawer .duvod-odmitnuti-obal.chybi select,
+.drawer .duvod-odmitnuti-obal.chybi textarea {
+  outline: 3px solid var(--pink);
+  outline-offset: 2px;
+}
+
 /* Potvrzení Odmítnuto ve volání s výběrem důvodu: nad sloupcem prasátka (pig.css z-index 1001) jako okno Zavolal/a jsem
    (.dovolani-scrim, migrace 061), jinak by na telefonu zakrýval začátek výběru. Potvrzení studené karty zůstává jako dřív. */
 .scrim.nad-prokchopem {

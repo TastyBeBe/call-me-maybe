@@ -47,9 +47,12 @@ export default function KeSchvaleniPage() {
       {karty.map((p) => (
         <Karta key={p.navrh.id} p={p} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
       ))}
+      {/* migrace 088 (Albert 29. 11. 2026): uložený řádek jde zpátky do detailu (onSaved). Bez něj detail porovnával další
+          úpravy se starým řádkem: po uložené změně stavu chtěl důvod znovu a Uložit změny nešlo. */}
       {profil && (
         <KontaktDrawer
           kontakt={profil}
+          onSaved={(k) => setProfil(k)}
           onClose={() => {
             setProfil(null);
             void nacti();
