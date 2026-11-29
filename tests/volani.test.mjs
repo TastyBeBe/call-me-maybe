@@ -1046,8 +1046,9 @@ await blok('X', async () => {
   // (chybiDuvodOdmitnuti, tests/pracovnicas.test.mjs W4); NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi}“ bez něj
   // ⚠ migrace 088 (Albert 29. 11. 2026): tlačítko je vypnuté jen bez změny nebo při ukládání, co chybí, řekne věta u něj a klik
   // (if (chybi) { … }) nic neodešle; důvod podle role (NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi ||
-  // chybiDuvodOdmitnuti}“ a stavChceDuvod(session.user_id) bez role; podrobně tests/ulozeni.test.mjs U9)
-  over('X15', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role\);/.test(drawer)
+  // chybiDuvodOdmitnuti}“ a stavChceDuvod(session.user_id) bez role; od výjimky S48 i s novým stavem a segmentem kvůli
+  // souhlasu firmy oboru; podrobně tests/ulozeni.test.mjs U9 a U12)
+  over('X15', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role, status, segmentOf\(kontakt\)\);/.test(drawer)
     && /const duvodChybi = stavZmenen && duvodPovinny && duvod\.trim\(\) === '';/.test(drawer)
     && /if \(duvod\.trim\(\)\) patch\.status_duvod = duvod\.trim\(\);/.test(drawer) && /disabled=\{busy \|\| !dirty\}/.test(drawer)
     && /if \(chybi\) \{/.test(drawer)

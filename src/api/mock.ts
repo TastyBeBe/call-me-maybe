@@ -7756,7 +7756,8 @@ const mockApiZaklad: Api = {
     // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (status_duvod, nejvýš 500 znaků), Albert ne; server
     // zapíše událost stav_rucne se starým a novým stavem a důvodem (mock události nevede). Stejné hlášky jako server.
     // ⚠ Migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (role super_admin), Volající ano; NAHRAZUJE „Albert ne“
-    // (jen Albert). Napsaný důvod a strop 500 znaků platí pro všechny.
+    // (jen Albert). Napsaný důvod a strop 500 znaků platí pro všechny. Výjimka (koordinátor S48, jako server app_je_obor):
+    // firmu oboru na zajem změní super admin jen s důvodem (souhlas s e-mailem se počítá jen z napsaného důvodu).
     if ('status_duvod' in patch && !('status' in patch)) {
       fail('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).');
     }
@@ -7770,7 +7771,8 @@ const mockApiZaklad: Api = {
         if (VE_FRONTE(kontakt.status)) fail('Naplánujte hovor (Naplánovat hovor), klient je ve frontě volání.');
         fail(`Stav „${novy === 'pozdeji' ? 'Ozve se později' : 'Archiv – neodpověděl'}“ jde nastavit jen klientovi, kterému už odešel návrh webu.`);
       }
-      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID && me.role !== 'super_admin') {
+      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID
+          && (me.role !== 'super_admin' || (novy === 'zajem' && rodinaOf(segmentOf(kontakt)) === 'obor'))) {
         fail(`Napište krátce důvod změny stavu (z ${kontakt.status} na ${novy}). Bez důvodu stav změnit nejde.`);
       }
       if (novy !== kontakt.status && duvod.length > 500) fail('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.');

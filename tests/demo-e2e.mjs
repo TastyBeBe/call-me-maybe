@@ -3652,6 +3652,39 @@ await blok050('U088 petra', async () => {
     JSON.stringify({ vetaPoznamka, u2: u2.map((v) => [v.fn, v.args, v.ok]), w }));
   await ctx.close();
 });
+await blok050('U088 mikulas obor', async () => {
+  // výjimka koordinátora S48 (29. 11. 2026): firmu oboru na Mají zájem uloží i super admin jen s důvodem (souhlas s e-mailem)
+  const { ctx, page } = await novaStranka('mikulas', { ls: { volacka_demo_obory: 'autoservis' } });
+  await jdi(page, '#/admin', 600);
+  await filtr(page, 'autoservisy').click();
+  await klid(page, 500);
+  await page.locator('input.search-input').fill('Autoservis Ukázka');
+  await klid(page, 800);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Autoservis Ukázka s.r.o.' }).first().click(KRATKE);
+  await klid(page, 500);
+  await stavDetailu(page).selectOption('zajem');
+  const popisek = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
+  const napoveda = txt(await page.locator('.drawer #ulozit-chybi').innerText().catch(() => ''));
+  const p0 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 300);
+  const hlaska = txt(await page.locator('.drawer #ulozit-chybi[role="alert"]').innerText().catch(() => ''));
+  const fokus = await page.evaluate(() => document.activeElement?.id ?? '');
+  const nic = (await updatyKontaktu(page)).length === p0;
+  await page.locator('#duvod-stavu').fill('chce náhled, řekl v telefonu');
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u = (await updatyKontaktu(page)).slice(p0);
+  over('U088e', popisek === 'Proč měníš stav (povinné)'
+    && napoveda === 'Než uložíš: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde.'
+    && hlaska === 'Neuloženo: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde. Pak ulož znovu.'
+    && fokus === 'duvod-stavu' && nic && u.length === 1 && u[0].ok
+    && JSON.stringify(u[0].args[1]) === '{"status":"zajem","status_duvod":"chce náhled, řekl v telefonu"}'
+    && (await stav(page)).kontakty.find((k) => k.id === 400)?.status === 'zajem',
+    'super admin: firma oboru na Mají zájem chce důvod (povinné), věta řekne proč (souhlas s e-mailem), klik zaměří pole a nic neodešle; s důvodem uloží',
+    JSON.stringify({ popisek, napoveda, hlaska, fokus, nic, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  await ctx.close();
+});
 
 await blok050('T12l petra', async () => {
   // chyba při ukládání důvodu (server bez 072, vynucená háčkem mocku) výsledek hovoru nezruší: hovor zapsaný, věta řekne proč

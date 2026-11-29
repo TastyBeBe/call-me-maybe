@@ -37,7 +37,7 @@ let bundle;
   const out = await build({
     stdin: {
       contents: [
-        "export { mockApi } from './src/api/mock.ts';",
+        "export { mockApi, zapniDemoObory } from './src/api/mock.ts';",
         "export * as uiModul from './src/ui.tsx';",
         "export * as duvodModul from './src/components/DuvodOdmitnuti.tsx';",
       ].join('\n'),
@@ -61,7 +61,7 @@ let bundle;
   bundle = createRequire(import.meta.url)(f);
   rmSync(dir, { recursive: true, force: true });
 }
-const { mockApi: api, uiModul: U, duvodModul: D } = bundle;
+const { mockApi: api, zapniDemoObory, uiModul: U, duvodModul: D } = bundle;
 
 let pocet = 0;
 let chyby = 0;
@@ -100,10 +100,18 @@ const radek = async (id) => (await api.listKontakty(albert, { limit: 1000 })).ro
 
 /* ---------------- U1–U3) pomocníci: kdo důvod potřebuje a co chybí k uložení ---------------- */
 await blok('U1', async () => {
-  over('U1', U.stavChceDuvod(1, 'super_admin') === false && U.stavChceDuvod(4, 'super_admin') === false
-    && U.stavChceDuvod(2, 'admin') === true && U.stavChceDuvod(3, 'admin') === true && U.stavChceDuvod(2, 'caller') === true
-    && U.stavChceDuvod(2, undefined) === true && U.stavChceDuvod(1, undefined) === false && U.STATUS_DUVOD_MAX === 500,
+  over('U1', U.stavChceDuvod(1, 'super_admin', 'odmitnuto', 'chata') === false && U.stavChceDuvod(4, 'super_admin', 'odmitnuto', 'chata') === false
+    && U.stavChceDuvod(2, 'admin', 'odmitnuto', 'chata') === true && U.stavChceDuvod(3, 'admin', 'zajem', 'autoservis') === true
+    && U.stavChceDuvod(2, 'caller', 'pozdeji', 'architekt') === true && U.stavChceDuvod(2, undefined, 'odmitnuto', 'chata') === true
+    && U.stavChceDuvod(1, undefined, 'zajem', 'autoservis') === false && U.STATUS_DUVOD_MAX === 500,
     'důvod změny stavu chce jen Volající; Albert ani super admin ne (migrace 088), bez role jako Volající, nejvýš 500 znaků');
+  // výjimka koordinátora S48 (29. 11. 2026): firma oboru na Mají zájem chce důvod i od super admina (souhlas s e-mailem)
+  over('U1b', U.stavChceDuvod(4, 'super_admin', 'zajem', 'autoservis') === true && U.stavChceDuvod(4, 'super_admin', 'zajem', 'elektro') === true
+    && U.stavChceDuvod(4, 'super_admin', 'nedovolano', 'autoservis') === false && U.stavChceDuvod(4, 'super_admin', 'zajem', 'chata') === false
+    && U.stavChceDuvod(4, 'super_admin', 'zajem', 'architekt') === false && U.stavChceDuvod(4, 'super_admin', 'zajem', 'Autoservis') === false
+    && U.stavChceDuvod(1, 'super_admin', 'zajem', 'stavby') === false
+    && U.souhlasOboruZDuvodu('zajem', 'topeni') === true && U.souhlasOboruZDuvodu('zajem', null) === false,
+    'super admin: firma oboru (rodina obor) na Mají zájem jen s důvodem, jiný stav, chata, architekt i smetí bez; Albert bez důvodu');
   over('U2a', U.ulozeniChybi({ duvodStavu: false, odmitnuti: null, poleOdmitnuti: 'detail-duvod-vyber' }) === null,
     'nic nechybí = null (tlačítko uloží)');
   const s = U.ulozeniChybi({ duvodStavu: true, odmitnuti: null, poleOdmitnuti: 'detail-duvod-vyber' });
@@ -118,6 +126,12 @@ await blok('U1', async () => {
   over('U2d', ob?.pole === 'detail-duvod-text'
     && ob.napoveda === 'Než uložíš: napiš, jaký jiný důvod klient řekl (pole „Proč návrh odmítl“) a napiš krátce, proč měníš stav (pole „Proč měníš stav“).',
     'chybí obojí: věta jmenuje obě pole v pořadí stránky, zaměří se první (výběr stojí nad důvodem stavu)', JSON.stringify(ob));
+  const so = U.ulozeniChybi({ duvodStavu: true, odmitnuti: null, poleOdmitnuti: 'detail-duvod-vyber', souhlasOboru: true });
+  over('U2e', so?.pole === 'duvod-stavu'
+    && so.napoveda === 'Než uložíš: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde.'
+    && so.kliknuto === 'Neuloženo: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde. Pak ulož znovu.'
+    && U.ulozeniChybi({ duvodStavu: false, odmitnuti: null, poleOdmitnuti: 'x', souhlasOboru: true }) === null,
+    'firma oboru na Mají zájem bez důvodu: věta řekne proč (souhlas s e-mailem, náhled neodejde)', JSON.stringify(so));
   over('U3', D.duvodChybiPro(D.PRAZDNA_VOLBA, false) === null && D.duvodChybiPro(D.PRAZDNA_VOLBA, true) === 'Vyber, proč návrh odmítl.'
     && D.duvodChybiPro({ duvod: 'jine', text: ' ' }, false) === 'Napiš, jaký jiný důvod klient řekl.'
     && D.duvodChybiPro({ duvod: 'cena', text: '' }, false) === null && D.duvodChybiPro({ duvod: 'cena', text: '' }, true) === null,
@@ -194,17 +208,38 @@ await blok('U8', async () => {
   for (const x of [a, b]) await api.updateKontakt(albert, x.id, { status: 'navrh_odeslan' });
 });
 
+/* ---------------- U12) firma oboru na Mají zájem: super admin jen s důvodem (koordinátor S48 29. 11. 2026) ---------------- */
+// Server: update_kontakt 088 (app_je_obor); souhlas firmy s e-mailem se z ruční změny počítá jen s napsaným důvodem.
+await blok('U12', async () => {
+  zapniDemoObory(['autoservis']);
+  const firmy = (await api.listKontakty(albert, { limit: 1000 })).rows.filter((r) => r.segment === 'autoservis' && r.status === 'nekontaktovano');
+  if (firmy.length < 3) { over('U12', false, `málo ukázkových firem oboru (${firmy.length}), test by nic neměřil`); return; }
+  const [a, b, c] = firmy;
+  await chyba('U12', () => api.updateKontakt(mikulas, a.id, { status: 'zajem' }),
+    presne('Napište krátce důvod změny stavu (z nekontaktovano na zajem). Bez důvodu stav změnit nejde.'),
+    'super admin firmu oboru na Mají zájem bez důvodu nezmění (hláška jako server 088)');
+  over('U12b', (await radek(a.id)).status === 'nekontaktovano', 'odmítnutá změna firmy oboru stav nezměnila');
+  const ok = await api.updateKontakt(mikulas, a.id, { status: 'zajem', status_duvod: 'chce náhled, řekl v telefonu' });
+  over('U12c', ok.status === 'zajem', 'super admin s důvodem firmu oboru na Mají zájem změní');
+  const jiny = await api.updateKontakt(mikulas, b.id, { status: 'nedovolano' });
+  over('U12d', jiny.status === 'nedovolano', 'jiný stav firmy oboru super admin bez důvodu změní (výjimka je jen Mají zájem)');
+  const al = await api.updateKontakt(albert, c.id, { status: 'zajem' });
+  over('U12e', al.status === 'zajem', 'Albert firmu oboru na Mají zájem bez důvodu změní (beze změny od 059)');
+  for (const x of [a, b, c]) await api.updateKontakt(albert, x.id, { status: 'nekontaktovano' });
+});
+
 /* ---------------- U9–U11) detail a stránky: tlačítko nevypíná povinné pole, každá stránka vrací uložený řádek ---------------- */
 await blok('U9', async () => {
   const dr = bezKomentaru(cti('src/components/KontaktDrawer.tsx'));
   over('U9', /disabled=\{busy \|\| !dirty\}/.test(dr) && !/disabled=\{busy \|\| !dirty \|\|/.test(dr)
     && !/title=\{duvodChybi/.test(dr),
     'Uložit změny je vypnuté jen bez změny nebo při ukládání (ne kvůli povinnému poli, ne vysvětlení jen v title)');
-  over('U9b', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role\);/.test(dr)
+  over('U9b', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role, status, segmentOf\(kontakt\)\);/.test(dr)
+    && /const souhlasOboru = souhlasOboruZDuvodu\(status, segmentOf\(kontakt\)\);/.test(dr) && /\n\s*souhlasOboru,\n\s*\}\);/.test(dr)
     && /const duvodChybi = stavZmenen && duvodPovinny && duvod\.trim\(\) === '';/.test(dr)
     && /const odmitnutiPovinne = !isSuperAdmin\(session\.role\);/.test(dr)
     && /duvodChybiPro\(volbaDuvodu, odmitnutiPovinne\)/.test(dr) && /povinne=\{odmitnutiPovinne\}/.test(dr),
-    'detail: důvod stavu podle role (stavChceDuvod s rolí), výběr „Proč návrh odmítl“ super adminovi nepovinný');
+    'detail: důvod stavu podle role, nového stavu a segmentu (stavChceDuvod), věta o souhlasu oboru, výběr „Proč návrh odmítl“ super adminovi nepovinný');
   const save = dr.slice(dr.indexOf('const save = async () => {'), dr.indexOf('const clearLock = async'));
   const iChybi = save.indexOf('if (chybi) {');
   over('U9c', iChybi > -1 && iChybi < save.indexOf('const patch') && /setKliknutoChybi\(true\);/.test(save)

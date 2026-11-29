@@ -71,10 +71,25 @@ export const ALL_STATUSES = Object.keys(STATUS_LABELS) as KontaktStatus[];
  * ⚠ Migrace 088 (Albert 29. 11. 2026: super admin změní u klienta jednu malou věc a uloží; žádný Volající nedostane nové
  * právo): důvod nemusí Albert (users.id 1) ani super admin (role super_admin), Volající (role admin) ano. NAHRAZUJE
  * „Albert (users.id 1) ho mít nemusí“ (jen Albert). Napsaný důvod se uloží vždy (status_duvod).
+ * VÝJIMKA (koordinátor S48 29. 11. 2026, server 088 stejně): firmu oboru (rodina obor, rodinaOf) na Mají zájem (`novy`
+ * zajem) super admin uloží jen s důvodem: souhlas firmy s e-mailem se z ruční změny počítá jen s napsaným důvodem, bez něj
+ * by se nezapsal a náhled by firmě nikdy neodešel. Albert dál bez důvodu.
  */
 export const STATUS_DUVOD_MAX = 500;
-export function stavChceDuvod(userId: number, role: string | null | undefined): boolean {
-  return userId !== OWNER_USER_ID && !isSuperAdmin(role);
+export function stavChceDuvod(
+  userId: number,
+  role: string | null | undefined,
+  novy: KontaktStatus | null | undefined,
+  segment: string | null | undefined
+): boolean {
+  if (userId === OWNER_USER_ID) return false;
+  if (!isSuperAdmin(role)) return true;
+  return souhlasOboruZDuvodu(novy, segment);
+}
+
+/** Změna firmy oboru na Mají zájem: z jejího důvodu se počítá souhlas firmy s e-mailem (migrace 064 a 088). */
+export function souhlasOboruZDuvodu(novy: KontaktStatus | null | undefined, segment: string | null | undefined): boolean {
+  return novy === 'zajem' && rodinaOf(segment) === 'obor';
 }
 
 /**
@@ -83,21 +98,32 @@ export function stavChceDuvod(userId: number, role: string | null | undefined): 
  * Tlačítko Uložit změny je vypnuté jen bez změny nebo při ukládání. Co chybí, říká věta `napoveda` u tlačítka, dokud to
  * chybí; klik na tlačítko ukáže `kliknuto` (role alert) a k poli `pole` (id v detailu, první chybějící v pořadí stránky)
  * posune a zaměří ho. `odmitnuti` = co chybí ve výběru „Proč návrh odmítl“ (duvodChybiPro z DuvodOdmitnuti, null = nic),
- * `duvodStavu` = Volající mění stav bez důvodu (stavChceDuvod). Nic nechybí = null.
+ * `duvodStavu` = povinný důvod změny stavu chybí (stavChceDuvod). `souhlasOboru` (souhlasOboruZDuvodu: firma oboru na Mají
+ * zájem, koordinátor S48 29. 11. 2026) věta řekne proč: bez důvodu se nezapíše souhlas firmy s e-mailem a náhled jí neodejde.
+ * Nic nechybí = null.
  */
 export interface UlozeniChybi {
   pole: string;
   napoveda: string;
   kliknuto: string;
 }
-export function ulozeniChybi(o: { duvodStavu: boolean; odmitnuti: string | null; poleOdmitnuti: string }): UlozeniChybi | null {
+export const SOUHLAS_OBORU_VETA =
+  'napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde';
+export function ulozeniChybi(o: {
+  duvodStavu: boolean;
+  odmitnuti: string | null;
+  poleOdmitnuti: string;
+  souhlasOboru?: boolean;
+}): UlozeniChybi | null {
   const co: { pole: string; veta: string }[] = [];
   // pořadí jako na stránce: výběr „Proč návrh odmítl“ stojí nad polem „Proč měníš stav“
   if (o.odmitnuti) {
     const v = o.odmitnuti.trim().replace(/\.$/, '');
     co.push({ pole: o.poleOdmitnuti, veta: `${v.charAt(0).toLocaleLowerCase('cs')}${v.slice(1)} (pole „Proč návrh odmítl“)` });
   }
-  if (o.duvodStavu) co.push({ pole: 'duvod-stavu', veta: 'napiš krátce, proč měníš stav (pole „Proč měníš stav“)' });
+  if (o.duvodStavu) {
+    co.push({ pole: 'duvod-stavu', veta: o.souhlasOboru ? SOUHLAS_OBORU_VETA : 'napiš krátce, proč měníš stav (pole „Proč měníš stav“)' });
+  }
   if (co.length === 0) return null;
   const vety = co.map((c) => c.veta).join(' a ');
   return { pole: co[0].pole, napoveda: `Než uložíš: ${vety}.`, kliknuto: `Neuloženo: ${vety}. Pak ulož znovu.` };

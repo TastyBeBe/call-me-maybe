@@ -736,8 +736,11 @@ neuložit, tlačítko Uložit změny mělo „some requirements“. Super admin 
 jednu malou věc a uložit; Volající u svých klientů taky; žádný Volající nedostane právo, které nemá (kdo smí kterého klienta
 upravit, dál rozhoduje server, `smi_upravit`, migrace 077).
 
-- **Důvod změny stavu** (`stavChceDuvod(userId, role)` v `src/ui.tsx`): chce ho jen Volající; Albert ani super admin ne
-  (⚠ NAHRAZUJE „každý kromě Alberta“ z migrace 059). Pole „Proč měníš stav“ má u popisku „(povinné)“ nebo „(nepovinné)“,
+- **Důvod změny stavu** (`stavChceDuvod(userId, role, novy, segment)` v `src/ui.tsx`): chce ho jen Volající; Albert ani
+  super admin ne (⚠ NAHRAZUJE „každý kromě Alberta“ z migrace 059). **Výjimka** (koordinátor S48 29. 11. 2026): firmu oboru
+  (rodina obor, `souhlasOboruZDuvodu`) na Mají zájem uloží i super admin jen s důvodem, protože z napsaného důvodu se počítá
+  souhlas firmy s e-mailem; věta u tlačítka to řekne („bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí
+  neodejde“). Albert dál bez důvodu. Pole „Proč měníš stav“ má u popisku „(povinné)“ nebo „(nepovinné)“,
   napsaný důvod jde serveru vždy (`status_duvod`). Server totéž od migrace 088 (`db/migration_088_super_admin_bez_duvodu.sql`
   v repu webdomov): super admin bez důvodu má v události `stav_rucne` prázdný důvod („Důvod: “), který automatizace čte dál.
 - **„Proč návrh odmítl“** (D8) v detailu: super adminovi nepovinné (`povinne` v `DuvodOdmitnuti`, `duvodChybiPro`; první volba
@@ -748,11 +751,13 @@ upravit, dál rozhoduje server, `smi_upravit`, migrace 077).
   (role alert), pole posune do obrazu, zaměří a zvýrazní a nic neodešle.
 - **Ke schválení** předává detailu uložený řádek (`onSaved`) jako ostatní stránky; bez něj detail po uložené změně stavu
   porovnával další úpravy se starým řádkem, chtěl důvod znovu a uložit nešlo.
-- **Mock** (`src/api/mock.ts`) jako server: super admin bez důvodu projde, zrušený naplánovaný hovor má „(bez důvodu)“.
-- **Testy**: `tests/ulozeni.test.mjs` (U1 až U11: kdo důvod potřebuje, věty a pole, mock = server 088, jen poznámka obou,
-  zrušený hovor, kotvy detailu, každá stránka s detailem předá onSaved), `tests/volani.test.mjs` X3 a X15; `npm run test:e2e`
-  bloky U088 (super admin uloží jen stav bez důvodu i Odmítnuto bez výběru, jen poznámku; Volající na telefonu: věta, klik
-  zaměří pole, s důvodem uloží, jen poznámka hned) a upravený T12k (bez výběru věta a zaměření, ne vypnuté tlačítko).
+- **Mock** (`src/api/mock.ts`) jako server: super admin bez důvodu projde (firmu oboru na Mají zájem ne), zrušený naplánovaný
+  hovor má „(bez důvodu)“.
+- **Testy**: `tests/ulozeni.test.mjs` (U1 až U12: kdo důvod potřebuje i u firmy oboru na Mají zájem, věty a pole, mock = server
+  088, jen poznámka obou, zrušený hovor, kotvy detailu, každá stránka s detailem předá onSaved), `tests/volani.test.mjs` X3
+  a X15; `npm run test:e2e` bloky U088 (super admin uloží jen stav bez důvodu i Odmítnuto bez výběru, jen poznámku, firmu oboru
+  na Mají zájem jen s důvodem a větou o souhlasu; Volající na telefonu: věta, klik zaměří pole, s důvodem uloží, jen poznámka
+  hned) a upravený T12k (bez výběru věta a zaměření, ne vypnuté tlačítko).
 
 ## Přehled vedení: stránka, filtr v adrese, karty, řádky a CSV (úkol 13, Albert 17. 11. 2026)
 

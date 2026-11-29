@@ -31,7 +31,9 @@
 // hned po něm; když se neuloží, stav zůstane uložený a detail řekne proč. Klient bez návrhu se na důvod neptá.
 // Migrace 088 (Albert 29. 11. 2026: změna jediné věci, jen stav nebo jen poznámka, „99 % of the time can't be saved“, tlačítko
 // má „some requirements“): super admin (i Albert) důvod změny stavu ani výběr „Proč návrh odmítl“ psát nemusí (obě pole
-// „nepovinné“, vyplněné se uloží jako dřív); Volající dál ano, žádné nové právo. Tlačítko Uložit změny je vypnuté JEN bez
+// „nepovinné“, vyplněné se uloží jako dřív); Volající dál ano, žádné nové právo. Výjimka (koordinátor S48 29. 11. 2026): firmu
+// oboru na Mají zájem uloží i super admin jen s důvodem (z něj se počítá souhlas s e-mailem, bez něj by náhled firmě nikdy
+// neodešel; věta u tlačítka to řekne, souhlasOboruZDuvodu v ui.tsx). Tlačítko Uložit změny je vypnuté JEN bez
 // změny nebo při ukládání (⚠ NAHRAZUJE „disabled i bez povinného důvodu“ s vysvětlením jen v title, které na telefonu nikdo
 // neviděl): co chybí, říká věta u tlačítka, dokud to chybí, a klik s chybějícím polem ukáže hlášku (role alert), pole posune
 // do obrazu a zaměří (ulozeniChybi v ui.tsx).
@@ -81,6 +83,7 @@ import {
   priznakProRoli,
   priznakVidi,
   stavChceDuvod,
+  souhlasOboruZDuvodu,
   ulozeniChybi,
   VOLITELNE_FLAGS,
   STAVY_BEZ_HOVORU,
@@ -727,11 +730,13 @@ export default function KontaktDrawer({
   // hodnota v menu a uložení zůstávají skutečný stav (kontakt.status)
   const zobrazeny = useZobrazenyStav(kontakt.id, kontakt.status);
   // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne). ⚠ Migrace 088 (Albert
-  // 29. 11. 2026): Albert ani super admin ho mít nemusí (pole „nepovinné“), Volající ano (NAHRAZUJE „Albert ho mít nemusí“).
+  // 29. 11. 2026): Albert ani super admin ho mít nemusí (pole „nepovinné“), Volající ano (NAHRAZUJE „Albert ho mít nemusí“);
+  // super admin ale ano u firmy oboru měněné na Mají zájem (z důvodu se počítá souhlas s e-mailem, koordinátor S48).
   // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; napsaný důvod jde serveru jako status_duvod.
   const [duvod, setDuvod] = useState('');
   const stavZmenen = status !== kontakt.status;
-  const duvodPovinny = stavChceDuvod(session.user_id, session.role);
+  const souhlasOboru = souhlasOboruZDuvodu(status, segmentOf(kontakt));
+  const duvodPovinny = stavChceDuvod(session.user_id, session.role, status, segmentOf(kontakt));
   const duvodChybi = stavZmenen && duvodPovinny && duvod.trim() === '';
   // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá).
   // ⚠ Migrace 088: super admin (i Albert) ho vybrat nemusí, vybraný se uloží jako dřív; Volající dál povinně
@@ -745,6 +750,7 @@ export default function KontaktDrawer({
     duvodStavu: duvodChybi,
     odmitnuti: coChybiVOdmitnuti,
     poleOdmitnuti: volbaDuvodu.duvod ? 'detail-duvod-text' : 'detail-duvod-vyber',
+    souhlasOboru,
   });
   const [kliknutoChybi, setKliknutoChybi] = useState(false);
   const nicNechybi = chybi === null;
