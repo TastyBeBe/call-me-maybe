@@ -82,6 +82,7 @@ import type {
   ZobrazenyStav,
   ZpravyPriznaky,
   ZrnitostRady,
+  PoznamkyLidi,
 } from './types';
 
 /**
@@ -190,6 +191,11 @@ export const BEZ_087_PREHLED = 'Tahle část Přehledu potřebuje migraci 087. S
  */
 export const BEZ_091_FILTRY = 'Filtry zpráv potřebují migraci 091. Server ji zatím nemá; funguje jen filtr Super klienti.';
 export const BEZ_091_KARTA = 'Profil klienta ze jména potřebuje migraci 091. Server ji zatím nemá; klienta najdete v Kontaktech.';
+/**
+ * Migrace 092 (Albert 30. 11. 2026): soukromé poznámky lidí ke klientům proti serveru bez 092 (PGRST202). Detail klienta i karta
+ * hovoru jedou dál, místo pole „Moje poznámka“ je jen tahle věta.
+ */
+export const BEZ_092_POZNAMKY = 'Soukromé poznámky potřebují migraci 092. Server ji zatím nemá; detail klienta i volání fungují dál.';
 /** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
 async function prehled087<T>(volani: Promise<T>): Promise<T> {
   try {
@@ -806,6 +812,27 @@ export const supabaseApi: Api = {
       return await rpc<Kontakt>('kontakt_karta', { p_token: token, p_kontakt_id: kontaktId });
     } catch (e) {
       if (neniNaServeru(e)) throw new Error(BEZ_091_KARTA);
+      throw e;
+    }
+  },
+
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026) ---- */
+
+  async poznamkyLidi(token: string, kontaktId: number) {
+    try {
+      return await rpc<PoznamkyLidi>('poznamky_lidi_cti', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_092_POZNAMKY);
+      throw e;
+    }
+  },
+
+  async poznamkyLidiUloz(token: string, kontaktId: number, text: string) {
+    // text jde doslova (mezery na krajích ořízne server, prázdný poznámku smaže); strop 4 000 znaků hlídá server i pole
+    try {
+      return await rpc<PoznamkyLidi>('poznamky_lidi_uloz', { p_token: token, p_kontakt_id: kontaktId, p_text: text });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_092_POZNAMKY);
       throw e;
     }
   },
