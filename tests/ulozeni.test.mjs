@@ -2,9 +2,14 @@
 // of the time can't be saved“, tlačítko má „some requirements“). Super admin (i Albert) uloží stav bez důvodu a Odmítnuto bez
 // výběru „Proč návrh odmítl“, Volající dál s nimi, žádné nové právo; tlačítko Uložit změny je vypnuté jen bez změny nebo
 // při ukládání, co chybí, řekne věta u tlačítka (ulozeniChybi), klik s chybějícím polem pole zaměří a nic neodešle.
+// ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the
+// trade-firm zajem consent reason.“): důvod změny stavu nemusí ani Volající u svého klienta (NAHRAZUJE „Volající dál s nimi“
+// pro důvod; výběr „Proč návrh odmítl“ mu zůstává povinný); firmu oboru na Mají zájem uloží každý kromě Alberta jen
+// s důvodem (U12, U13). Všechny klienty smí každý super admin kromě Kryštofa (U14; server app_smi_upravit_v 089).
 //
-// Měří DEMO mock (src/api/mock.ts), který musí zrcadlit server (db/migration_088_super_admin_bez_duvodu.sql, test
-// db/tests/test_088_super_admin_bez_duvodu.sql), pomocníky v src/ui.tsx a src/components/DuvodOdmitnuti.tsx a kotvy
+// Měří DEMO mock (src/api/mock.ts), který musí zrcadlit server (db/migration_088_super_admin_bez_duvodu.sql a od 089
+// db/migration_089_volajici_bez_duvodu.sql, testy db/tests/test_088_super_admin_bez_duvodu.sql a
+// db/tests/test_089_volajici_bez_duvodu.sql), pomocníky v src/ui.tsx a src/components/DuvodOdmitnuti.tsx a kotvy
 // v src/components/KontaktDrawer.tsx a stránkách s detailem. Klikání měří tests/demo-e2e.mjs (bloky U088, T12k). Nikdy
 // nesahá na živou DB. Spuštění:
 //   node tests/ulozeni.test.mjs            (kořen appky = složka nad tests/)
@@ -100,18 +105,22 @@ const radek = async (id) => (await api.listKontakty(albert, { limit: 1000 })).ro
 
 /* ---------------- U1–U3) pomocníci: kdo důvod potřebuje a co chybí k uložení ---------------- */
 await blok('U1', async () => {
-  over('U1', U.stavChceDuvod(1, 'super_admin', 'odmitnuto', 'chata') === false && U.stavChceDuvod(4, 'super_admin', 'odmitnuto', 'chata') === false
-    && U.stavChceDuvod(2, 'admin', 'odmitnuto', 'chata') === true && U.stavChceDuvod(3, 'admin', 'zajem', 'autoservis') === true
-    && U.stavChceDuvod(2, 'caller', 'pozdeji', 'architekt') === true && U.stavChceDuvod(2, undefined, 'odmitnuto', 'chata') === true
-    && U.stavChceDuvod(1, undefined, 'zajem', 'autoservis') === false && U.STATUS_DUVOD_MAX === 500,
-    'důvod změny stavu chce jen Volající; Albert ani super admin ne (migrace 088), bez role jako Volající, nejvýš 500 znaků');
-  // výjimka koordinátora S48 (29. 11. 2026): firma oboru na Mají zájem chce důvod i od super admina (souhlas s e-mailem)
-  over('U1b', U.stavChceDuvod(4, 'super_admin', 'zajem', 'autoservis') === true && U.stavChceDuvod(4, 'super_admin', 'zajem', 'elektro') === true
-    && U.stavChceDuvod(4, 'super_admin', 'nedovolano', 'autoservis') === false && U.stavChceDuvod(4, 'super_admin', 'zajem', 'chata') === false
-    && U.stavChceDuvod(4, 'super_admin', 'zajem', 'architekt') === false && U.stavChceDuvod(4, 'super_admin', 'zajem', 'Autoservis') === false
-    && U.stavChceDuvod(1, 'super_admin', 'zajem', 'stavby') === false
+  // ⚠ migrace 089 (Albert 29. 11. 2026 večer): důvod nemusí ani Volající, stavChceDuvod roli nebere (userId, nový stav, segment);
+  // NAHRAZUJE „důvod chce jen Volající“ z 088 (stavChceDuvod(userId, role, novy, segment))
+  over('U1', U.stavChceDuvod.length === 3 && U.stavChceDuvod(1, 'odmitnuto', 'chata') === false && U.stavChceDuvod(4, 'odmitnuto', 'chata') === false
+    && U.stavChceDuvod(2, 'odmitnuto', 'chata') === false && U.stavChceDuvod(3, 'pozdeji', 'architekt') === false
+    && U.stavChceDuvod(2, 'nerelevantni', 'autoservis') === false && U.stavChceDuvod(2, null, null) === false
+    && U.stavChceDuvod(1, 'zajem', 'autoservis') === false && U.STATUS_DUVOD_MAX === 500,
+    'důvod změny stavu nechce appka od nikoho (Volající ani super admin, migrace 089; Albert nikdy), mimo firmu oboru na Mají zájem; nejvýš 500 znaků');
+  // výjimka koordinátora S48 (29. 11. 2026, od 089 pro každého kromě Alberta): firma oboru na Mají zájem chce důvod (souhlas
+  // s e-mailem)
+  over('U1b', U.stavChceDuvod(4, 'zajem', 'autoservis') === true && U.stavChceDuvod(2, 'zajem', 'elektro') === true
+    && U.stavChceDuvod(3, 'zajem', 'autoservis') === true
+    && U.stavChceDuvod(4, 'nedovolano', 'autoservis') === false && U.stavChceDuvod(2, 'zajem', 'chata') === false
+    && U.stavChceDuvod(2, 'zajem', 'architekt') === false && U.stavChceDuvod(2, 'zajem', 'Autoservis') === false
+    && U.stavChceDuvod(1, 'zajem', 'stavby') === false
     && U.souhlasOboruZDuvodu('zajem', 'topeni') === true && U.souhlasOboruZDuvodu('zajem', null) === false,
-    'super admin: firma oboru (rodina obor) na Mají zájem jen s důvodem, jiný stav, chata, architekt i smetí bez; Albert bez důvodu');
+    'firma oboru (rodina obor) na Mají zájem jen s důvodem u Volajícího i super admina; jiný stav, chata, architekt i smetí bez; Albert bez důvodu');
   over('U2a', U.ulozeniChybi({ duvodStavu: false, odmitnuti: null, poleOdmitnuti: 'detail-duvod-vyber' }) === null,
     'nic nechybí = null (tlačítko uloží)');
   const s = U.ulozeniChybi({ duvodStavu: true, odmitnuti: null, poleOdmitnuti: 'detail-duvod-vyber' });
@@ -149,18 +158,27 @@ await blok('U4', async () => {
     'super admin (Mikuláš) změní stav bez důvodu (migrace 088, jako server)');
   await api.updateKontakt(albert, b.id, { status: 'odmitnuto' });
   over('U4b', (await radek(b.id)).status === 'odmitnuto', 'Albert změní stav bez důvodu (beze změny od 059)');
-  await chyba('U5', () => api.updateKontakt(petra, c.id, { status: 'odmitnuto' }),
-    presne('Napište krátce důvod změny stavu (z navrh_odeslan na odmitnuto). Bez důvodu stav změnit nejde.'),
-    'Volající bez důvodu stav dál nezmění (hláška jako server)');
-  await chyba('U5b', () => api.updateKontakt(petra, c.id, { status: 'odmitnuto', status_duvod: ' \n ' }),
-    /^Napište krátce důvod změny stavu/, 'Volající s důvodem jen z mezer taky ne');
-  over('U5c', (await radek(c.id)).status === 'navrh_odeslan', 'odmítnutá změna stav nezměnila');
   await chyba('U6', () => api.updateKontakt(mikulas, c.id, { status: 'odmitnuto', status_duvod: 'a'.repeat(501) }),
     presne('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.'), 'strop 500 znaků platí i super adminovi');
   await chyba('U6b', () => api.updateKontakt(mikulas, c.id, { status_duvod: 'jen důvod' }),
     presne('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).'), 'důvod bez změny stavu ani super adminovi');
+  await chyba('U6d', () => api.updateKontakt(petra, c.id, { status: 'odmitnuto', status_duvod: 'a'.repeat(501) }),
+    presne('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.'), 'strop 500 znaků platí i Volajícímu');
+  over('U5c', (await radek(c.id)).status === 'navrh_odeslan', 'odmítnutá změna (příliš dlouhý důvod) stav nezměnila');
+  // ⚠ migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): Volající
+  // stav svého klienta bez důvodu změní (NAHRAZUJE U5 a U5b z 088: „Volající bez důvodu stav dál nezmění“)
+  // chyba serveru (mocku) se tu zachytí, ať případ hlásí sám sebe (U5, U5b), ne pád celého bloku
+  const zkus = (patch) => api.updateKontakt(petra, c.id, patch).catch((e) => ({ chyba: String(e && e.message) }));
+  const bez = await zkus({ status: 'odmitnuto' });
+  over('U5', bez.status === 'odmitnuto' && (await radek(c.id)).status === 'odmitnuto',
+    'Volající změní stav svého klienta bez důvodu (migrace 089, jako server)', JSON.stringify({ status: bez.status, chyba: bez.chyba }));
+  await api.updateKontakt(albert, c.id, { status: 'navrh_odeslan' });
+  const mezery = await zkus({ status: 'odmitnuto', status_duvod: ' \n ' });
+  over('U5b', mezery.status === 'odmitnuto', 'Volající s důvodem jen z mezer stav změní taky (důvod jako žádný)',
+    JSON.stringify({ status: mezery.status, chyba: mezery.chyba }));
+  await api.updateKontakt(albert, c.id, { status: 'navrh_odeslan' });
   const s = await api.updateKontakt(petra, c.id, { status: 'odmitnuto', status_duvod: 'nechce web' });
-  over('U6c', s.status === 'odmitnuto', 'Volající s důvodem stav změní');
+  over('U6c', s.status === 'odmitnuto', 'Volající s důvodem stav změní (napsaný důvod se pošle jako dřív)');
   // vrátit (Albert bez důvodu)
   for (const x of [a, b, c]) await api.updateKontakt(albert, x.id, { status: 'navrh_odeslan' });
 });
@@ -192,20 +210,26 @@ await blok('U8', async () => {
   const seznam = async () => (await api.zavolatSeznam(albert, null, true)).polozky;
   const volne = [];
   for (const r of moji) if (!(await seznam()).some((z) => z.kontakt_id === r.id && z.stav === 'ceka')) volne.push(r);
-  if (volne.length < 2) { over('U8', false, `málo Petřiných klientů s návrhem bez čekajícího hovoru (${volne.length})`); return; }
-  const [a, b] = volne;
+  if (volne.length < 3) { over('U8', false, `málo Petřiných klientů s návrhem bez čekajícího hovoru (${volne.length})`); return; }
+  const [a, b, c] = volne;
   const za = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
   await api.zavolatNaplanovat(petra, a.id, za, 'test 088', null);
   await api.zavolatNaplanovat(petra, b.id, za, 'test 088', null);
+  await api.zavolatNaplanovat(petra, c.id, za, 'test 089', null);
   await api.updateKontakt(mikulas, a.id, { status: 'nerelevantni' });
   await api.updateKontakt(albert, b.id, { status: 'nerelevantni' });
+  // migrace 089: Volající bez důvodu taky „(bez důvodu)“ (server: výraz se neměnil, test 089 89b3)
+  await api.updateKontakt(petra, c.id, { status: 'nerelevantni' });
   const vse = await seznam();
   const za1 = vse.find((z) => z.kontakt_id === a.id && z.stav === 'zruseno');
   const za2 = vse.find((z) => z.kontakt_id === b.id && z.stav === 'zruseno');
+  const za3 = vse.find((z) => z.kontakt_id === c.id && z.stav === 'zruseno');
   over('U8', za1?.vysledek === 'zrušeno změnou stavu navrh_odeslan → nerelevantni: (bez důvodu)'
-    && za2?.vysledek === 'zrušeno změnou stavu navrh_odeslan → nerelevantni: (bez důvodu, Albert)',
-    'zrušený hovor: super admin bez důvodu „(bez důvodu)“, Albert „(bez důvodu, Albert)“', JSON.stringify([za1?.vysledek, za2?.vysledek]));
-  for (const x of [a, b]) await api.updateKontakt(albert, x.id, { status: 'navrh_odeslan' });
+    && za2?.vysledek === 'zrušeno změnou stavu navrh_odeslan → nerelevantni: (bez důvodu, Albert)'
+    && za3?.vysledek === 'zrušeno změnou stavu navrh_odeslan → nerelevantni: (bez důvodu)',
+    'zrušený hovor: super admin i Volající bez důvodu „(bez důvodu)“, Albert „(bez důvodu, Albert)“',
+    JSON.stringify([za1?.vysledek, za2?.vysledek, za3?.vysledek]));
+  for (const x of [a, b, c]) await api.updateKontakt(albert, x.id, { status: 'navrh_odeslan' });
 });
 
 /* ---------------- U12) firma oboru na Mají zájem: super admin jen s důvodem (koordinátor S48 29. 11. 2026) ---------------- */
@@ -228,13 +252,58 @@ await blok('U12', async () => {
   for (const x of [a, b, c]) await api.updateKontakt(albert, x.id, { status: 'nekontaktovano' });
 });
 
+/* ---------------- U13) Volající u své firmy oboru (migrace 089, Albert 29. 11. 2026 večer) ---------------- */
+// „Keep the trade-firm zajem consent reason“: Volající firmu oboru na Mají zájem bez důvodu nezmění (z důvodu se počítá souhlas
+// s e-mailem), s důvodem ano; jiný stav firmy bez důvodu ano. Firmy v demu nikdo nevolal, Albert je dá Petře a pak vrátí.
+await blok('U13', async () => {
+  zapniDemoObory(['autoservis']);
+  const firmy = (await api.listKontakty(albert, { limit: 1000 })).rows.filter((r) => r.segment === 'autoservis' && r.status === 'nekontaktovano' && !r.last_caller);
+  if (firmy.length < 2) { over('U13', false, `málo ukázkových firem oboru bez volajícího (${firmy.length}), test by nic neměřil`); return; }
+  const [a, b] = firmy;
+  for (const x of [a, b]) await api.updateKontakt(albert, x.id, { last_caller: 'Petra' });
+  await chyba('U13', () => api.updateKontakt(petra, a.id, { status: 'zajem' }),
+    presne('Napište krátce důvod změny stavu (z nekontaktovano na zajem). Bez důvodu stav změnit nejde.'),
+    'Volající svou firmu oboru na Mají zájem bez důvodu nezmění (souhlas s e-mailem, hláška jako server 089)');
+  await chyba('U13b', () => api.updateKontakt(petra, a.id, { status: 'zajem', status_duvod: '  ' }),
+    /^Napište krátce důvod změny stavu \(z nekontaktovano na zajem\)/, 'ani s důvodem jen z mezer');
+  over('U13c', (await radek(a.id)).status === 'nekontaktovano', 'odmítnutá změna firmy oboru stav nezměnila');
+  const ok = await api.updateKontakt(petra, a.id, { status: 'zajem', status_duvod: 'chce náhled, řekl v telefonu' });
+  over('U13d', ok.status === 'zajem', 'Volající s důvodem svou firmu oboru na Mají zájem změní');
+  const jiny = await api.updateKontakt(petra, b.id, { status: 'nedovolano' });
+  over('U13e', jiny.status === 'nedovolano', 'jiný stav své firmy oboru Volající bez důvodu změní (výjimka je jen Mají zájem)');
+  for (const x of [a, b]) await api.updateKontakt(albert, x.id, { status: 'nekontaktovano', last_caller: null });
+});
+
+/* ---------------- U14) plný přístup: každý super admin kromě Kryštofa (migrace 089, Albert 29. 11. 2026 večer) ---------------- */
+// „all super admins except Kryštof edit every client“ (NAHRAZUJE 077 „Only me, Pavel and Mikulas“). Mock pozná Kryštofa podle
+// přihlašovacího jména krystof (server podle users.id 4); nový super admin smí všechny klienty hned, Kryštof jen svoje, svých
+// lidí a klienty bez volajícího (jako od 077, podrobně segment.test.mjs SA a filtry.test.mjs O9).
+await blok('U14', async () => {
+  await api.createUser(albert, 'novysa089', 'novysa1', 'Nový super admin', 'super_admin');
+  await api.createUser(albert, 'krystof', 'krystof1', 'Kryštof', 'super_admin');
+  const novy = (await api.login('novysa089', 'novysa1')).token;
+  const krystof = (await api.login('krystof', 'krystof1')).token;
+  const k = (await api.myKontakty(petra, 500, 0)).rows.find((r) => r.smi_upravit !== false && !/jiný volající/.test(r.note ?? ''));
+  if (!k) { over('U14', false, 'Petra nemá vlastního klienta bez řádků kolegů'); return; }
+  const pohled = (await api.listKontakty(novy, { limit: 1000 })).rows.find((r) => r.id === k.id);
+  const u = await api.updateKontakt(novy, k.id, { note: `${pohled?.note ?? ''}\nNový super admin: zavolám`.trim() });
+  over('U14', pohled?.smi_upravit === true && u.smi_upravit !== false && /Nový super admin: zavolám/.test((await radek(k.id)).note ?? ''),
+    'nový super admin (ne Kryštof) smí upravit Petřina klienta jiného týmu a seznam mu dá smi_upravit true', JSON.stringify({ smi: pohled?.smi_upravit }));
+  const pohledK = (await api.listKontakty(krystof, { limit: 1000 })).rows.find((r) => r.id === k.id);
+  await chyba('U14b', () => api.updateKontakt(krystof, k.id, { status: 'odmitnuto' }),
+    presne('Tohle není váš klient — upravit ho může ten, kdo mu volá, jeho super admin nebo Albert. Příznak a zámek u něj měnit smíte.'),
+    'Kryštof Petřina klienta dál neupraví (plný přístup nemá)');
+  over('U14c', pohledK?.smi_upravit === false, 'Kryštofovi seznam dá u Petřina klienta smi_upravit false', JSON.stringify({ smi: pohledK?.smi_upravit }));
+});
+
 /* ---------------- U9–U11) detail a stránky: tlačítko nevypíná povinné pole, každá stránka vrací uložený řádek ---------------- */
 await blok('U9', async () => {
   const dr = bezKomentaru(cti('src/components/KontaktDrawer.tsx'));
   over('U9', /disabled=\{busy \|\| !dirty\}/.test(dr) && !/disabled=\{busy \|\| !dirty \|\|/.test(dr)
     && !/title=\{duvodChybi/.test(dr),
     'Uložit změny je vypnuté jen bez změny nebo při ukládání (ne kvůli povinnému poli, ne vysvětlení jen v title)');
-  over('U9b', /const duvodPovinny = stavChceDuvod\(session\.user_id, session\.role, status, segmentOf\(kontakt\)\);/.test(dr)
+  // ⚠ migrace 089: stavChceDuvod bez role (NAHRAZUJE kotvu „stavChceDuvod(session.user_id, session.role, status, …)“ z 088)
+  over('U9b', /const duvodPovinny = stavChceDuvod\(session\.user_id, status, segmentOf\(kontakt\)\);/.test(dr)
     && /const souhlasOboru = souhlasOboruZDuvodu\(status, segmentOf\(kontakt\)\);/.test(dr) && /\n\s*souhlasOboru,\n\s*\}\);/.test(dr)
     && /const duvodChybi = stavZmenen && duvodPovinny && duvod\.trim\(\) === '';/.test(dr)
     && /const odmitnutiPovinne = !isSuperAdmin\(session\.role\);/.test(dr)

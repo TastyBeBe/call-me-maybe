@@ -1241,9 +1241,10 @@ function visibleThreadIds(u: MockUser): Set<number> {
 }
 
 /** app_vlakna_moje (migrace 027): vlákna, do kterých smí PSÁT a která smí VYŘEŠIT —
- *  svých lidí + o klientovi, kterého smí upravit (systémová ne). Od migrace 077 (Albert 20. 11. 2026 večer) smí Albert,
- *  Mikuláš a Pavel upravit každého klienta, takže píšou do každého vlákna o klientovi; ostatní super admini jen o klientech,
- *  které smí upravit (027); vlákno bez klienta jen svých lidí, systémová jen Albert. ⚠ NAHRAZUJE 076 „každý super admin“. */
+ *  svých lidí + o klientovi, kterého smí upravit (systémová ne). Od migrace 089 (Albert 29. 11. 2026 večer) smí každý super
+ *  admin kromě Kryštofa upravit každého klienta, takže píše do každého vlákna o klientovi; Kryštof jen o klientech, které smí
+ *  upravit (027); vlákno bez klienta jen svých lidí, systémová jen Albert. ⚠ NAHRAZUJE 077 „Albert, Mikuláš a Pavel“ (077
+ *  nahradila 076 „každý super admin“). */
 function writableThreadIds(u: MockUser): Set<number> {
   const out = threadIdsFor(u, ownPeopleIds(u));
   for (const t of chatThreads) {
@@ -1588,25 +1589,27 @@ function maskedName(u: MockUser, name: string | null): string | null {
 }
 
 /**
- * Super admini s přístupem ke všem klientům (migrace 077, Albert 20. 11. 2026 večer: „every super admin except for Krystof.
- * Krystof shouldn't have this access. Only me, Pavel and Mikulas.“). Server je pozná podle id (1 Albert, 2 Mikuláš, 2211
- * PavelB); demo má jiná id, proto majitel (OWNER_ID) a přihlašovací jméno. Pavel v demu není, Kryštof taky ne (test si ho
- * zakládá sám jako super admina mimo seznam).
+ * Super admini s přístupem ke všem klientům. ⚠ Od migrace 089 (Albert 29. 11. 2026 večer: „all super admins except Kryštof
+ * edit every client“) každý super admin kromě Kryštofa; NAHRAZUJE 077 („Only me, Pavel and Mikulas“: jen Albert, Mikuláš
+ * a PavelB). Server Kryštofa pozná podle users.id 4; demo má jiná id (id 4 je v demu Mikuláš), proto ho mock pozná podle
+ * přihlašovacího jména. Kryštof v demu není, test si ho zakládá sám (přihlašovací jméno „krystof“): smí svoje, svých lidí
+ * a klienty bez volajícího (024, 027, jako od 077). Každý jiný super admin, i nový, smí všechny klienty.
  */
-const PLNY_PRISTUP_JMENA: readonly string[] = ['mikulas'];
+const BEZ_PLNEHO_PRISTUPU_JMENA: readonly string[] = ['krystof'];
 
 function plnyPristup(u: MockUser): boolean {
-  return u.role === 'super_admin' && (u.id === OWNER_ID || PLNY_PRISTUP_JMENA.includes(u.username));
+  return u.role === 'super_admin' && !BEZ_PLNEHO_PRISTUPU_JMENA.includes(u.username);
 }
 
 /**
- * app_smi_upravit (migrace 024, 027, 077): obsah kontaktu (údaje, stav, poznámka, hvězda, zápis hovoru, vzkaz agentovi a psaní
- * do vlákna o klientovi) smí měnit Albert, Mikuláš a Pavel u všech klientů, ať patří komukoli (plnyPristup); ostatní super
- * admini (Kryštof, každý nový) jen u svých, svých lidí a klientů bez volajícího (027, 024); Volající (role admin) jen
- * u svých klientů (app_rozsah_upravit); jiná role nikde. Stejné tělo jako app_smi_upravit_v na serveru od migrace 077.
- * ⚠ NAHRAZUJE 076 „každý super admin u všech klientů“ (Albert 20. 11. 2026 ráno: „full access to all clients for all the
- * super admins“). Beze změny: přeřadit klienta smí super admin jen sobě nebo svým lidem (updateKontakt), systémová vlákna
- * jen Albert (writableThreadIds) a lidi zakládá a přesouvá jen super admin podle pravidel lidí.
+ * app_smi_upravit (migrace 024, 027, 077, 089): obsah kontaktu (údaje, stav, poznámka, hvězda, zápis hovoru, vzkaz agentovi
+ * a psaní do vlákna o klientovi) smí měnit každý super admin kromě Kryštofa u všech klientů, ať patří komukoli (plnyPristup);
+ * Kryštof jen u svých, svých lidí a klientů bez volajícího (027, 024); Volající (role admin) jen u svých klientů
+ * (app_rozsah_upravit); jiná role nikde. Stejné tělo jako app_smi_upravit_v na serveru od migrace 089.
+ * ⚠ 089 NAHRAZUJE 077 (Albert 20. 11. 2026 večer: všechny klienty jen Albert, Mikuláš a Pavel, ostatní super admini jen svoje,
+ * svých lidí a bez volajícího); 077 nahradila 076 „každý super admin u všech klientů“. Beze změny: přeřadit klienta smí super
+ * admin jen sobě nebo svým lidem (updateKontakt), systémová vlákna jen Albert (writableThreadIds) a lidi zakládá a přesouvá jen
+ * super admin podle pravidel lidí.
  */
 /* ---- kontrola odpovědí (migrace 083, Albert 26. 11. 2026) — zrcadlí db/migration_083_kontrola_odpovedi.sql ----
    Na serveru návrh ukládá brána odeslání (orchestrator/lib.sh); v DEMO ho založí háček __volackaDemoTest.kontrolaNavrh. */
@@ -1686,7 +1689,7 @@ function navrhKRozhodnuti(user: MockUser, navrhId: number, sloveso: 'schvaluje' 
 
 function canEdit(u: MockUser, kid: number): boolean {
   if (u.role !== 'admin' && u.role !== 'super_admin') return false;
-  if (plnyPristup(u)) return true;   // migrace 077: Albert, Mikuláš a Pavel
+  if (plnyPristup(u)) return true;   // migrace 089: každý super admin kromě Kryštofa (do 089 jen Albert, Mikuláš a Pavel)
   if (kontaktyOf(ownPeopleIds(u)).has(kid)) return true;   // 027: svoje a svých lidí (Volající jen svoje)
   return u.role === 'super_admin' && kontaktBezMajitele(kid);   // 024: ostatní super admini i klienty bez volajícího
 }
@@ -7889,6 +7892,9 @@ const mockApiZaklad: Api = {
     // ⚠ Migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (role super_admin), Volající ano; NAHRAZUJE „Albert ne“
     // (jen Albert). Napsaný důvod a strop 500 znaků platí pro všechny. Výjimka (koordinátor S48, jako server app_je_obor):
     // firmu oboru na zajem změní super admin jen s důvodem (souhlas s e-mailem se počítá jen z napsaného důvodu).
+    // ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): důvod
+    // nemusí ani Volající (NAHRAZUJE „Volající ano“ z 088); jako server 089 ho chce od každého kromě Alberta jen u firmy oboru
+    // měněné na zajem.
     if ('status_duvod' in patch && !('status' in patch)) {
       fail('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).');
     }
@@ -7903,7 +7909,7 @@ const mockApiZaklad: Api = {
         fail(`Stav „${novy === 'pozdeji' ? 'Ozve se později' : 'Archiv – neodpověděl'}“ jde nastavit jen klientovi, kterému už odešel návrh webu.`);
       }
       if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID
-          && (me.role !== 'super_admin' || (novy === 'zajem' && rodinaOf(segmentOf(kontakt)) === 'obor'))) {
+          && novy === 'zajem' && rodinaOf(segmentOf(kontakt)) === 'obor') {
         fail(`Napište krátce důvod změny stavu (z ${kontakt.status} na ${novy}). Bez důvodu stav změnit nejde.`);
       }
       if (novy !== kontakt.status && duvod.length > 500) fail('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.');
@@ -9750,6 +9756,11 @@ interface DemoTestHacek {
   /** recenze B9: vlastní naplánovaný hovor člověka `uid`, jehož čas už nastal (e2e OB6: řádek „Máš naplánovaný hovor“) */
   naplanujDosly?: (kid: number, uid: number) => number;
   /**
+   * Migrace 089: kontakt dostane volajícího (last_caller = jméno, null = nikdo), jako by ho super admin přeřadil; e2e U089 tím dá
+   * Petře ukázkovou firmu oboru (firmy v demu nikdo nevolal) a měří, že Volající firmu na Mají zájem bez důvodu neuloží
+   */
+  nastavVolajiciho?: (kid: number, jmeno: string | null) => boolean;
+  /**
    * Přehled vedení úkol 12: vynucená chyba volání (vrátí text chyby, nebo nic = volání proběhne). e2e T12l jím měří, že neuložený
    * důvod odmítnutí výsledek hovoru nezruší (server bez migrace 072).
    */
@@ -9817,6 +9828,12 @@ function sDemoTestem(api: Api): Api {
       zmeneno_at: null, uzavreno_at: null,
     });
     return id;
+  };
+  hacek.nastavVolajiciho = (kid: number, jmeno: string | null) => {
+    const c = kontakty.find((x) => x.id === kid);
+    if (!c) return false;
+    c.last_caller = jmeno;
+    return true;
   };
   hacek.vyprazdniNiku = (klic: string, nechat: number[] = []) => {
     let n = 0;

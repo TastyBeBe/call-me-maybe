@@ -102,7 +102,8 @@ export const DOVOLANI_VOLBY: { v: VysledekDovolani; text: string; co: string }[]
   {
     v: 'nechce',
     text: 'Nechce web',
-    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.',
+    // ⚠ 30. 11. 2026 (S49, Albert 29. 11. 2026: architektům žádná nabídka za polovinu): obecný popis bez architektů
+    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle (architektům ne).',
   },
   {
     v: 'nekontaktovat',
@@ -166,6 +167,9 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
     case 'mluvili':
       return `${k.oznaceno ? 'Označení se uzavře a automatizace pokračuje podle toho, co klient chce.' : 'Automatizace pokračuje podle toho, co klient chce.'} Když web objednává, vyber „Chce web“.`;
     case 'nechce':
+      // ⚠ 30. 11. 2026 (S49): architekt po odmítnutí žádnou nabídku za polovinu nedostane (Albert 29. 11. 2026: „don't send
+      // any half-price offers to architects“; ARCHITEKTI-PRAVIDLA N bod 0). NAHRAZUJE nabídku i pro architekty.
+      if (k.architekt) return 'Stav se změní na Odmítnuto, automatizace mu nic nepošle (architektům se nabídka za polovinu neposílá).';
       return k.navrh
         ? 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.'
         : 'Stav se změní na Odmítnuto, automatizace mu nic nepošle.';
@@ -180,7 +184,7 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
 
 /**
  * Proč okno „Nechce web“ a „Nechce, abychom ho kontaktovali“ nenabídne (věty serveru z rozhodnutí D2 a D3 zadání 062; null =
- * jde). Po prodeji nikdo (stav se mění v detailu s důvodem); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
+ * jde). Po prodeji nikdo (stav se mění v detailu, od migrací 088 a 089 i bez důvodu); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
  * admin); bez označení Volající jen u klienta, kterého vede (appka to pozná podle posledního volajícího, kolega je „jiný
  * volající“; server podle posledního zájmu, oznaceni_vlastnik). Eskalaci a Pozastaveno po prodeji pozná jen server: super
  * admin tam odmítnutí v okně má a server mu případně řekne, proč nejde.

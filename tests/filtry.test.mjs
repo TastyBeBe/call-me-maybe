@@ -1000,8 +1000,10 @@ await blok('O', async () => {
     && DM.coDovolani('nechce', K({ navrh: false })) === 'Stav se změní na Odmítnuto, automatizace mu nic nepošle.'
     && /nabídku poloviční ceny/.test(DM.coDovolani('nechce', K())) && DM.coDovolani('nedovolano', K({ oznaceno: true })) === DM.DOVOLANI_VOLBY[0].co
     && /vyber „Chce web“/.test(DM.coDovolani('mluvili', K()))
-    && DM.coDovolani('chce_web', K({ architekt: true })) === 'Architekt web chce: automatizace mu pošle e-mail s odkazem a poprosí o krátké písemné potvrzení, fakturu pošle až po něm.',
-    'okno bez označení: žádná věta o označení, neutrální věta nahoře (D11), Chce web podle náhledu, po prodeji a u architekta (D22: napřed písemné potvrzení), Nechce web bez návrhu bez nabídky',
+    && DM.coDovolani('chce_web', K({ architekt: true })) === 'Architekt web chce: automatizace mu pošle e-mail s odkazem a poprosí o krátké písemné potvrzení, fakturu pošle až po něm.'
+    // ⚠ 30. 11. 2026 (S49, Albert 29. 11. 2026): architektovi po odmítnutí žádná nabídka za polovinu
+    && DM.coDovolani('nechce', K({ architekt: true })) === 'Stav se změní na Odmítnuto, automatizace mu nic nepošle (architektům se nabídka za polovinu neposílá).',
+    'okno bez označení: žádná věta o označení, neutrální věta nahoře (D11), Chce web podle náhledu, po prodeji a u architekta (D22: napřed písemné potvrzení), Nechce web bez návrhu bez nabídky, architektovi nikdy',
     coBez.join(' | '));
   const ja = (jaSuper, jmeno = 'Petra') => ({ jaSuper, jmeno });
   over('O15f', /^Klient už web objednal \(stav Schváleno\): odmítnutí tady zapsat nejde\./.test(DM.odmitnutiNejde({ status: 'schvaleno', last_caller: 'Petra' }, ja(true), false) ?? '')

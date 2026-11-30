@@ -29,7 +29,7 @@ import {
 import { nikaInfo, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from './obory';
 import { isoDen, posunDen, prahaCas, prahaDen } from './praha';
 import { jeKlicNiky, rodinaOf, SEGMENTY, segmentOf } from './segment';
-import { OWNER_USER_ID, isSuperAdmin } from './roles';
+import { OWNER_USER_ID } from './roles';
 import { useZobrazenyStav } from './zobrazeni';
 
 /** České popisky statusů kontaktu. */
@@ -74,16 +74,19 @@ export const ALL_STATUSES = Object.keys(STATUS_LABELS) as KontaktStatus[];
  * VÝJIMKA (koordinátor S48 29. 11. 2026, server 088 stejně): firmu oboru (rodina obor, rodinaOf) na Mají zájem (`novy`
  * zajem) super admin uloží jen s důvodem: souhlas firmy s e-mailem se z ruční změny počítá jen s napsaným důvodem, bez něj
  * by se nezapsal a náhled by firmě nikdy neodešel. Albert dál bez důvodu.
+ * ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the
+ * trade-firm zajem consent reason.“): důvod nemusí ani Volající (role admin) u klienta, kterého smí upravit; NAHRAZUJE
+ * „Volající (role admin) ano“ z 088. Důvod chce appka (jako server 089) od každého kromě Alberta jen u firmy oboru měněné na
+ * Mají zájem (souhlasOboruZDuvodu), na roli nezáleží; proto stavChceDuvod roli nebere (od 089 bez parametru role). Výběr
+ * „Proč návrh odmítl“ (DuvodOdmitnuti) je jiná věc a Volajícímu zůstává povinný (KontaktDrawer, odmitnutiPovinne).
  */
 export const STATUS_DUVOD_MAX = 500;
 export function stavChceDuvod(
   userId: number,
-  role: string | null | undefined,
   novy: KontaktStatus | null | undefined,
   segment: string | null | undefined
 ): boolean {
   if (userId === OWNER_USER_ID) return false;
-  if (!isSuperAdmin(role)) return true;
   return souhlasOboruZDuvodu(novy, segment);
 }
 
@@ -415,7 +418,7 @@ export const DOVOLANI_NE: KontaktStatus[] = ['nekontaktovano', 'nedovolano', 'ne
 
 /**
  * Klient web objednal (D3): „Nechce web“ ani „Nechce, abychom ho kontaktovali“ se mu tlačítkem nezapíše (stav se mění
- * v detailu s důvodem). Eskalace a Pozastaveno po prodeji pozná jen server (podle historie prodeje).
+ * v detailu, od migrací 088 a 089 i bez důvodu). Eskalace a Pozastaveno po prodeji pozná jen server (podle historie prodeje).
  */
 export const PRODEJ: KontaktStatus[] = ['schvaleno', 'faktura_odeslana', 'zaplaceno', 'domena_pripojena', 'hotovo'];
 
