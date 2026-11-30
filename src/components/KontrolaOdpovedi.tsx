@@ -120,7 +120,7 @@ export function NavrhKarta({ navrh, onZmena }: { navrh: NavrhKeKontrole; onZmena
   const [chyba, setChyba] = useState('');
   const t = navrhTlacitka(navrh);
   const vysledek = navrhVysledek(navrh);
-  // migrace 093: koncept v Gmailu (odkaz jen pro toho, kdo smí rozhodnout; poslat z Gmailu je totéž co schválit)
+  // migrace 093 a 095: koncept v Gmailu (odkaz pro každého super admina, který kartu vidí; rozhoduje server, kontrola_koncept_smi)
   const koncept = navrhKoncept(navrh);
   const akce = async (fn: () => Promise<NavrhKeKontrole>) => {
     setBusy(true);

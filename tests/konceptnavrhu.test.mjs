@@ -105,7 +105,12 @@ const k1 = K.navrhKoncept(zaklad);
 over('KN3', k1?.odkaz === ODKAZ && k1.veta === 'Když ho pošleš z Gmailu, appka ho sama označí jako odeslaný.'
   && K.KONCEPT_TLACITKO === 'Upravit a poslat v Gmailu', 'čekající návrh s konceptem: odkaz a věta o označení odeslaného', JSON.stringify(k1));
 over('KN4', K.navrhKoncept({ ...zaklad, stav: 'schvaleno' })?.odkaz === ODKAZ, 'schválený a ještě neodeslaný návrh odkaz má (může odejít z Gmailu hned)');
-over('KN5', K.navrhKoncept({ ...zaklad, smi_rozhodnout: false }) === null, 'kdo o návrhu nesmí rozhodnout, odkaz nevidí (poslat z Gmailu = schválit)');
+// ⚠ od migrace 095 (Albert 30. 11. 2026 večer: „any of the super admins can just click on the draft“): odkaz má každý super admin,
+// kterému ho server pošle (kontrola_koncept_smi); NAHRAZUJE KN5 „kdo o návrhu nesmí rozhodnout, odkaz nevidí“
+over('KN5', K.navrhKoncept({ ...zaklad, smi_rozhodnout: false })?.odkaz === ODKAZ, 'super admin bez práva rozhodnout odkaz má, když ho server pošle (095)');
+over('KN26', K.navrhKoncept({ ...zaklad, smi_rozhodnout: false, koncept_mid: null }) === null
+  && K.navrhKoncept({ ...zaklad, smi_rozhodnout: false, koncept_mid: null, koncept_stav: 'nejde', koncept_duvod: 'x' }) === null,
+  'bez odkazu od serveru (server bez 095): super admin bez práva rozhodnout nedostane ani odkaz, ani matoucí větu');
 over('KN6', ['vraceno', 'odesila', 'odeslano', 'nahrazeno', 'zruseno', 'neodeslano', 'chyba'].every((s) => K.navrhKoncept({ ...zaklad, stav: s }) === null),
   'vrácený, odesílaný a skončený návrh odkaz nemá');
 const { koncept_mid: _a, koncept_stav: _b, koncept_duvod: _c, upraveno_v_gmailu: _d, odeslano_rucne: _e, ...bez093 } = zaklad;
@@ -141,7 +146,8 @@ over('KN16', html1.includes('<p class="muted navrh-koncept-veta">Když ho pošle
 const html2 = karta({ ...zaklad, stav: 'schvaleno', rozhodl: 'Albert', rozhodnuto_at: '2026-11-30T09:00:00Z' });
 over('KN17', html2.includes('data-koncept-odkaz') && !html2.includes('Schválit a odeslat'), 'schválený návrh: jen odkaz, bez tlačítek rozhodnutí');
 const html3 = karta({ ...zaklad, smi_rozhodnout: false });
-over('KN18', !html3.includes('data-koncept-odkaz') && !html3.includes('navrh-koncept-veta'), 'kdo nesmí rozhodnout: kartu vidí bez odkazu a bez věty');
+over('KN18', html3.includes('data-koncept-odkaz') && html3.includes('navrh-koncept-veta') && !html3.includes('Schválit a odeslat')
+  && !html3.includes('Vrátit s poznámkou'), 'super admin bez práva rozhodnout (095): odkaz a věta ano, Schválit a Vrátit ne');
 const html4 = karta({ ...zaklad, stav: 'vraceno', rozhodl: 'Albert', rozhodnuto_at: '2026-11-30T09:00:00Z', poznamka: 'Kratší' });
 over('KN19', !html4.includes('data-koncept-odkaz') && !html4.includes('navrh-koncept-veta'), 'vrácený návrh: bez odkazu');
 const html5 = karta({ ...zaklad, koncept_mid: null, koncept_stav: 'nejde', koncept_duvod: 'velká příloha' });
@@ -159,6 +165,20 @@ await mockApi.navrhVratit(A, n1, 'Kratší prosím');
 const d = await mockApi.kontrolaDetail(A, 9);
 const v1 = d.navrhy.find((x) => x.id === n1);
 over('KN22', v1?.stav === 'vraceno' && v1.koncept_mid === null && K.navrhKoncept(v1) === null, 'DEMO: po vrácení s poznámkou odkaz zmizí');
+// migrace 095: super admin, který o návrhu nesmí rozhodnout (není schvalovatel, Mikuláš ani Albert), dostane odkaz v detailu
+// klienta, schválit ani vrátit nesmí a na stránce Ke schválení návrh nevidí (beze změny)
+const nu = await mockApi.createUser(A, 'test095-' + Date.now(), 'heslo-095', 'Test 095', 'super_admin', null);
+const B = `demo-${nu?.id ?? nu?.user_id}-test095`;
+const n2 = hacek.kontrolaNavrh(9, 'Re: Koncept 095', 'Dobrý den,\n\nkoncept pro každého super admina.');
+const d2 = await mockApi.kontrolaDetail(B, 9);
+const v2 = d2.navrhy.find((x) => x.id === n2);
+over('KN27', v2?.smi_rozhodnout === false && G.konceptOdkaz(v2.koncept_mid) !== null && K.navrhKoncept(v2)?.odkaz,
+  'DEMO: super admin bez práva rozhodnout má v detailu klienta odkaz na koncept (095)', JSON.stringify(v2));
+let chyba095 = '';
+try { await mockApi.navrhSchvalit(B, n2); } catch (e) { chyba095 = String(e?.message ?? e); }
+const ks2 = await mockApi.keSchvaleni(B);
+over('KN28', /schvaluje jen/.test(chyba095) && !ks2.navrhy.some((x) => x.navrh.id === n2),
+  'DEMO: schválit nesmí a Ke schválení mu návrh neukáže (práva rozhodovat beze změny)', chyba095);
 
 // --- zapojení
 const komp = cti('src/components/KontrolaOdpovedi.tsx');

@@ -1627,7 +1627,14 @@ const NAVRH_STAV_TEXT: Record<NavrhStav, string> = {
 };
 const casPraha = (iso: string) =>
   new Date(iso).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-function navrhVen(n: MockNavrh, smi: boolean): NavrhKeKontrole {
+/**
+ * Kdo dostane odkaz na koncept v Gmailu (migrace 095, Albert 30. 11. 2026 večer: „any of the super admins can just click on the
+ * draft“): každý aktivní super admin, který kartu návrhu vidí. Jediná podmínka jako kontrola_koncept_smi na serveru.
+ */
+function konceptSmi(user: MockUser): boolean {
+  return user.role === 'super_admin' && user.active;
+}
+function navrhVen(n: MockNavrh, smi: boolean, koncept: boolean = smi): NavrhKeKontrole {
   const { videno_do, ...rest } = n;
   const c = kontakty.find((x) => x.id === n.kontakt_id);
   const kl = c?.last_client_reply_at ? new Date(c.last_client_reply_at).getTime() : null;
@@ -1636,8 +1643,9 @@ function navrhVen(n: MockNavrh, smi: boolean): NavrhKeKontrole {
     stav_text: NAVRH_STAV_TEXT[n.stav],
     zastaraly: n.stav === 'ceka' && kl !== null && kl > new Date(videno_do).getTime(),
     smi_rozhodnout: smi,
-    // migrace 093 (jako kontrola_navrh_ven): odkaz na koncept jen u čekajícího a schváleného návrhu se živým konceptem
-    koncept_mid: (n.stav === 'ceka' || n.stav === 'schvaleno') && n.koncept_stav === 'zalozen' ? n.koncept_mid ?? null : null,
+    // migrace 093 a 095 (jako kontrola_navrh_ven): odkaz na koncept jen u čekajícího a schváleného návrhu se živým konceptem
+    // a jen tomu, komu ho dává koncept (detail: konceptSmi, jinak kdo smí rozhodnout)
+    koncept_mid: koncept && (n.stav === 'ceka' || n.stav === 'schvaleno') && n.koncept_stav === 'zalozen' ? n.koncept_mid ?? null : null,
     koncept_duvod: n.koncept_stav === 'nejde' || n.koncept_stav === 'chyba' ? n.koncept_duvod ?? null : null,
   };
 }
@@ -1680,7 +1688,8 @@ function kontrolaDetailMock(user: MockUser, kid: number): KontrolaOdpovedi {
     stav_pred: null,
     stav: kontakty.find((c) => c.id === kid)?.status ?? null,
     cekajici: moje.filter((n) => n.stav === 'ceka' || n.stav === 'schvaleno' || n.stav === 'odesila').length,
-    navrhy: moje.slice(0, 30).map((n) => navrhVen(n, rozh)),
+    // migrace 095: odkaz na koncept každému super adminovi, který kartu vidí (rozhodovat dál jen rozh)
+    navrhy: moje.slice(0, 30).map((n) => navrhVen(n, rozh, rozh || konceptSmi(user))),
   };
 }
 function navrhKRozhodnuti(user: MockUser, navrhId: number, sloveso: 'schvaluje' | 'vrací'): MockNavrh {
@@ -9812,6 +9821,8 @@ interface DemoTestHacek {
   ciziKontaktId?: (userId: number) => number | null;
   /** oprava 28. 11. 2026 (nález 10a): zapnutou kontrolu kontaktu schvaluje jiný člověk (jako po převzetí jinde); false = kontrola není */
   kontrolaSchvalovatel?: (kid: number, userId: number) => boolean;
+  /** migrace 095: třetí super admin (ne Albert ani Mikuláš), který o návrzích sám nerozhoduje; e2e blok KN se jím přihlásí */
+  superAdminNavic?: () => { username: string; heslo: string };
   volani?: { fn: string; args: unknown[]; ok?: boolean; id?: number | null; chyba?: string; zacatek?: number; konec?: number }[];
   stav?: () => unknown;
   /** migrace 063: služební cesty serveru (worker, tick), appka je nevolá; test jimi ověřuje pravidla mocku */
@@ -9920,6 +9931,13 @@ function sDemoTestem(api: Api): Api {
   // kontrola odpovědí (migrace 083): automatizace uloží e-mail ke schválení (na serveru brána odeslání, kontrola_navrh_uloz)
   hacek.kontrolaNavrh = (kid: number, predmet = 'Re: Návrh webu', telo = 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda') =>
     ulozDemoNavrh(kid, predmet, telo);
+  hacek.superAdminNavic = () => {
+    const username = 'pavel095';
+    if (!users.some((u) => u.username === username)) {
+      users.push({ id: nextUserId++, username, display_name: 'Pavel 095', password: 'pavel095', role: 'super_admin', active: true, manager_id: null });
+    }
+    return { username, heslo: 'pavel095' };
+  };
   hacek.kontrolaStav = () => ({
     zapnuto: [...kontrolaZapnuta.entries()].map(([kid, ko]) => ({ kontakt_id: kid, ...ko })),
     navrhy: navrhyKeKontrole.map((n) => ({ id: n.id, kontakt_id: n.kontakt_id, stav: n.stav, rozhodl: n.rozhodl, poznamka: n.poznamka })),

@@ -1186,9 +1186,12 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
   domovwebu@gmail.com#drafts?compose=<id zprávy konceptu>`, nové okno) a pod ním věta „Když ho pošleš z Gmailu, appka ho sama
   označí jako odeslaný.“ Platí na stránce Ke schválení, ve vlákně i v detailu klienta (všude stejná karta). Albert: „…in the for
   approval section … there should be the link for the draft … they can directly edit the email in the draft and then send it“.
-- **Kdo ho vidí:** jen super admin, který o návrhu smí rozhodnout (`smi_rozhodnout`: schvalovatel, Mikuláš, Albert; poslat koncept
-  z Gmailu je totéž co schválit). Ostatní kartu vidí bez odkazu, Volající karty nevidí vůbec (083). Otevře se jen tomu, kdo je
-  přihlášený do Gmailu domovwebu@gmail.com.
+- **Kdo ho vidí:** každý super admin, který kartu vidí (⚠ od migrace 095, Albert 30. 11. 2026 večer: „any of the super admins can
+  just click on the draft“; NAHRAZUJE „jen super admin, který o návrhu smí rozhodnout“). Komu odkaz patří, rozhoduje server jedinou
+  podmínkou `kontrola_koncept_smi`; appka ukáže odkaz, kdykoli ho server pošle (`koncept_mid`), věty o chybějícím konceptu jen tomu,
+  kdo smí rozhodnout. Schválit a vrátit dál jen schvalovatel, Mikuláš a Albert (`smi_rozhodnout`), Volající karty nevidí vůbec
+  (083). Otevře se jen tomu, kdo je přihlášený do Gmailu domovwebu@gmail.com. Mock: `konceptSmi` v `src/api/mock.ts`, háček
+  `superAdminNavic` (třetí super admin pro e2e blok KN, KN7 a KN8).
 - **Kdy odkaz chybí:** koncept se teprve zakládá (věta „Koncept v Gmailu se připravuje, odkaz na něj tu bude do 15 minut.“) nebo ho
   vědomě nejde založit, třeba kvůli velké příloze (věta s důvodem: schválit nebo vrátit tady). Koncept zakládá, hlídá a maže jen
   automatizace (webdomov `orchestrator/lib.sh` `kontrola_koncepty`); appka do Gmailu nic nepíše.

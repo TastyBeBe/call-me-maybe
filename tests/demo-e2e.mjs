@@ -6063,6 +6063,28 @@ await blok050('KN koncept návrhu v Gmailu', async () => {
   over('KN6', (await v.page.locator('a[data-koncept-odkaz]').count()) === 0 && !(await volani(v.page)).some((x) => /^keSchvaleni$|^kontrola/.test(x.fn)),
     'Volající odkaz na koncept nikde nevidí a na návrhy se serveru neptá');
   await v.ctx.close();
+  // migrace 095 (Albert 30. 11. 2026 večer: „any of the super admins can just click on the draft“): super admin, který o návrhu
+  // nesmí rozhodnout (není schvalovatel, Mikuláš ani Albert), vidí v detailu klienta kartu s odkazem, bez Schválit a Vrátit
+  const s = await novaStranka('admin');
+  await jdi(s.page, '#/ke-schvaleni', 700);   // DEMO založí ukázku Web na míru (kontakt 95, návrh s konceptem, schvaluje Albert)
+  const navic = await s.page.evaluate(() => globalThis.__volackaDemoTest.superAdminNavic?.() ?? null);
+  if (navic) HESLO[navic.username] = navic.heslo;
+  if (navic) await prihlasZnovuPL(s.page, navic.username);
+  await jdi(s.page, '#/admin', 700);
+  await s.page.locator('input.search-input').fill('Pod Skálou');
+  await klid(s.page, 800);
+  await s.page.locator('table.kontakty tbody tr', { hasText: 'Chalupa Pod Skálou' }).first().click(KRATKE);
+  await klid(s.page, 700);
+  const k95 = s.page.locator('.drawer .navrh-karta[data-stav="ceka"]').first();
+  await k95.waitFor({ timeout: 5000 }).catch(() => undefined);
+  const t95 = txt(await k95.innerText().catch(() => ''));
+  over('KN7', !!navic && (await k95.locator('a[data-koncept-odkaz]').count()) === 1
+    && /^https:\/\/mail\.google\.com\/mail\/\?authuser=domovwebu%40gmail\.com#drafts\?compose=[0-9a-z]+$/.test((await k95.locator('a[data-koncept-odkaz]').getAttribute('href').catch(() => '')) ?? ''),
+    'super admin bez práva rozhodnout: v detailu klienta má karta návrhu odkaz „Upravit a poslat v Gmailu“ (095)', t95);
+  over('KN8', (await k95.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 0
+    && (await k95.getByRole('button', { name: 'Vrátit s poznámkou' }).count()) === 0 && /Rozhodnout smí jen/.test(t95),
+    'super admin bez práva rozhodnout: Schválit a Vrátit ne, věta, kdo rozhoduje, ano', t95);
+  await s.ctx.close();
 });
 
 await browser.close();
