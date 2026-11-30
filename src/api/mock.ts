@@ -1636,6 +1636,9 @@ function navrhVen(n: MockNavrh, smi: boolean): NavrhKeKontrole {
     stav_text: NAVRH_STAV_TEXT[n.stav],
     zastaraly: n.stav === 'ceka' && kl !== null && kl > new Date(videno_do).getTime(),
     smi_rozhodnout: smi,
+    // migrace 093 (jako kontrola_navrh_ven): odkaz na koncept jen u čekajícího a schváleného návrhu se živým konceptem
+    koncept_mid: (n.stav === 'ceka' || n.stav === 'schvaleno') && n.koncept_stav === 'zalozen' ? n.koncept_mid ?? null : null,
+    koncept_duvod: n.koncept_stav === 'nejde' || n.koncept_stav === 'chyba' ? n.koncept_duvod ?? null : null,
   };
 }
 /** zpráva automatizace (sender_type agent, „Kontrola odpovědí“); vlákno se otevře a vyskočí nahoru */
@@ -1755,6 +1758,10 @@ function ulozDemoNavrh(kid: number, predmet: string, telo: string): number | nul
     zadost_zprava_id: zid, vytvoreno: now(), pripominek: 0, pripomenuto_at: null, rozhodl: null, rozhodnuto_at: null,
     poznamka: null, odeslat_po: null, odeslano_at: null, duvod: null, nahrazen_id: null,
     nahrazuje_id: nahr.length ? nahr[nahr.length - 1].id : null, videno_do: now(),
+    // migrace 093: na serveru koncept v Gmailu založí automatizace (lib.sh kontrola_koncepty); v DEMO je hned a id zprávy je
+    // vymyšlené (odkaz otevře Gmail, koncept tam není)
+    koncept_mid: `18c${(0xd3a50 + id).toString(16)}e7`, koncept_stav: 'zalozen', koncept_duvod: null,
+    upraveno_v_gmailu: false, odeslano_rucne: false,
   });
   return id;
 }

@@ -5,6 +5,7 @@
  * tests/kontrola.test.mjs). Co kdo smí, rozhoduje server (kontrola_odpovedi_detail: smi_menit, smi_rozhodnout).
  */
 import type { ChatMessage, KontrolaOdpovedi, NavrhKeKontrole, NavrhStav } from './api/types';
+import { konceptOdkaz } from './gmail';
 
 /** Třída odznaku stavu návrhu (badge v styles.css). */
 export const NAVRH_ODZNAK: Record<NavrhStav, string> = {
@@ -57,6 +58,12 @@ export function navrhVysledek(n: NavrhKeKontrole): string {
     case 'odesila':
       return `Schválil/a ${kdo}. Právě se odesílá.`;
     case 'odeslano':
+      // migrace 093: koncept poslal člověk sám z Gmailu, nebo odešlo znění upravené v Gmailu
+      if (n.odeslano_rucne) {
+        const schvalil = n.rozhodl && n.rozhodl !== 'odesláno ručně z Gmailu' ? ` Schválil/a ${kdo}.` : '';
+        return `Odesláno ručně z Gmailu ${casKontroly(n.odeslano_at)}.${schvalil}`;
+      }
+      if (n.upraveno_v_gmailu) return `Schválil/a ${kdo}. Odesláno ${casKontroly(n.odeslano_at)} ve znění upraveném v Gmailu.`;
       return `Schválil/a ${kdo}. Odesláno ${casKontroly(n.odeslano_at)}.`;
     case 'vraceno':
       return `Vrátil/a ${kdo} s poznámkou: „${n.poznamka ?? ''}“. Agent připraví nový návrh.`;
@@ -69,6 +76,25 @@ export function navrhVysledek(n: NavrhKeKontrole): string {
     case 'chyba':
       return `Chyba při odesílání: ${n.duvod ?? '?'}.`;
   }
+}
+
+/** Koncept návrhu v Gmailu (migrace 093, Albert 30. 11. 2026): tlačítko a věta pod ním (texty z návrhu koordinátora S50). */
+export const KONCEPT_TLACITKO = 'Upravit a poslat v Gmailu';
+export const KONCEPT_VETA = 'Když ho pošleš z Gmailu, appka ho sama označí jako odeslaný.';
+
+/**
+ * Odkaz na koncept u karty návrhu: jen kdo o návrhu smí rozhodnout (schvalovatel, Mikuláš, Albert; poslat z Gmailu je totéž
+ * co schválit), jen čekající a schválený návrh. Se živým konceptem odkaz a věta KONCEPT_VETA; bez něj věta, proč odkaz chybí
+ * (koncept se zakládá, nebo ho vědomě nejde založit, třeba kvůli velké příloze). Server bez migrace 093 (pole chybí) = null.
+ */
+export function navrhKoncept(n: NavrhKeKontrole): { odkaz: string | null; veta: string } | null {
+  if (!n.smi_rozhodnout || (n.stav !== 'ceka' && n.stav !== 'schvaleno') || n.koncept_stav === undefined) return null;
+  const odkaz = n.koncept_stav === 'zalozen' ? konceptOdkaz(n.koncept_mid) : null;
+  if (odkaz) return { odkaz, veta: KONCEPT_VETA };
+  if (n.koncept_stav === 'nejde') {
+    return { odkaz: null, veta: `Koncept v Gmailu k tomuhle e-mailu není${n.koncept_duvod ? ` (${n.koncept_duvod})` : ''}; schval ho, nebo vrať s poznámkou tady.` };
+  }
+  return { odkaz: null, veta: 'Koncept v Gmailu se připravuje, odkaz na něj tu bude do 15 minut.' };
 }
 
 /** Řádek pod přepínačem v detailu klienta (od migrace 085 i pozastavení z pokynu; nazevStavu převede klíč stavu na název). */

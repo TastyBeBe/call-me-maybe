@@ -11,7 +11,7 @@ import { audio } from '../audio';
 import { useSession } from '../auth';
 import { isSuperAdmin } from '../roles';
 import { ConfirmModal, ErrorBox, STATUS_LABELS, errMsg } from '../ui';
-import { NAVRH_ODZNAK, casKontroly, kontrolaPopis, kontrolaPravo, navrhTlacitka, navrhVysledek } from '../kontrola';
+import { KONCEPT_TLACITKO, NAVRH_ODZNAK, casKontroly, kontrolaPopis, kontrolaPravo, navrhKoncept, navrhTlacitka, navrhVysledek } from '../kontrola';
 import type { KontaktStatus } from '../api/types';
 import { KONTROLA_ZUSTAVA, odznakPro } from '../superKlient';
 
@@ -120,6 +120,8 @@ export function NavrhKarta({ navrh, onZmena }: { navrh: NavrhKeKontrole; onZmena
   const [chyba, setChyba] = useState('');
   const t = navrhTlacitka(navrh);
   const vysledek = navrhVysledek(navrh);
+  // migrace 093: koncept v Gmailu (odkaz jen pro toho, kdo smí rozhodnout; poslat z Gmailu je totéž co schválit)
+  const koncept = navrhKoncept(navrh);
   const akce = async (fn: () => Promise<NavrhKeKontrole>) => {
     setBusy(true);
     setChyba('');
@@ -162,7 +164,7 @@ export function NavrhKarta({ navrh, onZmena }: { navrh: NavrhKeKontrole; onZmena
       <div className="navrh-telo">{navrh.telo}</div>
       {vysledek && <p className="navrh-vysledek">{vysledek}</p>}
       <ErrorBox>{chyba}</ErrorBox>
-      {(t.schvalit || t.vratit) && !vraceni && (
+      {(t.schvalit || t.vratit || koncept?.odkaz) && !vraceni && (
         <div className="navrh-akce">
           {t.schvalit && (
             <button
@@ -179,8 +181,14 @@ export function NavrhKarta({ navrh, onZmena }: { navrh: NavrhKeKontrole; onZmena
               Vrátit s poznámkou
             </button>
           )}
+          {koncept?.odkaz && (
+            <a className="pill-btn" data-koncept-odkaz href={koncept.odkaz} target="_blank" rel="noreferrer">
+              {KONCEPT_TLACITKO}
+            </a>
+          )}
         </div>
       )}
+      {koncept && !vraceni && <p className="muted navrh-koncept-veta">{koncept.veta}</p>}
       {vraceni && (
         <div className="navrh-vraceni">
           <textarea
