@@ -5484,9 +5484,11 @@ await blok050('SK', async () => {
     await okno.locator('.web-na-miru-prepinac input[type=checkbox]').click();
     await klid(v.page, 200);
     const radia = okno.locator('.web-na-miru-prepinac input[type=radio]');
-    over('SK0b', (await okno.locator('.web-na-miru-prepinac[data-web-na-miru="vyber"]').count()) === 1 && (await radia.count()) === 2
-      && !(await radia.nth(0).isChecked()) && !(await radia.nth(1).isChecked()) && (await nastav()).length === 0,
-      'okno po hovoru: zaškrtnutí se napřed zeptá chce/nechce, nic se neuloží');
+    // ⚠ od 30. 11. 2026 (Albert): po zaškrtnutí je předvybrané „chce“ (podrží se, uloží se až se zapsaným hovorem)
+    over('SK0b', (await okno.locator('.web-na-miru-prepinac[data-web-na-miru="chce"]').count()) === 1 && (await radia.count()) === 2
+      && (await radia.nth(0).isChecked()) && !(await radia.nth(1).isChecked()) && (await nastav()).length === 0
+      && /Po zapsání hovoru se zapne Web na míru: klient chce i náš náhled/.test(txt(await okno.locator('.web-na-miru-prepinac').innerText())),
+      'okno po hovoru: zaškrtnutí předvybere „chce“ a nic neuloží');
     await radia.nth(1).click();
     await klid(v.page, 200);
     over('SK0c', /Po zapsání hovoru se zapne Web na míru: klient nechce/.test(txt(await okno.locator('.web-na-miru-prepinac').innerText()))
@@ -5539,9 +5541,14 @@ await blok050('SK', async () => {
   const pocet1 = (await nastav()).length;
   await prepinac.click();
   await v.page.locator('.drawer .web-na-miru-prepinac[data-web-na-miru="vyber"]').waitFor({ timeout: 5000 }).catch(() => undefined);
+  const rd = v.page.locator('.drawer .web-na-miru-prepinac input[type=radio]');
   over('SK1b', (await v.page.locator('.drawer .web-na-miru-prepinac[data-web-na-miru="vyber"]').count()) === 1
-    && (await nastav()).length === pocet1, 'detail: zaškrtnutí napřed zeptá chce/nechce a nic neuloží (dřív hned „chce“)');
-  await v.page.locator('.drawer .web-na-miru-prepinac input[type=radio]').nth(1).click();
+    && (await nastav()).length === pocet1 && (await rd.nth(0).isChecked()) && !(await rd.nth(1).isChecked()),
+    'detail: zaškrtnutí předvybere „chce“ (Albert 30. 11. 2026) a nic neuloží');
+  await rd.nth(1).click();
+  await klid(v.page, 200);
+  over('SK1c', (await nastav()).length === pocet1 && (await rd.nth(1).isChecked()), 'detail: přepnutí na „nechce“ se ještě neuloží');
+  await v.page.locator('.drawer .web-na-miru-prepinac').getByRole('button', { name: 'Uložit Web na míru' }).click();
   await v.page.locator('.drawer .web-na-miru-prepinac[data-web-na-miru="nechce"]').waitFor({ timeout: 5000 }).catch(() => undefined);
   await klid(v.page, 300);
   const t = txt(await v.page.locator('.drawer .web-na-miru-prepinac').innerText());
@@ -5600,10 +5607,10 @@ await blok050('SKV', async () => {
   const nast = async () => (await volani(page)).filter((v) => v.fn === 'superKlientNastav');
   over('SKV1', (await pr.count()) === 1, 'karta hovoru má přepínač Web na míru (Volající, karta, kterou volá)');
   await pr.locator('input[type=checkbox]').click();
-  await pr.locator('input[type=radio]').nth(0).click();
   await klid(page, 200);
-  over('SKV2', (await nast()).length === 0 && /Po zapsání hovoru se zapne Web na míru: klient chce/.test(txt(await pr.innerText().catch(() => ''))),
-    'karta hovoru: volba „chce“ se jen podrží, nic se neuloží');
+  over('SKV2', (await nast()).length === 0 && /Po zapsání hovoru se zapne Web na míru: klient chce/.test(txt(await pr.innerText().catch(() => '')))
+    && (await pr.locator('input[type=radio]').nth(0).isChecked()),
+    'karta hovoru: po zaškrtnutí předvybrané „chce“ se jen podrží, nic se neuloží');
   await page.getByRole('button', { name: 'Mají zájem' }).click(KRATKE);
   const formular = page.locator('.zajem-form');
   await formular.locator('.segmented button', { hasText: /^B$/ }).click();

@@ -191,7 +191,12 @@ over('s4j', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setW
   && call.indexOf('ulozWebNaMiru(') > call.indexOf('getApi().resolveCall('), 'karta hovoru: Web na míru až po zapsaném výsledku');
 const wnmSrc = cti('src/components/WebNaMiru.tsx');
 over('s4k', !/chce_nahled \?\? true\)/.test(wnmSrc) && /setVybiram\(true\)/.test(wnmSrc) && /setPotvrdit\(true\)/.test(wnmSrc),
-  'přepínač: zaškrtnutí napřed zeptá na náhled, odškrtnutí napřed potvrdí');
+  'přepínač: zaškrtnutí nic neuloží bez potvrzení, odškrtnutí napřed potvrdí');
+// ⚠ od 30. 11. 2026 (Albert: „by default … he wants our simple preview is selected already. And of course, it can be changed.“)
+over('s4m', JSON.stringify(S.vychoziVolba()) === '{"zapnout":true,"chce":true}' && S.VYCHOZI_CHCE === true
+  && /if \(odlozit\) void zvol\(vychoziVolba\(\)\)/.test(wnmSrc) && /setVyber\(VYCHOZI_CHCE\); setVybiram\(true\)/.test(wnmSrc)
+  && /useState<boolean>\(VYCHOZI_CHCE\)/.test(wnmSrc) && /chce: vyber \}/.test(wnmSrc) && /\{ULOZIT_WNM\}/.test(wnmSrc),
+  'Web na míru: po zaškrtnutí předvybrané „chce“ všude (detail s tlačítkem Uložit, okno po hovoru a karta hovoru podrží „chce“)');
 over('s4l', /BEZ_NAHLEDU_KRATCE/.test(wnmSrc), 'v řádcích seznamu je „bez náhledu“ vidět bez najetí myší');
 
 console.log(chyby ? `SOME FAILED (${chyby} z ${pocet})` : `ALL OK (${pocet} kontrol)`);

@@ -6647,6 +6647,18 @@ table.kontakty.kompakt .mlceni-bunka > * {
   margin: 4px 0 0;
   font-size: 13px;
 }
+/* ⚠ od 30. 11. 2026: v detailu předvybrané „chce“ a tlačítko Uložit Web na míru (na telefonu pod textem, bez vodorovného posunu) */
+.web-na-miru-vyber {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px 0 0 22px;
+}
+.web-na-miru-vyber .web-na-miru-popis {
+  margin: 0;
+  flex: 1 1 220px;
+}
 .badge.web-na-miru {
   background: var(--green);
   color: var(--paper-on-dark);

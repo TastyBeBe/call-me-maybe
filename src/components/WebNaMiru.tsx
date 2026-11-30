@@ -10,8 +10,9 @@ import { audio } from '../audio';
 import { useSession } from '../auth';
 import { ErrorBox, errMsg } from '../ui';
 import {
-  BEZ_NAHLEDU, BEZ_NAHLEDU_KRATCE, CHCE, NECHCE, VYBER_NAHLED, WEB_NA_MIRU, ZAMCENO, ZRUSIT_ANO, ZRUSIT_NE, ZRUSIT_OTAZKA, nastavOdznaky, odznakPro,
-  odznakText, prepinacViditelny, sledujOdznaky, verzeOdznaku, wnmMeni, wnmOdlozeneText, type WnmVolba,
+  BEZ_NAHLEDU, BEZ_NAHLEDU_KRATCE, CHCE, NECHCE, ULOZIT_WNM, VYBER_NAHLED, VYCHOZI_CHCE, WEB_NA_MIRU, ZAMCENO, ZRUSIT_ANO, ZRUSIT_NE,
+  ZRUSIT_OTAZKA, nastavOdznaky, odznakPro, odznakText, prepinacViditelny, sledujOdznaky, verzeOdznaku, vychoziVolba, wnmMeni,
+  wnmOdlozeneText, type WnmVolba,
 } from '../superKlient';
 
 /** Odznaky načte jednou za sezení a znovu po každé změně přepínače (seznamy pak ukážou „Web na míru“). */
@@ -39,8 +40,12 @@ export async function ulozWebNaMiru(token: string, kontaktId: number, v: WnmVolb
 
 /**
  * Přepínač „Web na míru“ s volbou našeho náhledu. Neviditelný, když ho uživatel u kontaktu nevidí.
- * ⚠ Od 28. 11. 2026 (nezávislá recenze, nálezy 1d a 2): zaškrtnutí nic neuloží, napřed se zeptá „chce náš náhled / nechce“
- * (dřív se hned uložilo „chce“ a mohlo zařadit nový náhled klientovi, který ho nechce); zrušení označení se napřed potvrdí.
+ * ⚠ Od 28. 11. 2026 (nezávislá recenze, nálezy 1d a 2): zaškrtnutí nic neuloží (dřív se hned uložilo „chce“ a mohlo zařadit
+ * nový náhled klientovi, který ho nechce); zrušení označení se napřed potvrdí.
+ * ⚠ Od 30. 11. 2026 (Albert: „by default … he wants our simple preview is selected already. And of course, it can be changed.“)
+ * NAHRAZUJE „napřed se zeptá chce / nechce“ bez předvolby: po zaškrtnutí je předvybrané „Chce i náš náhled“ (VYCHOZI_CHCE).
+ * V detailu se uloží tlačítkem „Uložit Web na míru“ (předtím jde přepnout na „nechce“); v okně po hovoru a na kartě hovoru se
+ * volba podrží hned a uloží se se zapsaným hovorem, takže i tam jde do zápisu přepnout.
  * `odlozit` (okno „Zavolal/a jsem“ a karta hovoru): volba se jen podrží a pošle ji stránka až po zapsání výsledku hovoru
  * (`onVolba`; spec 8.14), aby server četl stav klienta po hovoru.
  */
@@ -55,12 +60,14 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
   const [chyba, setChyba] = useState('');
   const [busy, setBusy] = useState(false);
   const [vybiram, setVybiram] = useState(false);
+  const [vyber, setVyber] = useState<boolean>(VYCHOZI_CHCE);   // volba v detailu před uložením (předvybrané „chce“)
   const [potvrdit, setPotvrdit] = useState(false);
   const [volba, setVolba] = useState<WnmVolba | null>(null);
   useEffect(() => {
     let zivy = true;
     setD(null);
     setVybiram(false);
+    setVyber(VYCHOZI_CHCE);
     setPotvrdit(false);
     setVolba(null);
     getApi().superKlientDetail(session.token, kontaktId)
@@ -108,7 +115,9 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
           disabled={zamceno}
           onChange={(e) => {
             if (e.target.checked) {
-              if (!zapnuto) setVybiram(true);   // napřed volba náhledu, nic se neukládá
+              if (zapnuto) return;
+              if (odlozit) void zvol(vychoziVolba());          // okno po hovoru, karta hovoru: podrží „chce“, uloží se se zápisem
+              else { setVyber(VYCHOZI_CHCE); setVybiram(true); }   // detail: předvybrané „chce“, uloží se tlačítkem
             } else if (vybiram) {
               setVybiram(false);
             } else if (zapnuto) {
@@ -121,18 +130,26 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
       {(zapnuto || vybiram) && (
         <div className="web-na-miru-volba" role="radiogroup" aria-label="Náš náhled ze šablony">
           <label className="checkbox-row">
-            <input type="radio" name={`wnm-${kontaktId}`} checked={!vybiram && chce !== false} disabled={zamceno}
-                   onChange={() => void zvol({ zapnout: true, chce: true })} />
+            <input type="radio" name={`wnm-${kontaktId}`} checked={vybiram ? vyber : chce !== false} disabled={zamceno}
+                   onChange={() => (vybiram ? setVyber(true) : void zvol({ zapnout: true, chce: true }))} />
             {CHCE}
           </label>
           <label className="checkbox-row">
-            <input type="radio" name={`wnm-${kontaktId}`} checked={!vybiram && chce === false} disabled={zamceno}
-                   onChange={() => void zvol({ zapnout: true, chce: false })} />
+            <input type="radio" name={`wnm-${kontaktId}`} checked={vybiram ? !vyber : chce === false} disabled={zamceno}
+                   onChange={() => (vybiram ? setVyber(false) : void zvol({ zapnout: true, chce: false }))} />
             {NECHCE}
           </label>
         </div>
       )}
-      {vybiram && <p className="muted web-na-miru-popis web-na-miru-vyber">{VYBER_NAHLED}</p>}
+      {vybiram && (
+        <div className="web-na-miru-vyber">
+          <p className="muted web-na-miru-popis">{VYBER_NAHLED}</p>
+          <button type="button" className="pill-btn sm" disabled={zamceno}
+                  onClick={() => void zvol({ zapnout: true, chce: vyber })}>
+            {ULOZIT_WNM}
+          </button>
+        </div>
+      )}
       {potvrdit && (
         <div className="web-na-miru-potvrzeni" role="group" aria-label="Potvrzení zrušení Web na míru">
           <p className="web-na-miru-popis">{ZRUSIT_OTAZKA}</p>

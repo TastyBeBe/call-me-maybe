@@ -23,7 +23,15 @@ export interface WnmVolba {
   /** u zapnutí vybráno (true = chce i náš náhled), u zrušení null */
   chce: boolean | null;
 }
-export const VYBER_NAHLED = 'Vyber, jestli klient chce i náš náhled ze šablony; uloží se až po výběru.';
+/** ⚠ Od 30. 11. 2026 (Albert: „by default … he wants our simple preview is selected already. And of course, it can be changed.“)
+ *  NAHRAZUJE „zaškrtnutí napřed zeptá chce / nechce bez předvolby“ (oprava 28. 11. 2026, nález 1d): předvybrané je „chce“,
+ *  pořád se ale nic neuloží, dokud to člověk nepotvrdí (detail tlačítkem, okno po hovoru a karta hovoru se zapsaným hovorem). */
+export const VYCHOZI_CHCE = true;
+export function vychoziVolba(): WnmVolba {
+  return { zapnout: true, chce: VYCHOZI_CHCE };
+}
+export const VYBER_NAHLED = 'Předvybrané je „Chce i náš náhled“; když ho klient nechce, přepni. Uloží se až tlačítkem.';
+export const ULOZIT_WNM = 'Uložit Web na míru';
 export const ZRUSIT_OTAZKA = 'Opravdu zrušit Web na míru? Čekající nový náhled ze šablony a e-mail k první verzi se zruší; '
   + 'kontrola odpovědí zůstane zapnutá.';
 export const ZRUSIT_ANO = 'Zrušit Web na míru';
