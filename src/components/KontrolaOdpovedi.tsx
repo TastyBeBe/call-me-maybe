@@ -221,7 +221,7 @@ export function NavrhKarta({ navrh, onZmena }: { navrh: NavrhKeKontrole; onZmena
         </div>
       )}
       {!navrh.smi_rozhodnout && navrh.stav === 'ceka' && (
-        <p className="muted navrh-vysledek">Rozhodnout smí jen ten, kdo kontrolu zapnul, Mikuláš nebo Albert.</p>
+        <p className="muted navrh-vysledek">Schválit a vrátit tenhle návrh teď nesmíš (rozhoduje server; od migrace 097 smí každý super admin).</p>
       )}
     </div>
   );

@@ -1660,14 +1660,25 @@ function kontrolaZprava(threadId: number, body: string): number {
   if (t) { t.last_message_at = msg.created_at; t.status = 'open'; }
   return msg.id;
 }
-/** Kdo smí schválit, vrátit a vypnout (migrace 085): ten, kdo kontrolu zapnul, Mikuláš a Albert (v DEMO podle účtu). */
+/**
+ * Kdo smí schválit a vrátit návrh (migrace 097, Albert 30. 11. 2026 noc: „all the super admins should be able to approve all the
+ * emails“): každý aktivní super admin u každého klienta, jako kontrola_smi_rozhodnout na serveru. ⚠ NAHRAZUJE 085 „ten, kdo
+ * kontrolu zapnul, Mikuláš a Albert“ (to platí dál pro vypnutí, kontrolaSmiVypnout). kid zůstává kvůli podpisu.
+ */
 function kontrolaSmiRozhodnout(user: MockUser, kid: number): boolean {
-  if (user.role !== 'super_admin' || !user.active) return false;
-  return user.username === 'admin' || user.username === 'mikulas' || kontrolaZapnuta.get(kid)?.zapnul_id === user.id;
+  void kid;
+  return user.role === 'super_admin' && user.active;
 }
-/** Jména do hlášky jako kontrola_trojice_text: schvalovatel, Mikuláš a Albert bez opakování. */
+/** Kdo smí vypnout kontrolu (migrace 097, kontrola_smi_vypnout): ten, kdo ji zapnul, Mikuláš, PavelB a Albert (v DEMO podle účtu). */
+function kontrolaSmiVypnout(user: MockUser, kid: number): boolean {
+  if (user.role !== 'super_admin' || !user.active) return false;
+  return user.username === 'admin' || user.username === 'mikulas' || user.display_name === 'PavelB'
+    || kontrolaZapnuta.get(kid)?.zapnul_id === user.id;
+}
+/** Jména do hlášky jako kontrola_trojice_text (097): schvalovatel, Mikuláš, PavelB (je-li v DEMO) a Albert bez opakování. */
 function kontrolaTrojice(kid: number): string {
-  const j = [...new Set([kontrolaZapnuta.get(kid)?.zapnul_jmeno, 'Mikuláš', 'Albert'].filter((x): x is string => !!x))];
+  const pavel = users.some((u) => u.display_name === 'PavelB') ? 'PavelB' : null;
+  const j = [...new Set([kontrolaZapnuta.get(kid)?.zapnul_jmeno, 'Mikuláš', pavel, 'Albert'].filter((x): x is string => !!x))];
   return j.length === 1 ? j[0] : `${j.slice(0, -1).join(', ')} nebo ${j[j.length - 1]}`;
 }
 function kontrolaDetailMock(user: MockUser, kid: number): KontrolaOdpovedi {
@@ -1682,7 +1693,7 @@ function kontrolaDetailMock(user: MockUser, kid: number): KontrolaOdpovedi {
     zapnul_id: ko?.zapnul_id ?? null,
     zapnuto_at: ko?.zapnuto_at ?? null,
     duvod: ko?.duvod ?? null,
-    smi_menit: ko ? rozh : smi,
+    smi_menit: ko ? kontrolaSmiVypnout(user, kid) : smi,   // 097: vypnout jen schvalovatel, Mikuláš, PavelB, Albert
     pozastaveno: false,
     pozastaveno_at: null,
     stav_pred: null,
@@ -8927,7 +8938,7 @@ const mockApiZaklad: Api = {
     }
     if (!kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
     if (zapnout && !canEdit(user, kontaktId)) fail('Kontrolu odpovědí u tohoto klienta smí měnit jen super admin, který ho smí upravovat.');
-    if (!zapnout && kontrolaZapnuta.has(kontaktId) && !kontrolaSmiRozhodnout(user, kontaktId)) {
+    if (!zapnout && kontrolaZapnuta.has(kontaktId) && !kontrolaSmiVypnout(user, kontaktId)) {
       fail(`Kontrolu odpovědí u tohoto klienta smí vypnout jen ${kontrolaTrojice(kontaktId)}.`);
     }
     if (zapnout) {

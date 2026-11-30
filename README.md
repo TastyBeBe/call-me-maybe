@@ -1190,7 +1190,10 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
   just click on the draft“; NAHRAZUJE „jen super admin, který o návrhu smí rozhodnout“). Komu odkaz patří, rozhoduje server jedinou
   podmínkou `kontrola_koncept_smi`; appka ukáže odkaz, kdykoli ho server pošle (`koncept_mid`), věty o chybějícím konceptu jen tomu,
   kdo smí rozhodnout. Schválit a vrátit dál jen schvalovatel, Mikuláš a Albert (`smi_rozhodnout`), Volající karty nevidí vůbec
-  (083). Otevře se jen tomu, kdo je přihlášený do Gmailu domovwebu@gmail.com. Mock: `konceptSmi` v `src/api/mock.ts`, háček
+  (083). ⚠ Od migrace 097 (Albert 30. 11. 2026 noc: „all the super admins should be able to approve all the emails“) schválit
+  a vrátit smí každý aktivní super admin (server `kontrola_smi_rozhodnout`, appka jen kreslí `smi_rozhodnout`); vypnout kontrolu
+  jen schvalovatel, Mikuláš, PavelB a Albert (`smi_menit`, `kontrola_smi_vypnout`); mock `kontrolaSmiRozhodnout`
+  a `kontrolaSmiVypnout`. Otevře se jen tomu, kdo je přihlášený do Gmailu domovwebu@gmail.com. Mock: `konceptSmi` v `src/api/mock.ts`, háček
   `superAdminNavic` (třetí super admin pro e2e blok KN, KN7 a KN8).
 - **Kdy odkaz chybí:** koncept se teprve zakládá (věta „Koncept v Gmailu se připravuje, odkaz na něj tu bude do 15 minut.“) nebo ho
   vědomě nejde založit, třeba kvůli velké příloze (věta s důvodem: schválit nebo vrátit tady). Koncept zakládá, hlídá a maže jen
@@ -1450,3 +1453,12 @@ ukáže jen lištu „Je tu nová verze appky“ s tlačítkem „Načíst teď�
 i nastavení zůstanou. Jen v produkčním sestavení. Test `npm test` (`tests/aktualizace.test.mjs`).
 Pravidla viditelnosti tím nevznikají ani neslábnou: vynucuje je server, stará kopie appky od něj cizí čísla
 nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu stránky.
+
+## Každý super admin schvaluje každý e-mail (migrace 097, Albert 30. 11. 2026 noc, balíček N6)
+
+- Tlačítka „Schválit a odeslat“ a „Vrátit s poznámkou“ kreslí karta návrhu podle `smi_rozhodnout` ze serveru jako dosud; od 097 ho
+  server dává každému aktivnímu super adminovi (i u architektů a super klientů), appka se nemění. Přepínač Kontrola odpovědí vypne
+  jen ten, komu server dá `smi_menit` (schvalovatel, Mikuláš, PavelB, Albert); věta pod ním (`kontrolaPravo`) to říká a dodá, že
+  schválit a vrátit smí každý super admin. Mock: `kontrolaSmiRozhodnout` (každý aktivní super admin), `kontrolaSmiVypnout`,
+  `kontrolaTrojice` (PavelB jen, když je v DEMO). Testy: `tests/kontrola.test.mjs` k11, `tests/konceptnavrhu.test.mjs` KN27 a KN28
+  (obrácené), e2e KN8 (super admin, který kontrolu nezapnul, má Schválit a Vrátit).

@@ -113,11 +113,14 @@ export function kontrolaPopis(k: KontrolaOdpovedi, nazevStavu: (s: string) => st
   return `Pozastaveno podle pokynu ${k.zapnul ?? '?'} (${casKontroly(k.pozastaveno_at)})${pred}. ${zaklad}`;
 }
 
-/** Kdo smí kontrolu vypnout a návrhy schvalovat (od migrace 085): ten, kdo ji zapnul, Mikuláš a Albert; zapnout super admin s právem. */
+/**
+ * Kdo smí kontrolu vypnout (od migrace 097: ten, kdo ji zapnul, Mikuláš, PavelB a Albert; zapnout super admin s právem). Schválit
+ * a vrátit návrh smí od 097 každý super admin (Albert 30. 11. 2026 noc). ⚠ NAHRAZUJE „Vypnout ji a schvalovat smí jen …“ (085).
+ */
 export function kontrolaPravo(k: Pick<KontrolaOdpovedi, 'zapnuto' | 'zapnul'>): string {
   if (!k.zapnuto) return 'Zapnout ji smí super admin, který tohoto klienta smí upravovat.';
-  const jmena = [...new Set([k.zapnul ?? 'ten, kdo ji zapnul', 'Mikuláš', 'Albert'])];
-  return `Vypnout ji a schvalovat smí jen ${jmena.slice(0, -1).join(', ')} nebo ${jmena[jmena.length - 1]}.`;
+  const jmena = [...new Set([k.zapnul ?? 'ten, kdo ji zapnul', 'Mikuláš', 'PavelB', 'Albert'])];
+  return `Vypnout ji smí jen ${jmena.slice(0, -1).join(', ')} nebo ${jmena[jmena.length - 1]}. Schválit a vrátit návrh smí každý super admin.`;
 }
 
 /** Karta návrhu místo bubliny zprávy „KE SCHVÁLENÍ…“ (jen super admin, který dostal návrhy ze serveru). */

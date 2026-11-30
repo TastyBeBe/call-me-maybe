@@ -167,18 +167,20 @@ const v1 = d.navrhy.find((x) => x.id === n1);
 over('KN22', v1?.stav === 'vraceno' && v1.koncept_mid === null && K.navrhKoncept(v1) === null, 'DEMO: po vrácení s poznámkou odkaz zmizí');
 // migrace 095: super admin, který o návrhu nesmí rozhodnout (není schvalovatel, Mikuláš ani Albert), dostane odkaz v detailu
 // klienta, schválit ani vrátit nesmí a na stránce Ke schválení návrh nevidí (beze změny)
+// ⚠ od migrace 097 (Albert 30. 11. 2026 noc: „all the super admins should be able to approve all the emails“) takový super admin
+// není: každý aktivní super admin má odkaz, smí schválit a vrátit a na stránce Ke schválení návrh vidí (KN27, KN28 obráceně)
 const nu = await mockApi.createUser(A, 'test095-' + Date.now(), 'heslo-095', 'Test 095', 'super_admin', null);
 const B = `demo-${nu?.id ?? nu?.user_id}-test095`;
 const n2 = hacek.kontrolaNavrh(9, 'Re: Koncept 095', 'Dobrý den,\n\nkoncept pro každého super admina.');
 const d2 = await mockApi.kontrolaDetail(B, 9);
 const v2 = d2.navrhy.find((x) => x.id === n2);
-over('KN27', v2?.smi_rozhodnout === false && G.konceptOdkaz(v2.koncept_mid) !== null && K.navrhKoncept(v2)?.odkaz,
-  'DEMO: super admin bez práva rozhodnout má v detailu klienta odkaz na koncept (095)', JSON.stringify(v2));
+over('KN27', v2?.smi_rozhodnout === true && G.konceptOdkaz(v2.koncept_mid) !== null && K.navrhKoncept(v2)?.odkaz,
+  'DEMO: super admin, který kontrolu nezapnul, má v detailu klienta odkaz na koncept (095) i Schválit a Vrátit (097)', JSON.stringify(v2));
 let chyba095 = '';
 try { await mockApi.navrhSchvalit(B, n2); } catch (e) { chyba095 = String(e?.message ?? e); }
 const ks2 = await mockApi.keSchvaleni(B);
-over('KN28', /schvaluje jen/.test(chyba095) && !ks2.navrhy.some((x) => x.navrh.id === n2),
-  'DEMO: schválit nesmí a Ke schválení mu návrh neukáže (práva rozhodovat beze změny)', chyba095);
+over('KN28', chyba095 === '' && ks2.navrhy.some((x) => x.navrh.id === n2),
+  'DEMO: od 097 schválí i super admin, který kontrolu nezapnul, a Ke schválení mu návrh ukáže', chyba095);
 
 // --- zapojení
 const komp = cti('src/components/KontrolaOdpovedi.tsx');

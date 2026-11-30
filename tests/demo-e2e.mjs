@@ -6081,9 +6081,10 @@ await blok050('KN koncept návrhu v Gmailu', async () => {
   over('KN7', !!navic && (await k95.locator('a[data-koncept-odkaz]').count()) === 1
     && /^https:\/\/mail\.google\.com\/mail\/\?authuser=domovwebu%40gmail\.com#drafts\?compose=[0-9a-z]+$/.test((await k95.locator('a[data-koncept-odkaz]').getAttribute('href').catch(() => '')) ?? ''),
     'super admin bez práva rozhodnout: v detailu klienta má karta návrhu odkaz „Upravit a poslat v Gmailu“ (095)', t95);
-  over('KN8', (await k95.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 0
-    && (await k95.getByRole('button', { name: 'Vrátit s poznámkou' }).count()) === 0 && /Rozhodnout smí jen/.test(t95),
-    'super admin bez práva rozhodnout: Schválit a Vrátit ne, věta, kdo rozhoduje, ano', t95);
+  // ⚠ od migrace 097 (Albert 30. 11. 2026 noc): každý aktivní super admin smí schválit a vrátit (NAHRAZUJE „Schválit a Vrátit ne“)
+  over('KN8', (await k95.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 1
+    && (await k95.getByRole('button', { name: 'Vrátit s poznámkou' }).count()) === 1 && !/nesmíš/.test(t95),
+    'super admin, který kontrolu nezapnul: Schválit a Vrátit má (097)', t95);
   await s.ctx.close();
 });
 

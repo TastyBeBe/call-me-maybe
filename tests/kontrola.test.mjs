@@ -116,9 +116,10 @@ over('k10', /^Pozastaveno podle pokynu Mikuláš \(26\. 11\. 2026 17:05\), před
   zapnuto: true, zapnul: 'Mikuláš', zapnul_id: 4, zapnuto_at: '2026-11-26T16:05:00Z', duvod: null, smi_menit: true, cekajici: 0, navrhy: [],
   pozastaveno: true, pozastaveno_at: '2026-11-26T16:05:00Z', stav_pred: 'navrh_odeslan' }, (s) => (s === 'navrh_odeslan' ? 'Návrh odeslán' : s))),
   'popis pozastaveného klienta: podle čího pokynu, kdy a předchozí stav');
-over('k11', K.kontrolaPravo({ zapnuto: true, zapnul: 'Kryštof' }) === 'Vypnout ji a schvalovat smí jen Kryštof, Mikuláš nebo Albert.'
-  && K.kontrolaPravo({ zapnuto: true, zapnul: 'Mikuláš' }) === 'Vypnout ji a schvalovat smí jen Mikuláš nebo Albert.'
-  && /Zapnout ji smí super admin/.test(K.kontrolaPravo({ zapnuto: false, zapnul: null })), 'kdo smí vypnout a schvalovat: schvalovatel, Mikuláš, Albert bez opakování');
+// ⚠ od migrace 097 (Albert 30. 11. 2026 noc): vypnout schvalovatel, Mikuláš, PavelB a Albert; schválit a vrátit každý super admin
+over('k11', K.kontrolaPravo({ zapnuto: true, zapnul: 'Kryštof' }) === 'Vypnout ji smí jen Kryštof, Mikuláš, PavelB nebo Albert. Schválit a vrátit návrh smí každý super admin.'
+  && K.kontrolaPravo({ zapnuto: true, zapnul: 'Mikuláš' }) === 'Vypnout ji smí jen Mikuláš, PavelB nebo Albert. Schválit a vrátit návrh smí každý super admin.'
+  && /Zapnout ji smí super admin/.test(K.kontrolaPravo({ zapnuto: false, zapnul: null })), 'kdo smí vypnout (schvalovatel, Mikuláš, PavelB, Albert bez opakování) a že schválit smí každý super admin (097)');
 
 // --- demo mock
 const A = 'demo-1-test', P = 'demo-2-test';
