@@ -538,7 +538,21 @@ export interface NavrhKeKontrole {
   zastaraly: boolean;
   /** smí přihlášený schválit a vrátit (super admin, který klienta smí upravovat) */
   smi_rozhodnout: boolean;
+  /* ---- koncept v Gmailu (migrace 093, Albert 30. 11. 2026); server bez 093 tahle pole neposílá ---- */
+  /** id zprávy konceptu v Gmailu automatizace pro odkaz „Upravit a poslat v Gmailu“: jen u čekajícího a schváleného návrhu
+   *  s živým konceptem (Gmail ho mění s každou úpravou, automatizace ho obnovuje každý tik), jinak null */
+  koncept_mid?: string | null;
+  /** zalozen | chybi | chyba | nejde | smazan | odeslan | odeslan_rucne; null = koncept se teprve zakládá */
+  koncept_stav?: KonceptStav | null;
+  /** proč koncept nejde (nejde) nebo proč se zatím nezaložil (chyba) */
+  koncept_duvod?: string | null;
+  /** odešlo znění upravené v Gmailu (automatizace poslala koncept tak, jak ho člověk upravil) */
+  upraveno_v_gmailu?: boolean;
+  /** koncept poslal člověk sám z Gmailu (návrh je odeslaný, automatizace jen udělala kroky po odeslání) */
+  odeslano_rucne?: boolean;
 }
+/** Stav konceptu návrhu v Gmailu (migrace 093). */
+export type KonceptStav = 'zalozen' | 'chybi' | 'chyba' | 'nejde' | 'smazan' | 'odeslan' | 'odeslan_rucne';
 
 /** Přepínač kontroly odpovědí u klienta a posledních 30 návrhů (kontrola_odpovedi_detail, jen super admin). */
 export interface KontrolaOdpovedi {

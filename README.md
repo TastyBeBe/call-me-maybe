@@ -1178,6 +1178,25 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
 - DEMO: mock jako server (bez ukázkových poznámek, vznikají klikáním). Testy: `tests/poznamkylidi.test.mjs` (pomocníci, vykreslení,
   mock, co jde serveru, zapojení), e2e blok PL (detail i karta, Volající a super admin, 1280 a 390 px).
 
+## Koncept návrhu e-mailu v Gmailu (migrace 093, Albert 30. 11. 2026)
+
+- **Upravit a poslat v Gmailu** (`NavrhKarta` v `src/components/KontrolaOdpovedi.tsx`, pomocníci `navrhKoncept` v `src/kontrola.ts`
+  a `konceptOdkaz` v `src/gmail.ts`): u návrhu e-mailu, který čeká nebo je schválený a ještě neodešel, je v řadě za „Schválit
+  a odeslat“ a „Vrátit s poznámkou“ odkaz na koncept v Gmailu automatizace (`https://mail.google.com/mail/?authuser=
+  domovwebu@gmail.com#drafts?compose=<id zprávy konceptu>`, nové okno) a pod ním věta „Když ho pošleš z Gmailu, appka ho sama
+  označí jako odeslaný.“ Platí na stránce Ke schválení, ve vlákně i v detailu klienta (všude stejná karta). Albert: „…in the for
+  approval section … there should be the link for the draft … they can directly edit the email in the draft and then send it“.
+- **Kdo ho vidí:** jen super admin, který o návrhu smí rozhodnout (`smi_rozhodnout`: schvalovatel, Mikuláš, Albert; poslat koncept
+  z Gmailu je totéž co schválit). Ostatní kartu vidí bez odkazu, Volající karty nevidí vůbec (083). Otevře se jen tomu, kdo je
+  přihlášený do Gmailu domovwebu@gmail.com.
+- **Kdy odkaz chybí:** koncept se teprve zakládá (věta „Koncept v Gmailu se připravuje, odkaz na něj tu bude do 15 minut.“) nebo ho
+  vědomě nejde založit, třeba kvůli velké příloze (věta s důvodem: schválit nebo vrátit tady). Koncept zakládá, hlídá a maže jen
+  automatizace (webdomov `orchestrator/lib.sh` `kontrola_koncepty`); appka do Gmailu nic nepíše.
+- **Pod odeslaným návrhem:** „Odesláno ručně z Gmailu …“ (koncept poslal člověk sám) nebo „… ve znění upraveném v Gmailu“
+  (upravený koncept schválený v appce).
+- Server bez migrace 093 pole konceptu neposílá: karta je jako dřív, bez odkazu i věty. DEMO má u každého návrhu vymyšlené id zprávy.
+  Test `tests/konceptnavrhu.test.mjs`, e2e blok KN (1280 a 390 px).
+
 ## Účty a přihlášení (produkce)
 
 - Vlastní auth v Postgresu (žádný Supabase Auth): funkce `login` vrací token,

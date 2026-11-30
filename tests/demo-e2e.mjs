@@ -23,6 +23,8 @@
 // Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): blok PL (soukromá poznámka v detailu a na kartě hovoru: uložení odchodem
 // z pole i tlačítkem, před zápisem výsledku, zúžený detail bez ní, jiný Volající ji nevidí, super admin čte poznámky ostatních;
 // 1280 a 390 px, snímky do E2E_SNIMKY).
+// Migrace 093 (Albert 30. 11. 2026): blok KN (odkaz „Upravit a poslat v Gmailu“ na kartě návrhu v Ke schválení, věta pod ním,
+// schválený návrh, Volající bez odkazu; 1280 a 390 px, snímky do E2E_SNIMKY).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -6012,6 +6014,55 @@ await blok050('PL soukromé poznámky', async () => {
     'jiný super admin čte poznámku Volající i super admina, nejnovější první', ostM);
   await zavriDetailPL(page);
   await ctx.close();
+});
+
+// Migrace 093 (Albert 30. 11. 2026: „…in the for approval section … there should be the link for the draft for the email the
+// automation wants to send … they should be able to click on the link … which opens the draft“): blok KN. Na stránce Ke
+// schválení má karta návrhu odkaz „Upravit a poslat v Gmailu“ (nové okno, Gmail automatizace, #drafts?compose=) v řadě za
+// Schválit a Vrátit a pod ní větu o označení odeslaného; schválený návrh odkaz drží bez tlačítek rozhodnutí; na telefonu bez
+// posouvání do strany; Volající odkaz nikde nevidí. Odkaz se neotevírá (Gmail by test stejně nepustil ven). E2E_SNIMKY uloží
+// snímky stránky a karty na počítači (1280) a na telefonu (390).
+await blok050('KN koncept návrhu v Gmailu', async () => {
+  const a = await novaStranka('admin');
+  await jdi(a.page, '#/ke-schvaleni', 900);
+  const karta = a.page.locator('.ke-schvaleni-karta').first();
+  await karta.waitFor({ timeout: 5000 }).catch(() => undefined);
+  const odkaz = karta.locator('a[data-koncept-odkaz]');
+  const href = (await odkaz.getAttribute('href').catch(() => null)) ?? '';
+  over('KN1', (await odkaz.count()) === 1 && /^https:\/\/mail\.google\.com\/mail\/\?authuser=domovwebu%40gmail\.com#drafts\?compose=[0-9a-z]+$/.test(href)
+    && (await odkaz.getAttribute('target')) === '_blank' && txt(await odkaz.innerText()) === 'Upravit a poslat v Gmailu',
+    'Ke schválení: karta návrhu má odkaz na koncept v Gmailu (nové okno, Gmail automatizace)', href);
+  const veta = txt(await karta.locator('.navrh-koncept-veta').innerText().catch(() => ''));
+  over('KN2', veta === 'Když ho pošleš z Gmailu, appka ho sama označí jako odeslaný.', 'pod tlačítky je věta o označení odeslaného', veta);
+  const rada = (await karta.locator('.navrh-akce > *').allInnerTexts()).map(txt);
+  over('KN3', rada.join('|') === 'Schválit a odeslat|Vrátit s poznámkou|Upravit a poslat v Gmailu', 'odkaz je v řadě za Schválit a Vrátit', rada.join('|'));
+  await karta.scrollIntoViewIfNeeded();
+  await klid(a.page, 200);
+  await snimek(a.page, 'ke-schvaleni-koncept-1280');
+  if (SNIMKY) await karta.screenshot({ path: join(SNIMKY, 'ke-schvaleni-koncept-karta-1280.png') });
+  await a.page.setViewportSize({ width: 390, height: 844 });
+  await klid(a.page, 400);
+  const w = await a.page.evaluate(() => document.documentElement.scrollWidth);
+  const ob = await odkaz.boundingBox();
+  over('KN4', w <= 390 && ob !== null && ob.x >= 0 && ob.x + ob.width <= 390, 'telefon 390 px: bez posouvání do strany, tlačítko celé na obrazovce',
+    `scrollWidth ${w}, odkaz ${JSON.stringify(ob)}`);
+  await karta.locator('.navrh-akce').scrollIntoViewIfNeeded();
+  await klid(a.page, 200);
+  await snimek(a.page, 'ke-schvaleni-koncept-390');
+  if (SNIMKY) await karta.screenshot({ path: join(SNIMKY, 'ke-schvaleni-koncept-karta-390.png') });
+  await a.page.setViewportSize({ width: 1280, height: 900 });
+  await karta.getByRole('button', { name: 'Schválit a odeslat' }).click();
+  await klid(a.page, 600);
+  const k2 = a.page.locator('.ke-schvaleni-karta').first();
+  over('KN5', /Schválil\/a Albert/.test(txt(await k2.innerText())) && (await k2.locator('a[data-koncept-odkaz]').count()) === 1
+    && (await k2.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 0,
+    'schválený a ještě neodeslaný návrh: odkaz zůstává, tlačítka rozhodnutí ne');
+  await a.ctx.close();
+  const v = await novaStranka('petra');
+  await jdi(v.page, '#/zpravy', 700);
+  over('KN6', (await v.page.locator('a[data-koncept-odkaz]').count()) === 0 && !(await volani(v.page)).some((x) => /^keSchvaleni$|^kontrola/.test(x.fn)),
+    'Volající odkaz na koncept nikde nevidí a na návrhy se serveru neptá');
+  await v.ctx.close();
 });
 
 await browser.close();

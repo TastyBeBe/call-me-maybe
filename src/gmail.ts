@@ -20,6 +20,18 @@ export function adresyKlienta(k: SAdresami): string[] {
   return out;
 }
 
+/**
+ * Odkaz na KONCEPT návrhu e-mailu v Gmailu automatizace (migrace 093, Albert 30. 11. 2026: „there should be the link for the
+ * draft for the email the automation wants to send … they should be able to click on the link … which opens the draft, they
+ * can directly edit the email in the draft and then send it“). Otevře koncept v okně psaní (#drafts?compose=<id zprávy
+ * konceptu>); jen tomu, kdo je do Gmailu domovwebu@gmail.com přihlášený. null bez platného id zprávy.
+ */
+export function konceptOdkaz(mid: string | null | undefined): string | null {
+  const m = (mid ?? '').trim();
+  if (!/^[0-9A-Za-z_-]{6,}$/.test(m)) return null;
+  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(GMAIL_AUTOMATIZACE)}#drafts?compose=${encodeURIComponent(m)}`;
+}
+
 /** Odkaz na hledání konverzace v Gmailu automatizace, nebo null, když klient žádnou adresu nemá. */
 export function gmailOdkaz(k: SAdresami): string | null {
   const adresy = adresyKlienta(k);

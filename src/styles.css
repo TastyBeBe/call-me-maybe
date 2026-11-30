@@ -6631,6 +6631,15 @@ table.kontakty.kompakt .mlceni-bunka > * {
     flex: 1 1 100%;
   }
 }
+/* Koncept návrhu v Gmailu (migrace 093): odkaz „Upravit a poslat v Gmailu“ vypadá jako tlačítko vedle Schválit a Vrátit */
+.navrh-akce a.pill-btn {
+  text-decoration: none;
+  text-align: center;
+}
+.navrh-koncept-veta {
+  font-size: 13px;
+  margin: 0;
+}
 
 /* Web na míru, super klienti (migrace 086, Albert 27. 11. 2026): přepínač v detailu, okně po hovoru a na kartě hovoru,
    odznak v seznamech a stránka Ke schválení. Barvy z palety appky, žádná nová rodina barev. */
