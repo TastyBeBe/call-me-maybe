@@ -87,7 +87,8 @@ ateliéru rovné osobnímu skryté s ním, vlastní karta ve volání napřed a 
 fronty za hodinu (audit 1. 10., APP-4 a APP-5; `npm test` blok L). Od migrace 077 (Albert 20. 11. 2026 večer) i právo úprav
 jako server: `canEdit` = Albert (majitel) a Mikuláš (`mikulas`) u každého klienta (Pavel v demu není), ostatní super admini
 u svých, svých lidí a klientů bez volajícího, Volající u svých (`npm test` blok SA v `tests/segment.test.mjs`, super admina
-mimo seznam si test založí; ⚠ NAHRAZUJE 076 „každý super admin u každého klienta“). Chaty mají id 1 až 9
+mimo seznam si test založí; ⚠ NAHRAZUJE 076 „každý super admin u každého klienta“; ⚠ od migrace 089 `canEdit` = každý
+super admin kromě Kryštofa, mock ho pozná podle jména `krystof`, oddíl 089 výš). Chaty mají id 1 až 9
 a 90 až 92 (od migrace 050 i 10 až 13 a 20 až 23 pro kalendář hovorů a výdělek, viz oddíl Volání 050, od 051 i 24 bez ceny, oddíl Cena 051), falešní architekti id 300 až 303 (jen adresy `example.cz`, telefony s předvolbou 999, IČO `11111111` a `22222222` s neplatným
 kontrolním součtem): 300 a 301 jsou ve frontě, 302 je nedovolaný s příznakem a bez
 e-mailu (volala Petra), 303 má odeslaný návrh a čeká na odpověď (volal Honza).
@@ -759,6 +760,29 @@ upravit, dál rozhoduje server, `smi_upravit`, migrace 077).
   na Mají zájem jen s důvodem a větou o souhlasu; Volající na telefonu: věta, klik zaměří pole, s důvodem uloží, jen poznámka
   hned) a upravený T12k (bez výběru věta a zaměření, ne vypnuté tlačítko).
 
+## Volající bez důvodu a plný přístup každého super admina kromě Kryštofa (migrace 089, Albert 29. 11. 2026 večer)
+
+Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the trade-firm zajem
+consent reason.“ a „all super admins except Kryštof edit every client“. ⚠ NAHRAZUJE v oddílu 088 výš „chce ho jen Volající“
+a výčet plného přístupu z 077 („Albert, Mikuláš a Pavel“).
+
+- **Důvod změny stavu** (`stavChceDuvod(userId, novy, segment)` v `src/ui.tsx`, od 089 bez parametru role): Volající ani super
+  admin ho psát nemusí; povinný je pro každého kromě Alberta jen u firmy oboru na Mají zájem (`souhlasOboruZDuvodu`, věta
+  u tlačítka beze změny). Pole „Proč měníš stav“ je pak u Volajícího „(nepovinné)“, napsaný důvod jde serveru jako dřív.
+  Server totéž od migrace 089 (`db/migration_089_volajici_bez_duvodu.sql` v repu webdomov); bez 089 dostane Volající bez důvodu
+  od serveru hlášku „Napište krátce důvod změny stavu …“ v detailu, nic se nerozbije (appka se proto pushuje až po migraci).
+- **„Proč návrh odmítl“** (D8) zůstává Volajícímu v detailu povinné: je to statistika Přehledu vedení (proč klienti odmítají),
+  ne důvod změny stavu; jedno kliknutí (i „Neřekl proč“), co chybí, řekne věta u tlačítka.
+- **Mock** (`src/api/mock.ts`) jako server 089: důvod chce jen u firmy oboru na Mají zájem (kromě Alberta); všechny klienty
+  smí každý super admin kromě Kryštofa (`plnyPristup`: mock ho pozná podle přihlašovacího jména `krystof`, server podle
+  `users.id` 4; v demu má id 4 Mikuláš). Háček zkoušky `__volackaDemoTest.nastavVolajiciho(kid, jmeno)` dá kontaktu
+  volajícího (e2e U089: Petra a ukázková firma oboru).
+- **Testy**: `tests/ulozeni.test.mjs` U1 a U1b (stavChceDuvod bez role), U5 a U5b (Volající bez důvodu i jen z mezer uloží),
+  U6d, U8 (zrušený hovor Volajícího „(bez důvodu)“), U13 (Volající u své firmy oboru na Mají zájem jen s důvodem, jiný stav
+  bez), U14 (nový super admin smí Petřina klienta, Kryštof ne); `tests/volani.test.mjs` X3 až X5 a X15; `npm run test:e2e`
+  U088c (Volající uloží jen stav bez důvodu, pole nepovinné, žádná věta), U088c2 (napsaný důvod jde dál) a U089 (Volající
+  u své firmy oboru: věta o souhlasu, zaměření, s důvodem uloží; jiný stav bez důvodu).
+
 ## Přehled vedení: stránka, filtr v adrese, karty, řádky a CSV (úkol 13, Albert 17. 11. 2026)
 
 Manažerský přehled pro super adminy (rozhodnutí D2: Albert, Mikuláš, Kryštof, PavelB; spec
@@ -1134,7 +1158,10 @@ u každého klienta“): **Albert, Mikuláš a Pavel smí u každého klienta** 
 zapsat hovor a poznámku, dát hvězdu, poslat vzkaz agentovi a psát do vlákna o něm (server `app_smi_upravit_v` podle
 id 1, 2 a 2211; appka se dál řídí `smi_upravit` a `smi_psat`, demo mock `canEdit` podle majitele a jména `mikulas`,
 `npm test` blok SA). Ostatní super admini (Kryštof, každý nový) dál jen u svých, svých lidí a klientů bez volajícího
-(027). Beze změny: Volající jen svoje klienty, vlákno bez klienta jen svých lidí, systémová vlákna automatizace jen
+(027). ⚠ Od migrace 089 (Albert 29. 11. 2026 večer: „all super admins except Kryštof edit every client“) smí u každého
+klienta každý super admin kromě Kryštofa (server `app_smi_upravit_v` podle `users.id` 4, mock podle jména `krystof`), i nový;
+Kryštof dál jen u svých, svých lidí a klientů bez volajícího (NAHRAZUJE výčet „Albert, Mikuláš a Pavel“ výš). Beze změny:
+Volající jen svoje klienty, vlákno bez klienta jen svých lidí, systémová vlákna automatizace jen
 Albert, přeřadit klienta smí super admin jen sobě nebo svým lidem (Albert komukoli) a lidi zakládá a přesouvá podle
 dosavadních pravidel. Kontakty (celou databázi) vidí všichni, jméno kolegy u kontaktu jen
 super admin a Albert („jiný volající"); ⚠ od migrace 045 (Albert 20. 10. 2026) Volající stav a průběh jen
@@ -1244,7 +1271,8 @@ blok X, e2e X a kontroly 193 a 201 v repu webdomov. Stará appka s 048 funguje (
 Od migrace 024/025 (Albert 2026-09-24 večer): kontakt **upravuje** jen ten, komu patří,
 jeho super admin a Albert (⚠ od migrace 077, Albert 20. 11. 2026 večer: Albert, Mikuláš a Pavel u každého klienta,
 ostatní super admini dál jen u svých, svých lidí a klientů bez volajícího, Volající jen u svých; oddíl Role výš;
-NAHRAZUJE 076 „každý super admin u každého klienta“) (server posílá u každého řádku `smi_upravit`; příznak a zámek
+NAHRAZUJE 076 „každý super admin u každého klienta“; ⚠ od migrace 089 každý super admin kromě Kryštofa u každého klienta,
+Kryštof jen u svých, svých lidí a bez volajícího) (server posílá u každého řádku `smi_upravit`; příznak a zámek
 smí každý admin, ⚠ od migrace 045 Volající jen u svých klientů, super admin u každého), vzkaz agentovi ke klientovi taky; kdo kontaktu volal, si ho může
 **označit jako svého klienta** (stav i fronta volání zůstávají); **uživatele** zakládá
 jen super admin (stránka Uživatelé jen pro něj); „zapsat do pravidel" je jen **návrh**,
@@ -1330,7 +1358,7 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
 | `#/rozvrh`    | všichni | Rozvrh (042): týden po až ne, hodiny na den a cíl (hovorů za hodinu posílá server), plnění z hovorů, hláška pozadu / v plánu / napřed, poznámky ke dnům; Volající si ho nastaví jednou, super admin vidí přehled všech, mění a odemyká; od 17. 11. 2026 (úkol 10) super admin zúží přehled výběrem lidí, úprava je dál pro jednoho člověka |
 | `#/admin`     | všichni | Kontakty: celá databáze s filtry (i segment, 028) a fulltextem (i studio, město, IČO; IČO jen admin a super admin, 038); upravovat smí admin a super admin; počty u stavů a košů a celkový počet jen super admin (045, Volající stránkuje bez počtu); Volající stav, známku, kdo volal, čekání a poznámky jen u svých klientů, filtr stavu a hledání v poznámce jen nad nimi (045, 20. 10. 2026); od migrace 056 řazení podle poslední změny (Volajícímu jen mezi jeho klienty, cizí za nimi podle čísla); od migrace 057 Změněno i se změnami od automatizace, sloupec a řazení podle posledního hovoru (Volajícímu jen jeho hovory); od migrace 060 (Albert 1. 11. 2026) spojitelné filtry (víc stavů a známek, hvězda, označení, mlčení v pracovních dnech), sloupec Mlčí a hvězda u svých klientů (Volajícímu jen nad jeho klienty); ⚠ od migrace 061 (Albert 2. 11. 2026) řádky o dvou řádcích bez posunu do strany (NAHRAZUJE tabulku posouvanou v rámečku) a Volající nevidí příznak „Údaje z internetu“; ⚠ od migrace 062 (Albert 2. 11. 2026: „you can even add [it] to the contacts section“) „Zavolal/a jsem“ v 1. řádku u vlastních klientů, kterým ho přihlášený smí zapsat; ⚠ od 17. 11. 2026 (úkol 11) panel filtrů ve třech řadách s čipy a „Zrušit vše“, na telefonu okno „Filtry (n)“; od úkolu 10 (17. 11. 2026) super admin výběr lidí (Já, tým, kdokoli, Všichni) |
 | `#/oznacene`  | admin   | označení klienti — admin svoji; super admin a Albert všichni (027); filtr segmentu (028); ⚠ od migrace 060 (Albert 1. 11. 2026) „Označené k zavolání“ (`list_oznacene`): klienti, kteří víc než 5 pracovních dní mlčí (Neodpověděl na návrh, na změny), Volajícímu jen jeho, a klienti s příznakem; okno „Zavolal/a jsem“ (`zapis_hovor`, nikdy call_log), „Lhůta na zavolání do …“, stejné filtry jako Kontakty, super admin sloupec Volající, „bez volajícího“ a „Zrušit označení“ (NAHRAZUJE „jen příznaky přes list_flagged“); ⚠ od migrace 061 (Albert 2. 11. 2026) řádky o dvou řádcích bez posunu do strany s akcemi přímo v řádku („Zavolal/a jsem“, „Vyřešeno“ u příznaku, super admin „Zrušit označení“), okno s pěti výsledky (i „Nic z toho výše“) a poznámkou pro automatizaci u každého, příznak „Údaje z internetu“ jen super admin; od auditu soudržnosti (2. 11. 2026) u označeného klienta s příznakem „Chybí e-mail“ hned za skupinou „e-mail se vrátil“; ⚠ od migrace 062 (Albert 2. 11. 2026) okno se šesti výsledky (i „Chce web“, NAHRAZUJE „s pěti výsledky“) a „Zavolal/a jsem“ i u řádku jen s příznakem, když ho přihlášený smí zapsat; od migrace 063 pod lhůtou „Připomínka odeslána <den>“, když po lhůtě odešla připomínka e-mailem; ⚠ od 17. 11. 2026 (úkol 11) panel filtrů ve třech řadách (pilulky „Co je potřeba“ pod řadou filtrů) s čipy a „Zrušit vše“, na telefonu okno „Filtry (n)“; od úkolu 10 (17. 11. 2026) super admin výběr lidí (Já, tým, kdokoli, Všichni) |
-| `#/zpravy`    | admin   | vlákna s AI agenty — admin svoje; super admin vlákna všech lidí (cizí jen ke čtení, 027; ⚠ od migrace 077, Albert 20. 11. 2026 večer: do vlákna o kterémkoli klientovi píše Albert, Mikuláš a Pavel, jim jen ke čtení zůstává cizí vlákno bez klienta, ostatním super adminům cizí vlákno dál jen ke čtení; NAHRAZUJE 076 „každý super admin“); Albert i automatizaci; odznak architekta u hledaného kontaktu (028); od 17. 11. 2026 (úkol 10) super admin vlákna vybraných lidí (výběr lidí) |
+| `#/zpravy`    | admin   | vlákna s AI agenty — admin svoje; super admin vlákna všech lidí (cizí jen ke čtení, 027; ⚠ od migrace 077, Albert 20. 11. 2026 večer: do vlákna o kterémkoli klientovi píše Albert, Mikuláš a Pavel, jim jen ke čtení zůstává cizí vlákno bez klienta, ostatním super adminům cizí vlákno dál jen ke čtení; NAHRAZUJE 076 „každý super admin“; ⚠ od migrace 089 píše do vlákna o kterémkoli klientovi každý super admin kromě Kryštofa); Albert i automatizaci; odznak architekta u hledaného kontaktu (028); od 17. 11. 2026 (úkol 10) super admin vlákna vybraných lidí (výběr lidí) |
 | `#/prehled`   | super admin | Přehled vedení (úkol 13, Albert 17. 11. 2026, D2): záložky jako podstránky `#/prehled/<záložka>` (Vedení, Lidé a volání, Pipeline, Klienti a sektory, Komunikace a ztráty, Finance, Dodání, Prognóza a data) a `#/prehled/nastaveni/<sekce>`, filtr v adrese (`?od=…&do=…&lide=…|tym=…&seg=…&obor=…&kraj=…&mena=…&zaklad=…&atribuce=…&k=…`), karty s „i“ a řádky s CSV, od úkolu 14a tabulky, porovnání lidí a grafy (trend proti cíli, trychtýř, pásma stáří, sloupce) s „Zobrazit jako tabulku“, od úkolu 14b nastavení `cile`, `naklady`, `vyplaty` s formuláři (D9, D10); od úkolu 14c filtr ukáže obě odmítnutí serveru u pole (začátek po dnešku, „k datu“ před začátkem období) a mock odpovídá databázi 073 a 074 (oddíl „Přehled vedení: souhrn po úkolu 14c“); Volajícího vrátí domů |
 | `#/uzivatele` | super admin | super admin: všichni lidé, upravuje sebe a své lidi + nový Volající (027, 042); Albert: role (Volající / Super admin, 042) a nadřízení (⚠ od migrace 024 Volající stránku nemá) |
 | `#/automatizace` | Albert | vypínač automatizace a přepínač účtu Claude                    |

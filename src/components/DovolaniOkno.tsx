@@ -180,7 +180,7 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
 
 /**
  * Proč okno „Nechce web“ a „Nechce, abychom ho kontaktovali“ nenabídne (věty serveru z rozhodnutí D2 a D3 zadání 062; null =
- * jde). Po prodeji nikdo (stav se mění v detailu s důvodem); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
+ * jde). Po prodeji nikdo (stav se mění v detailu, od migrací 088 a 089 i bez důvodu); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
  * admin); bez označení Volající jen u klienta, kterého vede (appka to pozná podle posledního volajícího, kolega je „jiný
  * volající“; server podle posledního zájmu, oznaceni_vlastnik). Eskalaci a Pozastaveno po prodeji pozná jen server: super
  * admin tam odmítnutí v okně má a server mu případně řekne, proč nejde.
