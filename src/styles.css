@@ -6910,6 +6910,15 @@ table.kontakty.kompakt .mlceni-bunka > * {
     flex: 1 1 auto;
   }
 }
+/* migrace 097 (balíček N1): dlouhá pilulka „Jen moji super klienti a mých volajících“ se na úzkém displeji zalomí, ať stránka
+   nepřeteče do strany (telefon 390 px) */
+.filtry-zprav .pill-btn.filtr-zprav-moje {
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.25;
+}
 
 /* ---------- soukromá poznámka ke klientovi (migrace 092, Albert 30. 11. 2026) ----------
    Detail klienta i karta hovoru: „Moje poznámka (jen pro mě, automatizace ji nečte)“, pod ní pro super admina poznámky ostatních.
