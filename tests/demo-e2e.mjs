@@ -3550,6 +3550,9 @@ await blok050('T12k petra', async () => {
 // „99 % of the time can't be saved … there are some requirements“: super admin uloží jen stav bez důvodu (i Odmítnuto bez výběru
 // „Proč návrh odmítl“), oba jen poznámku; Volajícímu bez důvodu tlačítko vypnuté není, věta nad ním řekne, co chybí, klik ukáže
 // hlášku, zaměří pole a nic neodešle; s důvodem se uloží. Server: db/tests/test_088_super_admin_bez_duvodu.sql (webdomov).
+// ⚠ Od migrace 089 (Albert 29. 11. 2026 večer) uloží Volající jen stav svého klienta bez důvodu taky (U088c); důvod chce detail
+// od každého kromě Alberta jen u firmy oboru na Mají zájem (U088e super admin, U089 Volající). Server:
+// db/tests/test_089_volajici_bez_duvodu.sql.
 const otevriVKontaktech = async (page, hledat) => {
   if (await page.locator('.drawer-close').count()) {
     await page.locator('.drawer-close').click();
@@ -3608,34 +3611,33 @@ await blok050('U088 petra', async () => {
     await page.locator('table.kontakty tbody tr', { hasText: jmeno }).first().locator('td.row-name').click();
     await klid(page, 500);
   };
-  // jen stav bez důvodu: tlačítko zapnuté, věta nad ním, klik hláška a zaměření pole, nic se neodešle; s důvodem uloží
+  // ⚠ migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): jen stav
+  // bez důvodu se Volajícímu uloží hned jedním update_kontakt, pole „nepovinné“, žádná věta u tlačítka (NAHRAZUJE U088c z 088:
+  // „bez důvodu věta nad tlačítkem, klik zaměří pole a nic neodešle; s důvodem uloží“); napsaný důvod jde dál jako status_duvod
   await otevri('Chalupa Pod Skálou');
   await stavDetailu(page).selectOption('nedovolano');
   const zapnute = !(await ulozitDetail(page).isDisabled());
   const popisek = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
-  const napoveda = txt(await page.locator('.drawer #ulozit-chybi').innerText().catch(() => ''));
+  const vetaU = await page.locator('.drawer #ulozit-chybi').count();
   const p0 = (await updatyKontaktu(page)).length;
-  await ulozitDetail(page).click();
-  await klid(page, 300);
-  const hlaska = txt(await page.locator('.drawer #ulozit-chybi[role="alert"]').innerText().catch(() => ''));
-  const fokus = await page.evaluate(() => document.activeElement?.id ?? '');
-  const videt = await page.locator('#duvod-stavu').evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= window.innerHeight;
-  });
-  const nic = (await updatyKontaktu(page)).length === p0;
-  await page.locator('#duvod-stavu').fill('zavolat znovu v pátek');
-  const vetaPryc = (await page.locator('.drawer #ulozit-chybi').count()) === 0;
   await ulozitDetail(page).click();
   await klid(page, 700);
   const u = (await updatyKontaktu(page)).slice(p0);
-  over('U088c', zapnute && popisek === 'Proč měníš stav (povinné)'
-    && napoveda === 'Než uložíš: napiš krátce, proč měníš stav (pole „Proč měníš stav“).'
-    && hlaska === 'Neuloženo: napiš krátce, proč měníš stav (pole „Proč měníš stav“). Pak ulož znovu.' && fokus === 'duvod-stavu' && videt && nic && vetaPryc
-    && u.length === 1 && u[0].ok && JSON.stringify(u[0].args[1]) === '{"status":"nedovolano","status_duvod":"zavolat znovu v pátek"}'
-    && (await stav(page)).kontakty.find((k) => k.id === 95)?.status === 'nedovolano',
-    'Volající na telefonu: bez důvodu tlačítko zapnuté, věta nad ním, klik zaměří pole „Proč měníš stav“ a nic neodešle; s důvodem uloží',
-    JSON.stringify({ zapnute, popisek, napoveda, hlaska, fokus, videt, nic, vetaPryc, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  over('U088c', zapnute && popisek === 'Proč měníš stav (nepovinné)' && vetaU === 0
+    && u.length === 1 && u[0].ok && JSON.stringify(u[0].args[1]) === '{"status":"nedovolano"}'
+    && (await stav(page)).kontakty.find((k) => k.id === 95)?.status === 'nedovolano' && (await page.locator('.drawer .error-box').count()) === 0
+    && (await page.locator('.drawer .info-box', { hasText: 'Uloženo' }).count()) === 1,
+    'Volající na telefonu: jen stav svého klienta bez důvodu se uloží hned (migrace 089), pole „Proč měníš stav (nepovinné)“, žádná věta u tlačítka',
+    JSON.stringify({ zapnute, popisek, vetaU, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  // napsaný důvod se pošle jako dřív
+  await stavDetailu(page).selectOption('navrh_odeslan');
+  await page.locator('#duvod-stavu').fill('vrátil se k návrhu');
+  const p0b = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const ub = (await updatyKontaktu(page)).slice(p0b);
+  over('U088c2', ub.length === 1 && ub[0].ok && JSON.stringify(ub[0].args[1]) === '{"status":"navrh_odeslan","status_duvod":"vrátil se k návrhu"}',
+    'Volající: napsaný důvod jde serveru jako status_duvod', JSON.stringify(ub.map((v) => [v.fn, v.args, v.ok])));
   // jen poznámka u svého klienta: bez důvodu, hned
   await otevri('Chalupa Na Vršku');
   const pole = page.locator('.drawer .field:has(> label:text-is("Poznámky")) > textarea');
@@ -3683,6 +3685,50 @@ await blok050('U088 mikulas obor', async () => {
     && (await stav(page)).kontakty.find((k) => k.id === 400)?.status === 'zajem',
     'super admin: firma oboru na Mají zájem chce důvod (povinné), věta řekne proč (souhlas s e-mailem), klik zaměří pole a nic neodešle; s důvodem uloží',
     JSON.stringify({ popisek, napoveda, hlaska, fokus, nic, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  await ctx.close();
+});
+await blok050('U089 petra obor', async () => {
+  // migrace 089 (Albert 29. 11. 2026 večer: „Keep the trade-firm zajem consent reason“): Volající svou firmu oboru na Mají zájem
+  // uloží jen s důvodem (z něj se počítá souhlas firmy s e-mailem), jiný stav své firmy i bez důvodu. Firmy v demu nikdo nevolal,
+  // háček nastavVolajiciho dá firmu 400 Petře (jako přeřazení super adminem).
+  const { ctx, page } = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis' } });
+  await page.evaluate(() => globalThis.__volackaDemoTest.nastavVolajiciho(400, 'Petra'));
+  await jdi(page, '#/moji', 700);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Autoservis Ukázka' }).first().locator('td.row-name').click();
+  await klid(page, 500);
+  await stavDetailu(page).selectOption('zajem');
+  const popisek = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
+  const napoveda = txt(await page.locator('.drawer #ulozit-chybi').innerText().catch(() => ''));
+  const zapnute = !(await ulozitDetail(page).isDisabled());
+  const p0 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 300);
+  const hlaska = txt(await page.locator('.drawer #ulozit-chybi[role="alert"]').innerText().catch(() => ''));
+  const fokus = await page.evaluate(() => document.activeElement?.id ?? '');
+  const nic = (await updatyKontaktu(page)).length === p0;
+  await page.locator('#duvod-stavu').fill('chce náhled, řekla v telefonu');
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u = (await updatyKontaktu(page)).slice(p0);
+  over('U089a', zapnute && popisek === 'Proč měníš stav (povinné)'
+    && napoveda === 'Než uložíš: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde.'
+    && hlaska === 'Neuloženo: napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde. Pak ulož znovu.'
+    && fokus === 'duvod-stavu' && nic && u.length === 1 && u[0].ok
+    && JSON.stringify(u[0].args[1]) === '{"status":"zajem","status_duvod":"chce náhled, řekla v telefonu"}'
+    && (await stav(page)).kontakty.find((k) => k.id === 400)?.status === 'zajem',
+    'Volající: svá firma oboru na Mají zájem chce důvod (povinné), věta řekne proč, klik zaměří pole a nic neodešle; s důvodem uloží',
+    JSON.stringify({ zapnute, popisek, napoveda, hlaska, fokus, nic, u: u.map((v) => [v.fn, v.args, v.ok]) }));
+  // jiný stav své firmy oboru: bez důvodu hned (pole nepovinné)
+  await stavDetailu(page).selectOption('nedovolano');
+  const popisek2 = txt(await page.locator('.drawer label[for="duvod-stavu"]').innerText().catch(() => ''));
+  const vetaU = await page.locator('.drawer #ulozit-chybi').count();
+  const p1 = (await updatyKontaktu(page)).length;
+  await ulozitDetail(page).click();
+  await klid(page, 700);
+  const u2 = (await updatyKontaktu(page)).slice(p1);
+  over('U089b', popisek2 === 'Proč měníš stav (nepovinné)' && vetaU === 0 && u2.length === 1 && u2[0].ok
+    && JSON.stringify(u2[0].args[1]) === '{"status":"nedovolano"}' && (await stav(page)).kontakty.find((k) => k.id === 400)?.status === 'nedovolano',
+    'Volající: jiný stav své firmy oboru uloží bez důvodu (výjimka je jen Mají zájem)', JSON.stringify({ popisek2, vetaU, u2: u2.map((v) => [v.fn, v.args, v.ok]) }));
   await ctx.close();
 });
 

@@ -37,6 +37,11 @@
 // změny nebo při ukládání (⚠ NAHRAZUJE „disabled i bez povinného důvodu“ s vysvětlením jen v title, které na telefonu nikdo
 // neviděl): co chybí, říká věta u tlačítka, dokud to chybí, a klik s chybějícím polem ukáže hlášku (role alert), pole posune
 // do obrazu a zaměří (ulozeniChybi v ui.tsx).
+// Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the
+// trade-firm zajem consent reason.“): důvod změny stavu nemusí ani Volající u svého klienta (⚠ NAHRAZUJE „Volající dál ano“
+// z 088); povinný zůstává pro každého kromě Alberta jen u firmy oboru na Mají zájem (stavChceDuvod bez role). Výběr „Proč návrh
+// odmítl“ Volajícímu zůstává povinný (statistika D8, ne důvod změny stavu). Kdo smí kterého klienta upravit, se pro Volající
+// nemění (server: smi_upravit).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -732,14 +737,18 @@ export default function KontaktDrawer({
   // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne). ⚠ Migrace 088 (Albert
   // 29. 11. 2026): Albert ani super admin ho mít nemusí (pole „nepovinné“), Volající ano (NAHRAZUJE „Albert ho mít nemusí“);
   // super admin ale ano u firmy oboru měněné na Mají zájem (z důvodu se počítá souhlas s e-mailem, koordinátor S48).
+  // ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): důvod
+  // nemusí ani Volající (NAHRAZUJE „Volající ano“ z 088); povinný je pro každého kromě Alberta jen u firmy oboru na Mají zájem.
   // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; napsaný důvod jde serveru jako status_duvod.
   const [duvod, setDuvod] = useState('');
   const stavZmenen = status !== kontakt.status;
   const souhlasOboru = souhlasOboruZDuvodu(status, segmentOf(kontakt));
-  const duvodPovinny = stavChceDuvod(session.user_id, session.role, status, segmentOf(kontakt));
+  const duvodPovinny = stavChceDuvod(session.user_id, status, segmentOf(kontakt));
   const duvodChybi = stavZmenen && duvodPovinny && duvod.trim() === '';
   // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá).
-  // ⚠ Migrace 088: super admin (i Albert) ho vybrat nemusí, vybraný se uloží jako dřív; Volající dál povinně
+  // ⚠ Migrace 088: super admin (i Albert) ho vybrat nemusí, vybraný se uloží jako dřív; Volající dál povinně. Migrace 089
+  // (důvod změny stavu Volající psát nemusí) tenhle výběr nemění: je to statistika Přehledu vedení (D8), ne důvod změny stavu,
+  // a Volajícímu zůstává povinný (jedno kliknutí, i „Neřekl proč“); co chybí, řekne věta u tlačítka
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
   const ptatSeNaDuvod = status === 'odmitnuto' && kontakt.status !== 'odmitnuto' && chceDuvod(kontakt);
   const odmitnutiPovinne = !isSuperAdmin(session.role);
