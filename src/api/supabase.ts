@@ -80,6 +80,7 @@ import type {
   ZavolatPolozka,
   ZavolatSeznam,
   ZobrazenyStav,
+  ZpravyPriznaky,
   ZrnitostRady,
 } from './types';
 
@@ -183,6 +184,12 @@ export const BEZ_073_PREHLED = 'Přehled potřebuje migraci 073. Server ji zatí
  * má 073, ale ještě ne 087 (PGRST202 = prehledRpc hodí BEZ_073_PREHLED). Blok pak ukáže tuhle větu, nikdy ukázková data.
  */
 export const BEZ_087_PREHLED = 'Tahle část Přehledu potřebuje migraci 087. Server ji zatím nemá, takže ji ještě nejde ukázat.';
+/**
+ * Migrace 091 (Albert 29. 11. 2026 večer): filtry zpráv super admina a profil klienta ze jména proti serveru bez 091 (PGRST202).
+ * Filtry, které příznaky ze serveru nepotřebují (Super klienti), a celé Zprávy jedou dál; klik na jméno řekne tuhle větu.
+ */
+export const BEZ_091_FILTRY = 'Filtry zpráv potřebují migraci 091. Server ji zatím nemá; funguje jen filtr Super klienti.';
+export const BEZ_091_KARTA = 'Profil klienta ze jména potřebuje migraci 091. Server ji zatím nemá; klienta najdete v Kontaktech.';
 /** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
 async function prehled087<T>(volani: Promise<T>): Promise<T> {
   try {
@@ -777,6 +784,28 @@ export const supabaseApi: Api = {
       return await rpc<SuperKlientOdznak[]>('super_klienti_odznaky', { p_token: token });
     } catch (e) {
       if (neniNaServeru(e)) return [];
+      throw e;
+    }
+  },
+
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ---- */
+
+  async zpravyPriznaky(token: string, hledat: string | null = null) {
+    // hledaný text oříznutý, prázdný jako null (server pak hledani nevrací); strop 200 znaků hlídá server i appka (zpravyFiltr.ts)
+    const h = (hledat ?? '').trim();
+    try {
+      return await rpc<ZpravyPriznaky>('zpravy_priznaky', { p_token: token, p_hledat: h ? h : null });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_091_FILTRY);
+      throw e;
+    }
+  },
+
+  async kontaktKarta(token: string, kontaktId: number) {
+    try {
+      return await rpc<Kontakt>('kontakt_karta', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_091_KARTA);
       throw e;
     }
   },

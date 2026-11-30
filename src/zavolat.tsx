@@ -28,6 +28,7 @@ import { audio } from './audio';
 import { useAuth } from './auth';
 import { prahaDen } from './praha';
 import { formatKdyVeta, formatRelativne, kontaktJmeno } from './ui';
+import { KlientJmeno } from './components/KartaKlienta';
 
 const OBNOVA_MS = 60 * 1000;
 const KONTROLA_MS = 15 * 1000;
@@ -198,7 +199,10 @@ export function ZavolatProvider({ children }: { children: ReactNode }) {
             {new Date(upozorneni.kdy).getTime() > ted ? 'Za chvíli máš zavolat' : 'Je čas zavolat'}
           </p>
           <p className="zavolat-toast-text">
-            <strong>{kontaktJmeno(upozorneni.kontakt)}</strong> · {formatKdyVeta(upozorneni.kdy)} (
+            <strong>
+              {/* migrace 091: jméno klienta otevře jeho profil (u cizího klienta Volajícího zůstane text) */}
+              <KlientJmeno kontaktId={upozorneni.kontakt.id} kontakt={upozorneni.kontakt} jmeno={kontaktJmeno(upozorneni.kontakt)} />
+            </strong> · {formatKdyVeta(upozorneni.kdy)} (
             {formatRelativne(upozorneni.kdy, ted)})
           </p>
           {upozorneni.poznamka && <p className="zavolat-toast-pozn">{upozorneni.poznamka}</p>}

@@ -37,6 +37,7 @@ import UzivatelePage from './pages/UzivatelePage';
 import ZpravyPage from './pages/ZpravyPage';
 import KeSchvaleniPage from './pages/KeSchvaleniPage';
 import { LegendaTlacitko } from './components/Legenda';
+import { KartaKlientaHost } from './components/KartaKlienta';
 import { obnovOdznaky } from './components/WebNaMiru';
 import { nastavOdznaky, pocetCeka } from './superKlient';
 import PigLayer from './pig/PigLayer';
@@ -500,6 +501,8 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {/* Profil klienta ze jména kdekoli (migrace 091, Albert 29. 11. 2026 večer): jeden detail pro celou appku */}
+      <KartaKlientaHost />
     </div>
     </ZavolatProvider>
   );

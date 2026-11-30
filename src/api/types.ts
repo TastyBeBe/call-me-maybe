@@ -618,6 +618,22 @@ export interface KeSchvaleniPocet {
   pocet_ceka: number;
 }
 
+/**
+ * Příznaky vláken pro filtry Zpráv (zpravy_priznaky, migrace 091, Albert 29. 11. 2026 večer; jen super admin): id vláken, která
+ * přihlášený vidí. Co který příznak znamená, definuje server na jednom místě (db/migration_091_filtry_zprav_karta_klienta.sql).
+ */
+export interface ZpravyPriznaky {
+  verze: number;
+  /** automatizace čeká na člověka: otázka bez platné odpovědi, návrh ke schválení, poslední slovo s otazníkem, zeptat-* */
+  ceka: number[];
+  /** návrh e-mailu nebo zmínka o e-mailu (ne holá adresa) */
+  email: number[];
+  /** připomínka návrhu, nová verze vráceného návrhu, znovu poslaný návrh nebo e-mail, zopakovaná otázka */
+  znovu: number[];
+  /** jen s hledaným textem: vlákna, kde je v předmětu, ve zprávě nebo ve jménu klienta; bez hledání null */
+  hledani: number[] | null;
+}
+
 export interface ListKontaktyResult {
   /**
    * Kolik řádků celkem sedí na filtr. Od migrace 045 (Albert 20. 10. 2026) u list_kontakty jen super admin
@@ -2248,6 +2264,11 @@ export interface Api {
   keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet>;
   /** Odznaky Web na míru do seznamů: super admin všechny, Volající jen svoje. */
   superKlientiOdznaky(token: string): Promise<SuperKlientOdznak[]>;
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ---- */
+  /** Příznaky vláken pro filtry Zpráv a hledání v textu všech zpráv (jen super admin; server bez 091 = BEZ_091_FILTRY). */
+  zpravyPriznaky(token: string, hledat?: string | null): Promise<ZpravyPriznaky>;
+  /** Řádek klienta do detailu podle čísla (jako řádek Kontaktů); Volající jen svého klienta (server bez 091 = BEZ_091_KARTA). */
+  kontaktKarta(token: string, kontaktId: number): Promise<Kontakt>;
   /* ---- přepínání účtů Claude (migrace 011) ---- */
   /** Stav přepínače: kdo veze automatizaci, běžící joby, fronta (admin). */
   getAutomationStatus(token: string): Promise<AutomationStatus>;

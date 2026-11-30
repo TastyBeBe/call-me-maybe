@@ -5381,7 +5381,8 @@ await blok050('PV13 líné načtení Přehledu', async () => {
   await jdi(page, '#/zpravy', 600);
   const prvni = txt(await page.locator('.thread-item').first().innerText());
   over('KO3', /Klient neodpovídá/.test(prvni), 'vlákno klienta se žádostí o schválení je v seznamu nahoře', prvni);
-  await page.locator('.thread-item', { hasText: 'Klient neodpovídá' }).first().click();
+  // od migrace 091 je jméno klienta v položce vlastní tlačítko (otevře profil): vlákno se otevírá klikem na předmět
+  await page.locator('.thread-item', { hasText: 'Klient neodpovídá' }).first().locator('.thread-subject').click();
   await klid(page, 500);
   const karta = page.locator(`.navrh-karta[data-navrh="${n1}"]`);
   const kt = txt(await karta.innerText().catch(() => ''));
@@ -5395,7 +5396,7 @@ await blok050('PV13 líné načtení Přehledu', async () => {
     'jedním klikem schváleno: karta ukáže, kdo a kdy, tlačítko zmizí', po);
   const n2 = await page.evaluate(() => globalThis.__volackaDemoTest.kontrolaNavrh(9, 'Re: Cena', 'Druhý návrh s cenou.'));
   await jdi(page, '#/zpravy', 500);
-  await page.locator('.thread-item', { hasText: 'Klient neodpovídá' }).first().click();
+  await page.locator('.thread-item', { hasText: 'Klient neodpovídá' }).first().locator('.thread-subject').click();
   await klid(page, 500);
   const k2 = page.locator(`.navrh-karta[data-navrh="${n2}"]`);
   await k2.getByRole('button', { name: 'Vrátit s poznámkou' }).click();
@@ -5607,6 +5608,153 @@ for (const kdo of ['petra', 'admin']) {
     await ctx.close();
   });
 }
+
+// FILTRY ZPRÁV A PROFIL KLIENTA ZE JMÉNA (migrace 091, Albert 29. 11. 2026 večer: filtry pro super adminy ve Zprávách a Ke
+// schválení s předvolbou pro Pavla; jméno klienta všude otevře jeho profil, super admin každého, Volající jen svého). Ukázková
+// vlákna mocku: 6 otázka automatizace (Roubenka Mlýnek), 7 znovu poslaný návrh (Apartmán Alpský výhled), 2 poslední slovo
+// s otazníkem, super klient 95 s návrhem ke schválení. E2E_SNIMKY=/složka uloží snímky super admina i Volajícího.
+const vlaknaVSeznamu = async (page) => (await page.locator('.thread-item .thread-subject').allInnerTexts()).map(txt);
+await blok050('FZ super admin', async () => {
+  const { ctx, page } = await novaStranka('admin');
+  await jdi(page, '#/zpravy', 900);
+  const lista = page.locator('[data-filtry-zprav="zpravy"]');
+  over('FZ1', (await lista.count()) === 1 && /Čeká na vstup \d+/.test(txt(await lista.innerText())) && /E-mail \d+/.test(txt(await lista.innerText())),
+    'super admin: řada filtrů ve Zprávách s počty', txt(await lista.innerText().catch(() => '')));
+  const vse = await vlaknaVSeznamu(page);
+  await lista.locator('button.filtr-zprav-ceka').click();
+  await klid(page, 400);
+  const ceka = await vlaknaVSeznamu(page);
+  over('FZ2', /ceka=1/.test(await page.evaluate(() => location.hash)) && ceka.includes('Otázka pro Alberta: faktura Roubenka Mlýnek')
+    && ceka.some((s) => /^Klient neodpovídá/.test(s)) && !ceka.includes('Apartmán Alpský výhled: návrh znovu') && ceka.length < vse.length,
+    'Čeká na vstup: otázka automatizace bez odpovědi a poslední slovo s otazníkem, znovu poslaný návrh ne; stav v adrese', JSON.stringify(ceka));
+  await lista.getByRole('button', { name: /^Znovu poslané/ }).click();
+  await klid(page, 400);
+  over('FZ3a', (await page.locator('.thread-item').count()) === 0 && (await page.locator('[data-filtry-prazdne]').count()) === 1
+    && /Žádné vlákno neodpovídá filtrům/.test(txt(await page.locator('[data-filtry-prazdne]').innerText())), 'filtry se kombinují; prázdný výsledek má vlastní větu');
+  await lista.getByRole('button', { name: 'Zrušit filtry' }).click();
+  await klid(page, 400);
+  over('FZ3b', JSON.stringify(await vlaknaVSeznamu(page)) === JSON.stringify(vse) && !/ceka=|nz=/.test(await page.evaluate(() => location.hash)),
+    'Zrušit filtry vrátí všechna vlákna a adresu bez filtru');
+  await lista.getByRole('button', { name: /^Znovu poslané/ }).click();
+  await klid(page, 400);
+  const znovu = await vlaknaVSeznamu(page);
+  over('FZ3c', znovu.includes('Apartmán Alpský výhled: návrh znovu') && !znovu.includes('Otázka pro Alberta: faktura Roubenka Mlýnek'), 'Znovu poslané', JSON.stringify(znovu));
+  await lista.getByRole('button', { name: 'Pavel: super klienti' }).click();
+  await klid(page, 400);
+  const pavel = await vlaknaVSeznamu(page);
+  const kontaktyPavel = (await page.locator('.thread-item .klient-odkaz').allInnerTexts()).map(txt);
+  over('FZ4', pavel.length >= 1 && kontaktyPavel.length === pavel.length && kontaktyPavel.every((j) => /Chalupa Pod Skálou/.test(j))
+    && /sk=1/.test(await page.evaluate(() => location.hash)) && /ceka=1/.test(await page.evaluate(() => location.hash))
+    && (await lista.locator('button.filtr-zprav-pavel[aria-pressed="true"]').count()) === 1,
+    'předvolba Pavel: jen super klienti, na které automatizace čeká (návrh ke schválení)', JSON.stringify({ pavel, kontaktyPavel }));
+  await snimek(page, 'zpravy-filtry-pavel-super-admin');
+  await lista.getByRole('button', { name: 'Zrušit filtry' }).click();
+  await lista.locator('input[type="search"]').fill('nízkém rozlišení');
+  await page.waitForTimeout(450);
+  await klid(page, 400);
+  const hledani = await vlaknaVSeznamu(page);
+  const dotaz = (await volani(page)).filter((v) => v.fn === 'zpravyPriznaky').pop();
+  over('FZ5', JSON.stringify(hledani) === JSON.stringify(['Chybí fotky pro Chatu Lipno']) && dotaz?.args[0] === 'nízkém rozlišení',
+    'hledání najde text ve starší zprávě vlákna (server prohledá všechny zprávy)', JSON.stringify({ hledani, args: dotaz?.args }));
+  await jdi(page, '#/zpravy?sk=1&ceka=1', 700);
+  await page.reload();
+  await klid(page, 900);
+  over('FZ6', (await page.locator('[data-filtry-zprav] button.filtr-zprav-superKlienti[aria-pressed="true"]').count()) === 1
+    && (await page.locator('[data-filtry-zprav] button.filtr-zprav-ceka[aria-pressed="true"]').count()) === 1, 'filtr z adresy přežije znovunačtení');
+  await jdi(page, '#/zpravy', 700);
+  // KJ: jméno klienta v seznamu otevře profil, vlákno se tím neotevře
+  const polozka = page.locator('.thread-item', { hasText: 'Otázka pro Alberta: faktura Roubenka Mlýnek' });
+  await polozka.locator('.klient-odkaz').click();
+  await klid(page, 500);
+  const detail = page.locator('.karta-klienta-vrstva .drawer');
+  const kk = (await volani(page)).filter((v) => v.fn === 'kontaktKarta').pop();
+  over('KJ1', (await detail.count()) === 1 && /Roubenka Mlýnek/.test(txt(await detail.locator('h2').innerText())) && (await page.locator('.thread-item.selected').count()) === 0
+    && kk?.args[0] === 22 && (await detail.locator('.drawer-skryto').count()) === 0, 'jméno v seznamu vláken otevře profil klienta (kontakt_karta), vlákno ne',
+    JSON.stringify(kk?.args));
+  await snimek(page, 'zpravy-profil-ze-jmena-super-admin');
+  await detail.locator('.drawer-close').click();
+  await klid(page, 300);
+  over('KJ1b', (await page.locator('.karta-klienta-vrstva').count()) === 0 && await page.evaluate(() => document.activeElement?.classList.contains('klient-odkaz')),
+    'zavření vrátí fokus na jméno');
+  // vlákno otevře klik na předmět (střed položky může padnout na jméno klienta, to otevře profil)
+  await polozka.locator('.thread-subject').click();
+  await klid(page, 500);
+  await page.locator('.chat-head .klient-odkaz').click();
+  await klid(page, 500);
+  over('KJ2', (await page.locator('.karta-klienta-vrstva .drawer').count()) === 1 && (await page.locator('.thread-item.selected').count()) === 1,
+    'jméno v hlavičce vlákna otevře profil');
+  await page.locator('.karta-klienta-vrstva .drawer-close').click();
+  await klid(page, 300);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await jdi(page, '#/zpravy', 500);
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  over('FZ7', w <= 375, 'Zprávy s filtry na telefonu bez posouvání do strany', `scrollWidth ${w}`);
+  await snimek(page, 'zpravy-filtry-telefon');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Ke schválení: stejné filtry bez E-mailu, jméno otevře profil stránky (bez kontakt_karta)
+  await jdi(page, '#/ke-schvaleni', 800);
+  const lk = page.locator('[data-filtry-zprav="navrhy"]');
+  over('KS1', (await lk.count()) === 1 && (await lk.locator('button.filtr-zprav-email').count()) === 0 && /Čeká na vstup \d+/.test(txt(await lk.innerText())),
+    'Ke schválení: řada filtrů bez E-mailu, s počty', txt(await lk.innerText().catch(() => '')));
+  await lk.getByRole('button', { name: 'Pavel: super klienti' }).click();
+  await klid(page, 300);
+  const kartyPavel = await page.locator('.ke-schvaleni-karta').count();
+  over('KS2', kartyPavel >= 1 && /sk=1/.test(await page.evaluate(() => location.hash)), 'předvolba Pavel i na stránce Ke schválení', `${kartyPavel}`);
+  await snimek(page, 'ke-schvaleni-filtry-super-admin');
+  const pred = (await volani(page)).filter((v) => v.fn === 'kontaktKarta').length;
+  await page.locator('.ke-schvaleni-karta .ke-schvaleni-hlava .klient-odkaz').first().click();
+  await klid(page, 400);
+  over('KS3', (await page.locator('.drawer').count()) === 1 && /Chalupa Pod Skálou/.test(txt(await page.locator('.drawer h2').innerText()))
+    && (await volani(page)).filter((v) => v.fn === 'kontaktKarta').length === pred, 'jméno na kartě otevře profil jako „Profil klienta“ (řádek z karty)');
+  await page.locator('.drawer-close').click();
+  await lk.locator('input[type="search"]').fill('zadání i skicu');
+  await klid(page, 300);
+  over('KS4', (await page.locator('.ke-schvaleni-karta').count()) === 1, 'hledání v textu e-mailu na stránce Ke schválení');
+  await lk.locator('input[type="search"]').fill('neexistující text xyz');
+  await klid(page, 300);
+  over('KS5', (await page.locator('.ke-schvaleni-karta').count()) === 0 && /Žádný návrh neodpovídá filtrům/.test(txt(await page.locator('[data-filtry-prazdne]').innerText())),
+    'prázdný výsledek filtru na stránce Ke schválení');
+  // Přehled vedení: jméno v řádcích za číslem otevře profil nad panelem
+  await jdi(page, '#/prehled/vedeni', 900);
+  await enterPV(page, kartaPV(page, 'otevrene').locator('.kpi-proklik'));
+  await klid(page, 700);
+  const jmenoPV = page.locator('.proklik-panel .klient-odkaz').first();
+  const jmenoText = txt(await jmenoPV.innerText());
+  await jmenoPV.click();
+  await klid(page, 600);
+  const nahore = await page.evaluate(() => {
+    const d = document.querySelector('.karta-klienta-vrstva .drawer');
+    if (!d) return false;
+    const r = d.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + 40);
+    return !!el && d.contains(el);
+  });
+  over('KJ3', nahore && (await page.locator('.proklik-panel').count()) === 1 && txt(await page.locator('.karta-klienta-vrstva .drawer h2').innerText()).includes(jmenoText.slice(0, 12)),
+    'Přehled: jméno v řádcích za číslem otevře profil nad panelem řádků', jmenoText);
+  await snimek(page, 'prehled-profil-ze-jmena-super-admin');
+  await ctx.close();
+});
+await blok050('FZ Volající', async () => {
+  const { ctx, page } = await novaStranka('petra');
+  await jdi(page, '#/zpravy', 900);
+  const vs = await volani(page);
+  over('FZV1', (await page.locator('[data-filtry-zprav]').count()) === 0 && !vs.some((v) => v.fn === 'zpravyPriznaky'),
+    'Volající: ve Zprávách žádné filtry a appka se na příznaky neptá', JSON.stringify(vs.map((v) => v.fn).filter((f) => /zprav|priznak/i.test(f))));
+  const jmena = page.locator('.thread-item .klient-odkaz');
+  over('FZV2', (await jmena.count()) >= 1, 'Volající: jméno jeho klienta ve vlákně je klikací');
+  await page.locator('.thread-item', { hasText: 'Klient neodpovídá' }).locator('.klient-odkaz').click();
+  await klid(page, 500);
+  const d = page.locator('.karta-klienta-vrstva .drawer');
+  over('FZV3', (await d.count()) === 1 && /Chata Jizerky/.test(txt(await d.locator('h2').innerText())) && (await page.locator('.drawer-skryto').count()) === 0,
+    'Volající: profil svého klienta celý (ne jen jméno a kontakt)');
+  await snimek(page, 'zpravy-profil-ze-jmena-volajici');
+  await d.locator('.drawer-close').click();
+  await jdi(page, '#/zpravy?sk=1&ceka=1', 600);
+  over('FZV4', (await page.locator('[data-filtry-zprav]').count()) === 0 && (await page.locator('.thread-item').count()) >= 1,
+    'Volající: filtr v adrese na něj nepůsobí (filtry nemá)');
+  await snimek(page, 'zpravy-volajici');
+  await ctx.close();
+});
 
 await browser.close();
 server.close();

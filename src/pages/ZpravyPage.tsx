@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   getApi,
@@ -7,6 +7,7 @@ import {
   type ThreadDetail,
   type ThreadScope,
   type ThreadStatus,
+  type ZpravyPriznaky,
 } from '../api';
 import { audio } from '../audio';
 import { OWNER_USER_ID, useSession } from '../auth';
@@ -32,6 +33,20 @@ import {
 } from '../icons';
 import { NavrhKarta, useKontrola } from '../components/KontrolaOdpovedi';
 import { navrhProZpravu } from '../kontrola';
+import { KlientJmeno } from '../components/KartaKlienta';
+import FiltryZprav from '../components/FiltryZprav';
+import { useZpozdeneHledani } from '../components/FiltrPanel';
+import { odznakPro, sledujOdznaky, verzeOdznaku } from '../superKlient';
+import {
+  filtrDoAdresy,
+  filtrujVlakna,
+  filtrZAdresy,
+  hledanyText,
+  mnozinyPriznaku,
+  poctyVlaken,
+  potrebujePriznaky,
+  type FiltrZprav,
+} from '../zpravyFiltr';
 
 /** Relativní čas pro seznam vláken ("před 5 min", "včera", …). */
 function relTime(iso: string): string {
@@ -252,6 +267,9 @@ function ComposeModal({
 
 /* ---------- levý panel: seznam vláken ---------- */
 
+// Migrace 091 (Albert 29. 11. 2026 večer: jméno klienta všude klikací): položka je rám (div.thread-item), vlákno otevře tlačítko
+// přes celou její plochu (thread-item-open, ::after) a jméno klienta je vlastní tlačítko nad ním (KlientJmeno), takže tlačítko
+// není v tlačítku. Volající vidí jen vlákna svých klientů (045), proto je u něj jméno klikací vždy, server to drží sám (091).
 function ThreadListItem({
   t,
   selected,
@@ -263,18 +281,20 @@ function ThreadListItem({
 }) {
   const open = t.status === 'open';
   return (
-    <button type="button" className={`thread-item${selected ? ' selected' : ''}`} onClick={onClick}>
-      <div className="thread-top">
-        <span className="thread-subject">{t.subject}</span>
-        <span className="thread-time">{relTime(t.last_message_at)}</span>
-      </div>
-      {t.last_message_preview && (
-        <div className="thread-preview">
-          {/* „Vy" by u super admina lhalo — poslední slovo mohl mít kdokoli z jeho lidí */}
-          <b>{t.last_sender_type === 'admin' ? 'Člověk: ' : 'Agent: '}</b>
-          {t.last_message_preview}
-        </div>
-      )}
+    <div className={`thread-item${selected ? ' selected' : ''}`} data-vlakno={t.id}>
+      <button type="button" className="thread-item-open" onClick={onClick} aria-current={selected ? 'true' : undefined}>
+        <span className="thread-top">
+          <span className="thread-subject">{t.subject}</span>
+          <span className="thread-time">{relTime(t.last_message_at)}</span>
+        </span>
+        {t.last_message_preview && (
+          <span className="thread-preview">
+            {/* „Vy" by u super admina lhalo — poslední slovo mohl mít kdokoli z jeho lidí */}
+            <b>{t.last_sender_type === 'admin' ? 'Člověk: ' : 'Agent: '}</b>
+            {t.last_message_preview}
+          </span>
+        )}
+      </button>
       <div className="thread-chips">
         <span className={`badge ${open ? 'yellow' : 'neutral'}`}>
           {open ? 'otevřeno' : 'vyřešeno'}
@@ -284,7 +304,7 @@ function ThreadListItem({
           {t.scope === 'automatizace' ? 'automatizace' : 'klient'}
         </span>
         {t.kontakt_id && (
-          <span className="badge chip-kontakt">{t.kontakt_name || `#${t.kontakt_id}`}</span>
+          <KlientJmeno className="badge chip-kontakt" kontaktId={t.kontakt_id} jmeno={t.kontakt_name || `#${t.kontakt_id}`} vlastni />
         )}
         {/* čí je to klient (migrace 023) — ať super admin hned vidí, koho se to týká */}
         {t.majitel && t.majitel !== JINY_VOLAJICI && (
@@ -294,7 +314,7 @@ function ThreadListItem({
           <span className="badge neutral">+{t.same_alert_open} o téže poruše</span>
         )}
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -412,9 +432,12 @@ function ThreadView({
               {open ? 'otevřeno' : 'vyřešeno'}
             </span>
             {thread.kontakt_id && (
-              <span className="badge chip-kontakt">
-                {thread.kontakt_name || `#${thread.kontakt_id}`}
-              </span>
+              <KlientJmeno
+                className="badge chip-kontakt"
+                kontaktId={thread.kontakt_id}
+                jmeno={thread.kontakt_name || `#${thread.kontakt_id}`}
+                vlastni
+              />
             )}
           </div>
         </div>
@@ -625,7 +648,7 @@ export default function ZpravyPage() {
   };
 
   // Web na míru (migrace 086): odkaz „Vlákno v appce“ ze stránky Ke schválení otevře vlákno rovnou (#/zpravy?vlakno=<id>)
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const vlaknoZAdresy = Number(searchParams.get('vlakno'));
   useEffect(() => {
     if (Number.isInteger(vlaknoZAdresy) && vlaknoZAdresy > 0) {
@@ -633,6 +656,56 @@ export default function ZpravyPage() {
       void loadDetail(vlaknoZAdresy);
     }
   }, [vlaknoZAdresy, loadDetail]);
+
+  // Filtry super admina (migrace 091, Albert 29. 11. 2026 večer): stav v adrese jako Přehled vedení (#/zpravy?sk=1&ceka=1…),
+  // příznaky vláken ze serveru (zpravy_priznaky: čeká na vstup, e-mail, znovu poslané, hledání ve všech zprávách), super klienti
+  // z odznaků Web na míru. Volající filtry nemá a appka se ho na příznaky neptá.
+  const filtr = useMemo(() => filtrZAdresy(searchParams), [searchParams]);
+  const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy(f, searchParams), { replace: true });
+  useSyncExternalStore(sledujOdznaky, verzeOdznaku);
+  const hledatZpozdene = useZpozdeneHledani(filtr.hledat);
+  const hledatServer = isSuper ? hledanyText({ hledat: hledatZpozdene }) : null;
+  const [priznaky, setPriznaky] = useState<{ data: ZpravyPriznaky; hledat: string | null } | null>(null);
+  const [priznakyChyba, setPriznakyChyba] = useState('');
+  const priznakyCislo = useRef(0);
+  const priznakyKdy = useRef(0);
+  // seznam se změnil (nová zpráva, jiný stav vlákna): příznaky znovu; stejná odpověď pollu je nenačítá
+  const podpisVlaken = useMemo(() => threads.map((t) => `${t.id}:${t.last_message_at}:${t.status}`).join(','), [threads]);
+  const nactiPriznaky = useCallback(async () => {
+    if (!isSuper) return;
+    const moje = ++priznakyCislo.current;
+    try {
+      const data = await getApi().zpravyPriznaky(session.token, hledatServer);
+      if (moje !== priznakyCislo.current) return;
+      priznakyKdy.current = Date.now();
+      setPriznaky({ data, hledat: hledatServer });
+      setPriznakyChyba('');
+    } catch (e) {
+      if (moje !== priznakyCislo.current) return;
+      setPriznakyChyba(errMsg(e));
+    }
+  }, [isSuper, session.token, hledatServer]);
+  useEffect(() => {
+    void nactiPriznaky();
+  }, [nactiPriznaky, podpisVlaken]);
+  // schválený návrh nebo odpověď bez nové zprávy v seznamu: nejpozději po 5 minutách znovu (kontrola každou minutu)
+  useEffect(() => {
+    if (!isSuper) return;
+    const t = setInterval(() => {
+      if (Date.now() - priznakyKdy.current > 5 * 60 * 1000) void nactiPriznaky();
+    }, 60000);
+    return () => clearInterval(t);
+  }, [isSuper, nactiPriznaky]);
+  const priznakyMn = useMemo(() => mnozinyPriznaku(priznaky?.data, priznaky?.hledat ?? null), [priznaky]);
+  const jeSuperKlient = (kid: number) => !!odznakPro(kid);
+  const vysledek = isSuper ? filtrujVlakna(threads, filtr, priznakyMn, jeSuperKlient) : { radky: threads, ceka: false };
+  const pocty = isSuper ? poctyVlaken(threads, filtr, priznakyMn, jeSuperKlient) : null;
+  const zobrazena = vysledek.radky;
+  const stavFiltru = priznakyChyba && (potrebujePriznaky(filtr) || priznaky === null)
+    ? priznakyChyba
+    : potrebujePriznaky(filtr) && vysledek.ceka
+      ? 'Načítám filtry…'
+      : '';
 
   /** Jedna porucha = jedno kliknutí, i když o ní přišlo devět hlášení. */
   const resolveWholeAlert = async (key: string) => {
@@ -704,6 +777,18 @@ export default function ZpravyPage() {
         />
       )}
 
+      {isSuper && (
+        <FiltryZprav
+          filtr={filtr}
+          onFiltr={zmenFiltr}
+          pocty={pocty}
+          stranka="zpravy"
+          zobrazeno={zobrazena.length}
+          celkem={threads.length}
+          stav={stavFiltru}
+        />
+      )}
+
       <ErrorBox>{error}</ErrorBox>
 
       <div className={`chat-layout${selectedId != null ? ' has-selection' : ''}`}>
@@ -764,6 +849,21 @@ export default function ZpravyPage() {
           </div>
           <div className="chat-list-scroll">
             {loading && <Spinner label="Načítám vlákna…" />}
+            {/* filtry super admina (091): prázdný výsledek filtru není „žádná vlákna“ */}
+            {!loading && threads.length > 0 && zobrazena.length === 0 && (
+              <div className="empty-state" style={{ padding: '36px 12px' }} data-filtry-prazdne>
+                {vysledek.ceka && !priznakyChyba ? (
+                  <Spinner label="Načítám filtry…" />
+                ) : (
+                  <>
+                    <h2 style={{ fontSize: 19 }}>Žádné vlákno neodpovídá filtrům</h2>
+                    <p className="muted" style={{ fontSize: 14 }}>
+                      {priznakyChyba || 'Zkus jiný filtr nebo ho zruš.'}
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
             {!loading && threads.length === 0 && (
               <div className="empty-state" style={{ padding: '36px 12px' }}>
                 <div className="big-emoji"><InboxIcon size={44} /></div>
@@ -776,7 +876,7 @@ export default function ZpravyPage() {
               </div>
             )}
             {!loading &&
-              threads.map((t) => (
+              zobrazena.map((t) => (
                 <ThreadListItem
                   key={t.id}
                   t={t}

@@ -1,0 +1,316 @@
+// Test chování: filtry Zpráv a Ke schválení pro super adminy a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer:
+// „message filters for super admins (Zprávy and Ke schválení: super clients only, needs-input, e-mail, new vs resent, topic;
+// a preset for Pavel's super-client focus)“ a „Client names are clickable everywhere and open the profile drawer: super admins
+// see all clients, callers only their own.“).
+//
+// Měří čisté pomocníky (src/zpravyFiltr.ts: adresa, předvolba, filtrování a počty vláken i návrhů), vzory mocku na stejných
+// větách jako db/tests/test_091 (parita se serverem), demo mock (zpravyPriznaky jen super admin, kontaktKarta jako řádek
+// Kontaktů, Volající jen svého klienta), co src/api/supabase.ts posílá serveru (fetch je podstrčený), bránu jména pro Volajícího
+// vykreslenou přes react-dom/server a zapojení ve stránkách. Pravidla na serveru měří db/tests/test_091_filtry_zprav_karta_klienta.sql.
+// Nikdy nesahá na živou DB. Spuštění:
+//   node tests/filtryzprav.test.mjs            (kořen appky = složka nad tests/)
+//   APP_ROOT=/cesta/ke/kopii node tests/filtryzprav.test.mjs   (mutace v kopii)
+// Výsledek: řádek „ALL OK (N kontrol)“, jinak řádky „FAIL <id>: <česky> (…)“ a kód 1.
+
+import { build } from 'esbuild';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(process.env.APP_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'));
+
+const uloziste = new Map([['volacka_supabase_url', 'https://test.example.invalid'], ['volacka_anon_key', 'test-klic']]);
+globalThis.localStorage = {
+  getItem: (k) => (uloziste.has(k) ? uloziste.get(k) : null),
+  setItem: (k, v) => uloziste.set(k, String(v)),
+  removeItem: (k) => uloziste.delete(k),
+  get length() { return uloziste.size; },
+  key: (i) => [...uloziste.keys()][i] ?? null,
+};
+const puvodniTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, _ms, ...a) => puvodniTimeout(fn, 0, ...a);
+const odeslano = [];
+let odpovedServeru = () => new Response('{"verze": 91, "ceka": [], "email": [], "znovu": [], "hledani": null}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+globalThis.fetch = async (url, init) => {
+  odeslano.push({ url: String(url), body: JSON.parse(init?.body ?? '{}') });
+  return odpovedServeru(String(url));
+};
+// háček demo zkoušky: mock do něj dá kontrolaNavrh (návrh e-mailu ke schválení)
+globalThis.__volackaDemoTest = { volani: [], zpozdeni: () => 0 };
+
+let bundle;
+{
+  const out = await build({
+    stdin: {
+      contents: [
+        "export * as F from './src/zpravyFiltr.ts';",
+        "export { KlientJmeno, jmenoKlikatelne, KARTA_TITULEK, UDALOST_KARTA } from './src/components/KartaKlienta.tsx';",
+        "export { default as FiltryZprav } from './src/components/FiltryZprav.tsx';",
+        "export { AuthProvider, LS_SESSION } from './src/auth.tsx';",
+        "export { mockApi, ZPRAVY_VZORY_091 } from './src/api/mock.ts';",
+        "export { supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA } from './src/api/supabase.ts';",
+        "export { createElement } from 'react';",
+        "export { renderToStaticMarkup } from 'react-dom/server';",
+      ].join('\n'),
+      resolveDir: ROOT,
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    jsx: 'automatic',
+    write: false,
+    logLevel: 'silent',
+    define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.PROD': 'false' },
+  }).catch((e) => {
+    console.log(`FAIL 0: appka nejde sestavit pro test (${String(e.message).split('\n').slice(0, 3).join(' | ')})`);
+    process.exit(1);
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'filtryzprav-test-'));
+  const f = join(dir, 'b.cjs');
+  writeFileSync(f, out.outputFiles[0].text);
+  bundle = createRequire(import.meta.url)(f);
+  rmSync(dir, { recursive: true, force: true });
+}
+const { F, KlientJmeno, jmenoKlikatelne, KARTA_TITULEK, FiltryZprav, AuthProvider, LS_SESSION, mockApi, ZPRAVY_VZORY_091: V,
+  supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA, createElement, renderToStaticMarkup } = bundle;
+const hacek = globalThis.__volackaDemoTest;
+
+let pocet = 0;
+let chyby = 0;
+function over(id, podminka, text, detail = '') {
+  pocet += 1;
+  if (!podminka) {
+    chyby += 1;
+    console.log(`FAIL ${id}: ${text}${detail ? ` (${detail})` : ''}`);
+  }
+}
+async function chyba(fn) {
+  try {
+    await fn();
+    return '';
+  } catch (e) {
+    return String(e && e.message);
+  }
+}
+const cti = (soubor) => readFileSync(join(ROOT, soubor), 'utf8');
+const ids = (r) => r.map((x) => x.id ?? x.navrh?.id).join(',');
+
+/* ---------- FZ1 až FZ3: adresa, předvolba, hledaný text ---------- */
+{
+  const f = F.filtrZAdresy(new URLSearchParams('sk=1&ceka=1&email=1&nz=znovu&q=faktura&vlakno=6'));
+  over('FZ1a', f.superKlienti && f.ceka && f.email && f.noveZnovu === 'znovu' && f.hledat === 'faktura', 'filtr z adresy (všechny volby)', JSON.stringify(f));
+  const p = F.filtrDoAdresy(f, new URLSearchParams('vlakno=6'));
+  over('FZ1b', p.get('vlakno') === '6' && JSON.stringify(F.filtrZAdresy(p)) === JSON.stringify(f), 'zápis do adresy nechá cizí parametr a jde přečíst zpátky', p.toString());
+  const pokazene = F.filtrZAdresy(new URLSearchParams('sk=2&ceka=ano&nz=xx'));
+  over('FZ1c', JSON.stringify(pokazene) === JSON.stringify(F.FILTR_VYCHOZI), 'ručně pokažená adresa = výchozí filtr', JSON.stringify(pokazene));
+  over('FZ1d', F.filtrZAdresy(new URLSearchParams('email=1'), { email: false }).email === false, 'Ke schválení filtr E-mail z adresy nebere');
+  over('FZ1e', F.filtrZAdresy(new URLSearchParams(`q=${'x'.repeat(250)}`)).hledat.length === F.HLEDAT_MAX, 'hledaný text z adresy nejvýš 200 znaků');
+  over('FZ1f', F.filtrDoAdresy(F.FILTR_VYCHOZI, new URLSearchParams('sk=1&q=a&vlakno=2')).toString() === 'vlakno=2', 'výchozí filtr v adrese nic nenechá');
+  const pv = F.predvolbaPavel();
+  over('FZ2a', pv.superKlienti && pv.ceka && !pv.email && pv.noveZnovu === 'vse' && pv.hledat === '' && F.jePredvolbaPavel(pv), 'předvolba Pavel = super klienti + čeká na vstup');
+  over('FZ2b', !F.jePredvolbaPavel({ ...pv, email: true }) && !F.jePredvolbaPavel(F.FILTR_VYCHOZI) && F.PREDVOLBA_PAVEL === 'Pavel: super klienti',
+    'předvolba s dalším filtrem už předvolba není; název tlačítka');
+  over('FZ3', F.hledanyText({ hledat: ' a ' }) === null && F.hledanyText({ hledat: '  ab ' }) === 'ab' && F.pocetZapnutych({ ...F.FILTR_VYCHOZI, hledat: 'a' }) === 0
+    && F.potrebujePriznaky({ ...F.FILTR_VYCHOZI, superKlienti: true }) === false && F.potrebujePriznaky({ ...F.FILTR_VYCHOZI, hledat: 'ab' }) === true,
+    'hledá se až od dvou znaků; super klienti nepotřebují server');
+}
+
+/* ---------- FZ4 a FZ5: vlákna podle příznaků (kombinace, čekání na server, hledání) a počty ---------- */
+{
+  const vl = [
+    { id: 1, kontakt_id: 95, kontakt_name: 'Chalupa Pod Skálou', subject: 'Kontrola odpovědí: Chalupa Pod Skálou', last_message_preview: 'KE SCHVÁLENÍ: návrh e-mailu #1' },
+    { id: 2, kontakt_id: 9, kontakt_name: 'Chata Jizerky', subject: 'Klient neodpovídá — poslat upomínku?', last_message_preview: 'Mám poslat druhou upomínku?' },
+    { id: 3, kontakt_id: null, kontakt_name: null, subject: 'Systém', last_message_preview: 'hotovo' },
+    { id: 4, kontakt_id: 23, kontakt_name: 'Apartmán', subject: 'Apartmán: návrh znovu', last_message_preview: 'Návrh jsem poslal znovu e-mailem.' },
+  ];
+  const jeSuper = (kid) => kid === 95;
+  const pr = F.mnozinyPriznaku({ verze: 91, ceka: [1, 2], email: [1, 4], znovu: [4], hledani: null }, null);
+  const s = (f, p = pr) => F.filtrujVlakna(vl, { ...F.FILTR_VYCHOZI, ...f }, p, jeSuper);
+  over('FZ4a', ids(s({ superKlienti: true }).radky) === '1', 'Super klienti = vlákna klientů s odznakem Web na míru');
+  over('FZ4b', ids(s({ ceka: true }).radky) === '1,2' && ids(s({ ceka: true, superKlienti: true }).radky) === '1', 'Čeká na vstup a kombinace s Super klienti (předvolba Pavel)');
+  over('FZ4c', ids(s({ email: true }).radky) === '1,4' && ids(s({ noveZnovu: 'znovu' }).radky) === '4' && ids(s({ noveZnovu: 'nove' }).radky) === '1,2,3',
+    'E-mail, Znovu poslané a Nové');
+  over('FZ4d', ids(s({ ceka: true, noveZnovu: 'znovu' }).radky) === '' && s({ ceka: true, noveZnovu: 'znovu' }).ceka === false, 'filtry se kombinují (A zároveň)');
+  const bez = s({ ceka: true }, null);
+  over('FZ4e', bez.radky.length === 0 && bez.ceka === true, 'bez příznaků ze serveru filtr čeká (nic nevymyslí)');
+  const hl = s({ hledat: 'neodpov' }, null);
+  over('FZ4f', ids(hl.radky) === '2' && hl.ceka === true, 'hledání hned bez serveru najde předmět a náhled, ostatní čekají na server', `${ids(hl.radky)} ${hl.ceka}`);
+  const prH = F.mnozinyPriznaku({ verze: 91, ceka: [], email: [], znovu: [], hledani: [3] }, 'neodpov');
+  over('FZ4g', ids(s({ hledat: 'neodpov' }, prH).radky) === '2,3' && s({ hledat: 'neodpov' }, prH).ceka === false, 'server přidá vlákna, kde je text ve starší zprávě');
+  const prJiny = F.mnozinyPriznaku({ verze: 91, ceka: [], email: [], znovu: [], hledani: [3] }, 'jiný text');
+  over('FZ4h', s({ hledat: 'neodpov' }, prJiny).ceka === true && ids(s({ hledat: 'neodpov' }, prJiny).radky) === '2', 'výsledek serveru pro jiný text se nepoužije');
+  over('FZ4i', ids(s({ hledat: 'CHATA jiz' }).radky) === '2', 'hledání bez ohledu na velikost písmen (i ve jménu klienta)');
+  const pc = F.poctyVlaken(vl, { ...F.FILTR_VYCHOZI, ceka: true }, pr, jeSuper);
+  over('FZ5a', pc.superKlienti === 1 && pc.ceka === 2 && pc.email === 1 && pc.nove === 2 && pc.znovu === 0, 'počty u tlačítek s ostatními zapnutými filtry', JSON.stringify(pc));
+  const pc0 = F.poctyVlaken(vl, F.FILTR_VYCHOZI, null, jeSuper);
+  over('FZ5b', pc0.superKlienti === 1 && pc0.ceka === null && pc0.email === null, 'bez příznaků počet jen u Super klienti', JSON.stringify(pc0));
+}
+
+/* ---------- FZ6 až FZ8: návrhy na stránce Ke schválení ---------- */
+{
+  const n = (o) => ({ pripominek: 0, nahrazuje_id: null, predmet: 'Návrh', telo: 'Dobrý den, posílám odkaz na návrh.', ...o });
+  over('FZ6a', F.navrhZnovu(n({ pripominek: 1 })) && F.navrhZnovu(n({ nahrazuje_id: 5 })), 'připomenutý návrh a nová verze vráceného návrhu jsou znovu poslané');
+  over('FZ6b', F.navrhZnovu(n({ telo: 'Jak jsme se domluvili, posílám znovu odkaz na návrh vašeho nového webu.' }))
+    && F.navrhZnovu(n({ telo: 'Posílám vám ještě jednou odkaz na návrh webu.' })), 'e-mail, který posílá odkaz znovu (super klienti #101 a #102)');
+  over('FZ6c', !F.navrhZnovu(n({})) && !F.navrhZnovu(n({ telo: 'Opětovně děkuji a znovuzrozený web ukážu.' })), 'nový návrh a slova, která znovu jen obsahují, nejsou znovu poslané');
+  const p = (id, o) => ({ navrh: n({ id, stav: 'ceka', komu: 'a@example.cz', ...o.navrh }), super_klient: o.sk ? { chce_nahled: true, faze: 'zadani_prijato', faze_text: 'x' } : null,
+    kontakt: { id: 100 + id, name: o.jmeno ?? `Klient ${id}`, firma: null, email: null, phone: null } });
+  const pol = [p(1, { sk: true, navrh: { pripominek: 1 } }), p(2, { navrh: { stav: 'schvaleno' } }), p(3, { sk: true, jmeno: 'Ing. arch. Landa' }), p(4, { navrh: { telo: 'Posílám znovu.' } })];
+  const fn = (f) => ids(F.filtrujNavrhy(pol, { ...F.FILTR_VYCHOZI, ...f }));
+  over('FZ7a', fn({ superKlienti: true }) === '1,3' && fn({ ceka: true }) === '1,3,4' && fn(F.predvolbaPavel()) === '1,3', 'Super klienti, Čeká na vstup a předvolba Pavel');
+  over('FZ7b', fn({ noveZnovu: 'znovu' }) === '1,4' && fn({ noveZnovu: 'nove' }) === '2,3', 'Nové a Znovu poslané u návrhů');
+  over('FZ7c', fn({ hledat: 'landa' }) === '3' && fn({ hledat: 'a@example' }) === '1,2,3,4' && fn({ email: true }) === '1,2,3,4', 'hledání v návrhu a jménu; E-mail na návrhy nepůsobí');
+  const pc = F.poctyNavrhu(pol, { ...F.FILTR_VYCHOZI, superKlienti: true });
+  over('FZ8', pc.superKlienti === 2 && pc.ceka === 2 && pc.znovu === 1 && pc.nove === 1 && pc.email === null, 'počty návrhů', JSON.stringify(pc));
+}
+
+/* ---------- FZ9: vzory mocku na větách testu 091 (parita se serverem) ---------- */
+{
+  const email = (b) => V.RE_EMAIL_ZPRAVA.test(b);
+  over('FZ9a', email('Klientce jsem poslal e-mail s odkazem.') && email('Dovolání (PavelB): Chce web: napiš znovu mail s připomenutím')
+    && email('Pan Malý nereaguje na fakturu ani maily.') && email('Pan Ouřecký dnes odepsal na připomínku.') && email('E-mail se vrátil.'),
+    'e-mail: slovo e-mail, mail, maily, odepsal (91d1)');
+  over('FZ9b', !email('Přihlas se jako albert@gmail.com a pak na info@email.cz.') && !email('mailer') && V.RE_EMAIL_PREDMET.test('Návrh se nedoručil: X'),
+    'adresa e-mailem není; předmět „nedoručil“ je (91d2, 91d4)');
+  const zn = (b) => V.RE_ZNOVU.test(b);
+  over('FZ9c', zn('PŘIPOMÍNKA: návrh e-mailu #1 čeká na schválení od 27. 11. 2026 (už 48 h).') && zn('Návrh webu jsem firmě poslal znovu e-mailem. Odkaz zůstal stejný.')
+    && zn('Hotovo: návrh webu jsem firmě přeposlal znovu na stejný odkaz.') && zn('Návrh poslán znovu na jana@example.cz') && zn('Dobry den Mikulasi, jen pripominam: pani Rauova'),
+    'znovu poslané: připomínka, znovu poslaný návrh, přeposlal, poslán znovu, připomínám (91e1, 91e2)');
+  over('FZ9d', !zn('Automatizace poptávku nepřeposlala. Paní jsem napsal, že se jí ozveme znovu v lednu.') && !zn('Návrh webu odešel klientce poprvé.')
+    && !zn('Připomínka: dnes se znovu ozvat panu Bartošovi.'), '„nepřeposlala“, „ozveme se znovu“ a připomínka hovoru nejsou znovu poslané (91e3, 91e6)');
+  over('FZ9e', V.RE_POSLEDNI_OTAZNIK.test('Mikuláši, přišly peníze? Když ano, přepnu stav.') && !V.RE_POSLEDNI_OTAZNIK.test('Hotovo: náhled je na https://example.cz/?a=1 a nic dalšího.')
+    && V.RE_OTAZKA.test('Otázka pro Alberta: poslat návrh?') && V.RE_OTAZKA.test('Otázka na cenu: cena webu') && !V.RE_OTAZKA.test('Odpověď: Otázka pro Alberta'),
+    'otazník na konci věty, ne v odkazu; začátek otázky automatizace (91c14, 91c15)');
+  over('FZ9f', V.RE_NENI_ODPOVED.test('Dovolání (PavelB): Chce web: zavolá zítra') && V.RE_NENI_ODPOVED.test('Poznámka (Martina): volat v pondělí')
+    && V.RE_NENI_ODPOVED.test('Naplánovaný hovor hotový (Eva): hotovo') && !V.RE_NENI_ODPOVED.test('Ano, pošli.') && V.RE_ROZHODNUTO.test('Albert rozhodl (živá session): pošli.'),
+    'co odpovědí není (hovor, poznámka, kalendář) a zápis rozhodnutí (91c3, 91c4, 91c10)');
+}
+
+/* ---------- FZ10: demo mock zpravyPriznaky (jen super admin, ukázková vlákna 6 a 7, hledání ve starší zprávě) ---------- */
+const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
+{
+  over('FZ10a', (await chyba(() => mockApi.zpravyPriznaky(P, null))) === 'Filtry zpráv vidí jen super admin.'
+    && (await chyba(() => mockApi.zpravyPriznaky(P, 'faktura'))) === 'Filtry zpráv vidí jen super admin.', 'Volající příznaky nedostane (ani s hledáním)');
+  await mockApi.superKlientiOdznaky(A);   // ukázkový super klient 95 a jeho návrh ke schválení
+  const j = await mockApi.zpravyPriznaky(A, null);
+  over('FZ10b', j.verze === 91 && j.hledani === null && Array.isArray(j.ceka) && Array.isArray(j.email) && Array.isArray(j.znovu), 'tvar odpovědi', JSON.stringify(j));
+  over('FZ10c', j.ceka.includes(6) && j.email.includes(6) && !j.znovu.includes(6), 'vlákno 6: otázka automatizace bez odpovědi (čeká na vstup, e-mail)', JSON.stringify(j));
+  over('FZ10d', j.znovu.includes(7) && j.email.includes(7) && !j.ceka.includes(7), 'vlákno 7: znovu poslaný návrh (znovu poslané, e-mail)', JSON.stringify(j));
+  over('FZ10e', j.ceka.includes(2) && j.email.includes(2) && !j.ceka.includes(1) && j.email.includes(4), 'vlákno 2: poslední slovo s otazníkem a „maily“; 1 bez otázky; systémové 4 Albertovi', JSON.stringify(j));
+  const t95 = (await mockApi.listThreads(A)).find((t) => t.kontakt_id === 95);
+  over('FZ10f', !!t95 && j.ceka.includes(t95.id) && j.email.includes(t95.id), 'vlákno super klienta s návrhem ke schválení: čeká na vstup a e-mail', JSON.stringify(t95));
+  const h = await mockApi.zpravyPriznaky(A, '  nízkém rozlišení ');
+  over('FZ10g', JSON.stringify(h.hledani) === '[1]', 'hledání najde text ve starší zprávě vlákna (náhled ho nemá)', JSON.stringify(h.hledani));
+  over('FZ10h', JSON.stringify((await mockApi.zpravyPriznaky(A, 'mlýnek')).hledani) === '[6]', 'hledání ve jménu klienta bez ohledu na velikost písmen');
+  const m = await mockApi.zpravyPriznaky(M, 'POZOR');
+  over('FZ10i', !m.email.includes(4) && !m.ceka.includes(4) && !(m.hledani ?? []).includes(4), 'systémové vlákno jiný super admin než Albert nevidí ani ve filtrech');
+  over('FZ10j', /moc dlouhý/.test(await chyba(() => mockApi.zpravyPriznaky(A, 'x'.repeat(201)))), 'hledaný text přes 200 znaků odmítnut');
+  const n2 = hacek.kontrolaNavrh(95, 'Re: Doplnění', 'Posílám znovu odkaz.');
+  const j2 = await mockApi.zpravyPriznaky(A, null);
+  over('FZ10k', typeof n2 === 'number' && j2.znovu.includes(t95.id), 'nová verze návrhu (nahrazuje starší) je znovu poslané', JSON.stringify({ n2, z: j2.znovu }));
+}
+
+/* ---------- FZ11: demo mock kontaktKarta (řádek jako Kontakty, Volající jen svého) ---------- */
+{
+  const radek = async (tok, kid) => {
+    const k = (await mockApi.listKontakty(tok, { search: null, limit: 500 })).rows.find((r) => r.id === kid);
+    return k;
+  };
+  const kA = await mockApi.kontaktKarta(A, 22);
+  over('FZ11a', JSON.stringify(kA) === JSON.stringify(await radek(A, 22)), 'Albert: řádek kontaktu jako v Kontaktech', JSON.stringify(kA).slice(0, 200));
+  const kP = await mockApi.kontaktKarta(P, 9);
+  over('FZ11b', JSON.stringify(kP) === JSON.stringify(await radek(P, 9)) && kP.skryto === false, 'Volající u svého klienta: jeho řádek z Kontaktů, celý');
+  const cizi = await chyba(() => mockApi.kontaktKarta(P, 22));
+  const nic = await chyba(() => mockApi.kontaktKarta(P, 99999));
+  over('FZ11c', cizi === 'Profil klienta otevřeš jen u svého klienta.' && nic === cizi, 'Volající u cizího i neexistujícího klienta stejnou větou', `${cizi} | ${nic}`);
+  over('FZ11d', (await chyba(() => mockApi.kontaktKarta(A, 99999))) === 'Kontakt id=99999 neexistuje.', 'super admin u neexistujícího kontaktu');
+  over('FZ11e', (await mockApi.kontaktKarta(M, 9)).smi_upravit === true && (await mockApi.kontaktKarta(M, 9)).skryto === false, 'super admin vidí cizího klienta celého');
+}
+
+/* ---------- FZ12: co supabase.ts posílá serveru ---------- */
+{
+  odeslano.length = 0;
+  await supabaseApi.zpravyPriznaky('tok', '  faktura ');
+  await supabaseApi.zpravyPriznaky('tok', '   ');
+  await supabaseApi.zpravyPriznaky('tok');
+  over('FZ12a', odeslano.length === 3 && odeslano.every((o) => o.url.endsWith('/rest/v1/rpc/zpravy_priznaky'))
+    && JSON.stringify(odeslano.map((o) => o.body)) === JSON.stringify([{ p_token: 'tok', p_hledat: 'faktura' }, { p_token: 'tok', p_hledat: null }, { p_token: 'tok', p_hledat: null }]),
+    'zpravy_priznaky s oříznutým hledáním (prázdné = null)', JSON.stringify(odeslano));
+  odeslano.length = 0;
+  odpovedServeru = () => new Response('{"id": 22, "name": "X"}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const k = await supabaseApi.kontaktKarta('tok', 22);
+  over('FZ12b', k.id === 22 && odeslano.length === 1 && odeslano[0].url.endsWith('/rest/v1/rpc/kontakt_karta')
+    && JSON.stringify(odeslano[0].body) === JSON.stringify({ p_token: 'tok', p_kontakt_id: 22 }), 'kontakt_karta s číslem kontaktu', JSON.stringify(odeslano));
+  odpovedServeru = () => new Response('{"code": "PGRST202", "message": "Could not find the function"}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+  over('FZ12c', (await chyba(() => supabaseApi.zpravyPriznaky('tok', null))) === BEZ_091_FILTRY && (await chyba(() => supabaseApi.kontaktKarta('tok', 1))) === BEZ_091_KARTA
+    && /migraci 091/.test(BEZ_091_FILTRY) && /migraci 091/.test(BEZ_091_KARTA), 'server bez 091: srozumitelná věta, ne PGRST202');
+  odpovedServeru = () => new Response('{"code": "P0001", "message": "Profil klienta otevřeš jen u svého klienta."}', { status: 400, headers: { 'Content-Type': 'application/json' } });
+  over('FZ12d', (await chyba(() => supabaseApi.kontaktKarta('tok', 1))) === 'Profil klienta otevřeš jen u svého klienta.', 'věta serveru projde doslova');
+}
+
+/* ---------- FZ13: brána jména (super admin každého, Volající jen svého) vykreslená přes react-dom/server ---------- */
+{
+  over('FZ13a', jmenoKlikatelne('super_admin', false) && jmenoKlikatelne('admin', true) && !jmenoKlikatelne('admin', false) && !jmenoKlikatelne('caller', true)
+    && !jmenoKlikatelne(null, true), 'kdo smí otevřít profil ze jména');
+  const kresli = (role, props) => {
+    if (role) localStorage.setItem(LS_SESSION, JSON.stringify({ token: 'demo-2-x', user_id: 2, display_name: 'X', role }));
+    else localStorage.removeItem(LS_SESSION);
+    return renderToStaticMarkup(createElement(AuthProvider, null, createElement(KlientJmeno, props)));
+  };
+  const svuj = { id: 9, name: 'Chata Jizerky', skryto: false };
+  const cizi = { id: 22, name: 'Roubenka Mlýnek', skryto: true };
+  const vA = kresli('admin', { kontaktId: 9, kontakt: svuj, jmeno: 'Chata Jizerky' });
+  const vB = kresli('admin', { kontaktId: 22, kontakt: cizi, jmeno: 'Roubenka Mlýnek' });
+  const vC = kresli('super_admin', { kontaktId: 22, kontakt: cizi, jmeno: 'Roubenka Mlýnek' });
+  const vD = kresli('admin', { kontaktId: 22, jmeno: 'Roubenka Mlýnek' });
+  const vE = kresli('admin', { kontaktId: 9, jmeno: 'Chata Jizerky', vlastni: true });
+  const vF = kresli(null, { kontaktId: 9, jmeno: 'Chata Jizerky', vlastni: true });
+  const vG = kresli('super_admin', { kontaktId: null, jmeno: 'bez čísla' });
+  const tlacitko = (h) => /^<button type="button" class="klient-odkaz[^"]*" data-klient="\d+" title="[^"]+">/.test(h) && h.includes(`title="${KARTA_TITULEK}"`);
+  over('FZ13b', tlacitko(vA) && tlacitko(vC) && tlacitko(vE), 'tlačítko: Volající u svého klienta, super admin u cizího', `${vA} | ${vC} | ${vE}`);
+  over('FZ13c', vB === '<span>Roubenka Mlýnek</span>' && vD === '<span>Roubenka Mlýnek</span>' && vF === '<span>Chata Jizerky</span>' && vG === '<span>bez čísla</span>',
+    'obyčejný text: cizí klient Volajícího (i bez řádku), nepřihlášený, bez čísla kontaktu', `${vB} | ${vD} | ${vF} | ${vG}`);
+  localStorage.removeItem(LS_SESSION);
+}
+
+/* ---------- FZ14: řada filtrů ---------- */
+{
+  const f = { ...F.FILTR_VYCHOZI, ceka: true };
+  const pocty = { superKlienti: 1, ceka: 3, email: 2, nove: 2, znovu: 1 };
+  const z = renderToStaticMarkup(createElement(FiltryZprav, { filtr: f, onFiltr: () => {}, pocty, stranka: 'zpravy', zobrazeno: 3, celkem: 10 }));
+  const n = renderToStaticMarkup(createElement(FiltryZprav, { filtr: F.FILTR_VYCHOZI, onFiltr: () => {}, pocty, stranka: 'navrhy', zobrazeno: 4, celkem: 4 }));
+  over('FZ14a', z.includes('>E-mail 2<') && z.includes('filtr-zprav-email') && !n.includes('filtr-zprav-email') && z.includes('>Čeká na vstup 3<') && z.includes('>Znovu poslané 1<') && z.includes('>Pavel: super klienti<'),
+    'Zprávy mají E-mail, Ke schválení ne; počty u tlačítek a předvolba', z.slice(0, 300));
+  over('FZ14b', z.includes('Zrušit filtry') && !n.includes('Zrušit filtry') && z.includes('Zobrazeno 3 z 10.') && /aria-pressed="true"[^>]*>Čeká na vstup/.test(z.replace(/title="[^"]*"/g, '')),
+    'Zrušit filtry a věta „Zobrazeno“ jen se zapnutým filtrem; zapnutý filtr je stisknutý');
+}
+
+/* ---------- FZ15: zapojení ve stránkách ---------- */
+{
+  const zp = cti('src/pages/ZpravyPage.tsx');
+  const ks = cti('src/pages/KeSchvaleniPage.tsx');
+  const app = cti('src/App.tsx');
+  const host = cti('src/components/KartaKlienta.tsx');
+  over('FZ15a', /\{isSuper && \(\s*<FiltryZprav/.test(zp) && /if \(!isSuper\) return;\s*const moje = \+\+priznakyCislo\.current;/.test(zp),
+    'Zprávy: řada filtrů a dotaz na příznaky jen pro super admina');
+  const polozka = zp.slice(zp.indexOf('className="thread-item-open"'), zp.indexOf('</button>', zp.indexOf('className="thread-item-open"')));
+  over('FZ15b', polozka.length > 0 && !polozka.includes('KlientJmeno') && (zp.match(/<KlientJmeno/g) ?? []).length === 2,
+    'Zprávy: jméno klienta v seznamu i hlavičce, v seznamu mimo tlačítko vlákna (ne tlačítko v tlačítku)');
+  over('FZ15c', ks.includes('stranka="navrhy"') && /<KlientJmeno kontaktId=\{p\.kontakt\.id\} kontakt=\{p\.kontakt\}[^>]*onOtevri=\{onProfil\}/.test(ks)
+    && ks.includes('          onSaved={(k) => setProfil(k)}\n'), 'Ke schválení: filtry, jméno otevře profil stránky, detail s onSaved (088)');
+  over('FZ15d', app.includes('<KartaKlientaHost />') && host.includes('onSaved={(k) => setKarta(k)}') && host.includes("getApi()\n        .kontaktKarta(token, p.kontaktId)"),
+    'jeden hostitel detailu v appce, s onSaved, řádek podle čísla (kontakt_karta)');
+  for (const [f, n] of [['src/components/prehled/ProklikPanel.tsx', 1], ['src/pages/prehled/ZalozkaVedeni.tsx', 1], ['src/pages/prehled/ObnovyHostingu.tsx', 1],
+    ['src/pages/prehled/NastaveniNaklady.tsx', 1], ['src/pages/prehled/Navazani.tsx', 1], ['src/pages/AutomatizacePage.tsx', 2], ['src/pages/StatsPage.tsx', 1],
+    ['src/zavolat.tsx', 1]]) {
+    over(`FZ15e ${f}`, (cti(f).match(/<KlientJmeno/g) ?? []).length === n, `jméno klienta otevře profil (${n}×)`);
+  }
+  const pk = cti('package.json');
+  over('FZ15g', pk.includes('node tests/filtryzprav.test.mjs'), 'test je v npm test');
+}
+
+if (chyby === 0) console.log(`ALL OK (${pocet} kontrol)`);
+process.exit(chyby === 0 ? 0 : 1);

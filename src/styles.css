@@ -6756,3 +6756,136 @@ table.kontakty.kompakt .mlceni-bunka > * {
 .prehled-definice-sloupcu dd {
   margin: 0 0 0 12px;
 }
+
+/* ---------- Filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ----------
+   Jméno klienta je tlačítko, které vypadá jako text s tečkovaným podtržením (jako jméno v kalendáři), v odznaku jako odznak.
+   Položka seznamu vláken je rám: vlákno otevře tlačítko přes celou plochu (::after), jméno klienta leží nad ním (z-index). */
+.klient-odkaz {
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.klient-odkaz:hover {
+  text-decoration-style: solid;
+}
+.klient-odkaz:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* v odznaku (Zprávy): vzhled odznaku zůstává, podtržení řekne, že jde kliknout */
+.klient-odkaz.badge {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-pill);
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.klient-odkaz.badge:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.thread-item {
+  position: relative;
+}
+.thread-item-open {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.thread-item-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-ctl);
+}
+.thread-item-open:focus-visible {
+  outline: none;
+}
+.thread-item-open:focus-visible::after {
+  outline: 3px solid var(--orange);
+  outline-offset: 1px;
+}
+.thread-item .klient-odkaz {
+  position: relative;
+  z-index: 1;
+}
+/* detail ze jména nad panelem řádků Přehledu (ten je taky .drawer) */
+.karta-klienta-vrstva .drawer-scrim {
+  z-index: 60;
+}
+.karta-klienta-vrstva .drawer {
+  z-index: 61;
+}
+.karta-klienta-stav {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 75;
+  width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.karta-klienta-stav.chyba {
+  background: var(--yellow);
+}
+.filtry-zprav {
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.filtry-zprav-rada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.filtry-zprav .segmented {
+  flex-wrap: wrap;
+}
+.filtry-zprav-hledat {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.filtry-zprav-hledat .search-input {
+  padding: 7px 16px;
+  font-size: 15px;
+}
+.filtry-zprav-veta {
+  margin: 0;
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  .filtry-zprav .pill-btn.sm {
+    flex: 1 1 auto;
+  }
+}

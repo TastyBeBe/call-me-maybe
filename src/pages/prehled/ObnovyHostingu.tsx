@@ -4,6 +4,7 @@
 import type { DataFinance } from '../../api';
 import { PrehledPrazdne } from '../../components/prehled/Stavy';
 import { TabulkaObal } from '../../components/prehled/Tabulka';
+import { KlientJmeno } from '../../components/KartaKlienta';
 import { casText, denText, formatCastka } from '../../prehled';
 
 /** Obnovy hostingu (Finance i Dodání): klient, poslední platba, splatnost a roční částka. */
@@ -23,7 +24,10 @@ export default function ObnovyHostingu({ obnovy }: { obnovy: DataFinance['hostin
         <tbody>
           {obnovy.map((r) => (
             <tr key={r.kontakt_id} data-radek={r.kontakt_id}>
-              <th scope="row">{r.jmeno}</th>
+              <th scope="row">
+                {/* migrace 091: jméno klienta otevře jeho profil */}
+                <KlientJmeno kontaktId={r.kontakt_id} jmeno={r.jmeno} />
+              </th>
               <td>{casText(r.zaplaceno_at)}</td>
               <td>{denText(r.splatnost)}</td>
               <td className="cislo-sloupec">{r.castka === null ? 'neznámá' : formatCastka(r.castka, r.mena)}</td>

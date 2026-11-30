@@ -159,6 +159,7 @@ import type {
   ZavolatSeznam,
   ZavolatStav,
   ZnamkaFiltr,
+  ZpravyPriznaky,
 } from './types';
 
 interface MockUser {
@@ -1018,6 +1019,25 @@ const chatThreads: MockThread[] = [
     last_message_at: hoursAgo(6),
     created_at: hoursAgo(6),
   },
+  // Filtry zpráv (migrace 091): ukázky pro „Čeká na vstup“, „E-mail“ a „Znovu poslané“ (zprávy 9 a 10)
+  {
+    id: 6,
+    kontakt_id: 22,
+    subject: 'Otázka pro Alberta: faktura Roubenka Mlýnek',
+    status: 'open',
+    created_by: 'agent',
+    last_message_at: hoursAgo(8),
+    created_at: hoursAgo(8),
+  },
+  {
+    id: 7,
+    kontakt_id: 23,
+    subject: 'Apartmán Alpský výhled: návrh znovu',
+    status: 'open',
+    created_by: 'agent',
+    last_message_at: hoursAgo(10),
+    created_at: hoursAgo(10),
+  },
 ];
 
 const chatMessages: MockChatMessage[] = [
@@ -1094,10 +1114,30 @@ const chatMessages: MockChatMessage[] = [
     apply_always: false,
     created_at: hoursAgo(6),
   },
+  // Filtry zpráv (migrace 091): otázka automatizace bez odpovědi o Honzově klientovi (Čeká na vstup a E-mail) a znovu poslaný
+  // návrh Evině klientce (Znovu poslané a E-mail); vlákna 6 a 7
+  {
+    id: 9,
+    thread_id: 6,
+    sender_type: 'agent',
+    sender_name: 'Agent — Roubenka Mlýnek',
+    body: 'Otázka pro Alberta: Faktura se vrátila jako nedoručená (e-mail neexistuje). Poslat ji na adresu z hovoru?\n\nRozhodne Albert nebo super admin.',
+    apply_always: false,
+    created_at: hoursAgo(8),
+  },
+  {
+    id: 10,
+    thread_id: 7,
+    sender_type: 'agent',
+    sender_name: 'Agent — Apartmán Alpský výhled',
+    body: 'Návrh webu jsem paní Alpské poslal znovu e-mailem. Odkaz zůstal stejný.',
+    apply_always: false,
+    created_at: hoursAgo(10),
+  },
 ];
 
-let nextThreadId = 6;
-let nextChatMessageId = 9;
+let nextThreadId = 8;
+let nextChatMessageId = 11;
 
 const sessions = new Map<string, number>(); // token -> user_id
 
@@ -7123,6 +7163,97 @@ function prehledDefiniceMock(me: MockUser): PrehledObalka<DataDefinice> {
   return obalkaPrehledu(null, data, [], []);
 }
 
+/* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ----
+   Stejná pravidla jako zpravy_priznaky a kontakt_karta v db/migration_091_filtry_zprav_karta_klienta.sql (tests/filtryzprav.test.mjs
+   měří paritu na stejných větách jako db/tests/test_091). Hranice slova jako \m a \M v PostgreSQL: písmeno, číslice nebo _. */
+const SLOVO_PRED = '(?<![\\p{L}\\p{N}_])';
+const SLOVO_ZA = '(?![\\p{L}\\p{N}_])';
+const E_MAIL_ZAKLAD = `(?:^|[^@\\p{L}\\p{N}])(?:e-?mail|gmail)|mailem|nedoruč|nedoruc|mailer-daemon|${SLOVO_PRED}mail(?:y|u|ů|em|ech)?${SLOVO_ZA}`;
+const RE_EMAIL_PREDMET = new RegExp(E_MAIL_ZAKLAD, 'iu');
+const RE_EMAIL_ZPRAVA = new RegExp(
+  `${E_MAIL_ZAKLAD}|${SLOVO_PRED}odepsala?${SLOVO_ZA}|${SLOVO_PRED}odpověděla? (?:na |e-?mailem)|${SLOVO_PRED}napsala? (?:e-?mail|zpráv|dvě zprávy|novou zprávu)`,
+  'iu'
+);
+const RE_ZNOVU = new RegExp(
+  [
+    '^\\s*PŘIPOMÍNKA: návrh e-mailu',
+    '^\\s*Přes 48 h',
+    `${SLOVO_PRED}(?:poslal|odeslal|přeposlal|preposlal|napsal|pošleme|pošlu|posleme|poslu)a?(?: jsem)?[^.?!,;\\n]{0,40}${SLOVO_PRED}znovu`,
+    `${SLOVO_PRED}znovu[^.?!,;\\n]{0,40}${SLOVO_PRED}(?:poslal|odeslal|přeposlal|preposlal|poslán|odeslán|přeposlán|pošl|posl)`,
+    `${SLOVO_PRED}(?:poslán|odeslán|přeposlán|poslan|odeslan)[aoy]? znovu`,
+    `${SLOVO_PRED}(?:přeposlal|preposlal)`,
+    `${SLOVO_PRED}(?:připomínám|pripominam)`,
+    'připomínk[auy] s odkazem',
+    'se stejným odkazem',
+    'ještě jedn[aou][^.?!\\n]{0,20}připomínk',
+    'PŘEPOSLAT NÁVRH',
+  ].join('|'),
+  'iu'
+);
+const RE_OTAZKA = /^\s*Otázka (pro |na cenu)/u;
+const RE_NENI_ODPOVED = /^\s*(Dovolání|Poznámka|Naplánovaný hovor hotový) \(/u;
+const RE_ROZHODNUTO = /^\s*(Albert rozhodl|Vyřešeno|Vyřízeno)/u;
+const RE_POSLEDNI_OTAZNIK = /\?(\s|$|[)"“”„])/u;
+/** Vzory 091 pro test parity se serverem (tests/filtryzprav.test.mjs měří tytéž věty jako db/tests/test_091). */
+export const ZPRAVY_VZORY_091 = { RE_EMAIL_PREDMET, RE_EMAIL_ZPRAVA, RE_ZNOVU, RE_OTAZKA, RE_NENI_ODPOVED, RE_ROZHODNUTO, RE_POSLEDNI_OTAZNIK };
+
+/** Kdo odpověděl na otázku automatizace (jako odpovedi.kdo v 091): Albert (i zápis rozhodnutí automatizací), Mikuláš, jiný super admin, člověk. */
+function kdoOdpovedel(m: MockChatMessage): 'albert' | 'mikulas' | 'super' | 'clovek' {
+  if (m.sender_type === 'agent' || /^Albert \(/u.test(m.sender_name)) return 'albert';
+  const u = users.find((x) => x.display_name === m.sender_name && x.active && x.role === 'super_admin');
+  if (!u) return 'clovek';
+  if (u.id === OWNER_ID) return 'albert';
+  return u.username === 'mikulas' ? 'mikulas' : 'super';
+}
+
+function zpravyPriznakyMock(user: MockUser, hledat: string | null): ZpravyPriznaky {
+  const vid = visibleThreadIds(user);
+  const th = chatThreads.filter((t) => vid.has(t.id));
+  const zpravy = (id: number) =>
+    chatMessages.filter((m) => m.thread_id === id)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || a.id - b.id);
+  const navrhy = navrhyKeKontrole.filter((n) => n.chat_thread_id !== null && vid.has(n.chat_thread_id));
+  const ceka = new Set<number>();
+  const email = new Set<number>();
+  const znovu = new Set<number>();
+  const nalez = new Set<number>();
+  const h = hledat === null ? null : hledat.toLocaleLowerCase('cs');
+  const obsahuje = (s: string | null | undefined) => h !== null && !!s && s.toLocaleLowerCase('cs').includes(h);
+  for (const t of th) {
+    const m = zpravy(t.id);
+    const otevrene = t.status === 'open';
+    // (a) otázka automatizace bez platné odpovědi
+    if (otevrene) {
+      const bezOdpovedi = m.some((q, i) => q.sender_type === 'agent' && RE_OTAZKA.test(q.body) && !m.slice(i + 1).some((a) => {
+        const platna = (a.sender_type === 'agent' && RE_ROZHODNUTO.test(a.body)) || (a.sender_type === 'admin' && !RE_NENI_ODPOVED.test(a.body));
+        if (!platna) return false;
+        const kdo = kdoOdpovedel(a);
+        return /^\s*Otázka na cenu/u.test(q.body) || kdo === 'albert'
+          || (kdo === 'mikulas' && !/Rozhoduje jen Albert\./u.test(q.body))
+          || (kdo === 'super' && !/Rozhoduje jen Albert\./u.test(q.body) && !/Rozhodne Albert nebo Mikuláš\./u.test(q.body));
+      }));
+      if (bezOdpovedi) ceka.add(t.id);
+      // (c) poslední slovo automatizace s otazníkem
+      const posl = m[m.length - 1];
+      if (posl && posl.sender_type === 'agent' && RE_POSLEDNI_OTAZNIK.test(posl.body)) ceka.add(t.id);
+      // (d) systémová otázka zeptat-* (vidí jen Albert)
+      if ((t.alert_key ?? '').startsWith('zeptat-') && t.kontakt_id === null && t.created_by === 'agent') ceka.add(t.id);
+    }
+    if (RE_EMAIL_PREDMET.test(t.subject) || m.some((x) => RE_EMAIL_ZPRAVA.test(x.body))) email.add(t.id);
+    if (m.some((x) => x.sender_type === 'agent' && RE_ZNOVU.test(x.body))) znovu.add(t.id);
+    const k = t.kontakt_id === null ? undefined : kontakty.find((c) => c.id === t.kontakt_id);
+    if (h !== null && (obsahuje(t.subject) || obsahuje(k?.name) || obsahuje(k?.firma) || m.some((x) => obsahuje(x.body)))) nalez.add(t.id);
+  }
+  for (const n of navrhy) {
+    const id = n.chat_thread_id as number;
+    email.add(id);   // (b) a e-mail: každý návrh ve vlákně
+    if (n.stav === 'ceka') ceka.add(id);
+    if (n.nahrazuje_id !== null || n.pripominek > 0) znovu.add(id);
+  }
+  const serad = (s: Set<number>) => [...s].sort((a, b) => a - b);
+  return { verze: 91, ceka: serad(ceka), email: serad(email), znovu: serad(znovu), hledani: h === null ? null : serad(nalez) };
+}
+
 const mockApiZaklad: Api = {
   async login(username: string, password: string): Promise<Session> {
     await delay();
@@ -8907,6 +9038,33 @@ const mockApiZaklad: Api = {
       .filter(([kid]) => sa || superSmiOznacit(user, kid))
       .sort(([a], [b]) => a - b)
       .map(([kid, s]) => ({ kontakt_id: kid, chce_nahled: s.chce_nahled, faze: s.faze }));
+  },
+
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091) — zrcadlí zpravy_priznaky a kontakt_karta ---- */
+
+  async zpravyPriznaky(token: string, hledat: string | null = null): Promise<ZpravyPriznaky> {
+    await delay();
+    const user = auth(token);
+    // strážce role jako první (Volající nedostane nic, ani počet)
+    if (user.role !== 'super_admin') fail('Filtry zpráv vidí jen super admin.');
+    const h = (hledat ?? '').trim();
+    if ([...h].length > 200) fail('Hledaný text je moc dlouhý (nejvýš 200 znaků).');
+    return zpravyPriznakyMock(user, h === '' ? null : h);
+  },
+
+  async kontaktKarta(token: string, kontaktId: number): Promise<Kontakt> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Profil klienta otevře jen Volající nebo super admin.');
+    // Volající jen svého klienta (app_kontakty_uzivatelu): cizí i neexistující kontakt stejnou větou
+    const vidiVse = me.id === OWNER_ID || me.role === 'super_admin';
+    if (!vidiVse && !myKontaktIds(me).has(kontaktId)) fail('Profil klienta otevřeš jen u svého klienta.');
+    obnovOznaceni();
+    const c = kontakty.find((x) => x.id === kontaktId);
+    if (!c) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    // řádek jako listKontakty (u svého klienta a u super admina celý: s čekáním, posledni_zmena a posledni_hovor)
+    const cek = cekaniOf(c);
+    return { ...forList(me, sPoslednimi(c, hovoryOd(me))), cekani_kind: cek.kind, cekani_since: cek.since, cekani_kos: kosOfMock(cek.since) };
   },
 
   async resolveThread(token: string, threadId: number) {

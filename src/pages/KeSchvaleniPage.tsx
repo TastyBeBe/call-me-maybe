@@ -3,9 +3,12 @@
  * who's responsible … the super admin can see all the context, the profile of the client, the conversation“. Jen super admin;
  * návrhy e-mailů, o kterých smí rozhodnout (schvalovatel, Mikuláš, Albert), super klienti (Web na míru) napřed. Schválit
  * a vrátit jde tou samou kartou jako ve vlákně (NavrhKarta, migrace 083).
+ * Migrace 091 (Albert 29. 11. 2026 večer): stejné filtry jako ve Zprávách (super klienti, čeká na vstup, nové a znovu poslané,
+ * hledání, předvolba „Pavel: super klienti“; E-mail tu není, e-mail je každá karta), filtruje appka nad daty stránky
+ * (src/zpravyFiltr.ts), stav v adrese; jméno klienta otevře profil jako tlačítko „Profil klienta“.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type Kontakt } from '../api';
 import { useSession } from '../auth';
 import KontaktDrawer from '../components/KontaktDrawer';
@@ -16,6 +19,9 @@ import { gmailOdkaz } from '../gmail';
 import { casKontroly } from '../kontrola';
 import { poradiKaret } from '../superKlient';
 import { ErrorBox, errMsg } from '../ui';
+import FiltryZprav from '../components/FiltryZprav';
+import { KlientJmeno } from '../components/KartaKlienta';
+import { filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, poctyNavrhu, type FiltrZprav } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
   const session = useSession();
@@ -33,7 +39,11 @@ export default function KeSchvaleniPage() {
   useEffect(() => {
     void nacti();
   }, [nacti]);
-  const karty = data ? poradiKaret(data.navrhy) : [];
+  const vsechny = data ? poradiKaret(data.navrhy) : [];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filtr = useMemo(() => filtrZAdresy(searchParams, { email: false }), [searchParams]);
+  const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams), { replace: true });
+  const karty = filtrujNavrhy(vsechny, filtr);
   return (
     <div className="page ke-schvaleni">
       <h1>Ke schválení</h1>
@@ -41,9 +51,22 @@ export default function KeSchvaleniPage() {
         E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Klienti s označením Web na míru
         jsou nahoře.
       </p>
+      {data && vsechny.length > 0 && (
+        <FiltryZprav
+          filtr={filtr}
+          onFiltr={zmenFiltr}
+          pocty={poctyNavrhu(vsechny, filtr)}
+          stranka="navrhy"
+          zobrazeno={karty.length}
+          celkem={vsechny.length}
+        />
+      )}
       <ErrorBox>{chyba}</ErrorBox>
       {!data && !chyba && <p className="muted">Načítám…</p>}
-      {data && karty.length === 0 && <p className="muted">Nic nečeká na schválení.</p>}
+      {data && vsechny.length === 0 && <p className="muted">Nic nečeká na schválení.</p>}
+      {data && vsechny.length > 0 && karty.length === 0 && filtrZapnuty(filtr) && (
+        <p className="muted" data-filtry-prazdne>Žádný návrh neodpovídá filtrům.</p>
+      )}
       {karty.map((p) => (
         <Karta key={p.navrh.id} p={p} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
       ))}
@@ -68,7 +91,9 @@ function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () =>
   return (
     <section className="card ke-schvaleni-karta" data-ke-schvaleni={p.navrh.id}>
       <header className="ke-schvaleni-hlava">
-        <strong>{p.kontakt.name ?? `#${p.kontakt.id}`}</strong>{' '}
+        <strong>
+          <KlientJmeno kontaktId={p.kontakt.id} kontakt={p.kontakt} jmeno={p.kontakt.name ?? `#${p.kontakt.id}`} onOtevri={onProfil} />
+        </strong>{' '}
         {p.kontakt.segment && <span className="muted">{p.kontakt.segment}</span>} <WebNaMiruOdznak kontaktId={p.kontakt.id} />
         <div className="muted ke-schvaleni-meta">
           {p.super_klient ? `${p.super_klient.faze_text}; ` : ''}schvaluje {p.schvalovatel ?? '?'}; čeká od {casKontroly(p.navrh.vytvoreno)}

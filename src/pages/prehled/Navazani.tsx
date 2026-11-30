@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApi, type DataNavazani, type Kontakt, type PrehledObalka, type RadekNavazani, type SkupinaNavazani, type ZnamkaNavazani } from '../../api';
 import { useSession } from '../../auth';
 import KontaktDrawer from '../../components/KontaktDrawer';
+import { KlientJmeno } from '../../components/KartaKlienta';
 import { PrehledChyba, PrehledNacita, PrehledPrazdne } from '../../components/prehled/Stavy';
 import { Blok, TabulkaObal } from '../../components/prehled/Tabulka';
 import { naposledText, prepniVolbu, SKUPINY_NAVAZANI, terminText, ukolyText, ZNAMKY_NAVAZANI } from '../../navazani';
@@ -16,12 +17,13 @@ import { usePrehled } from './kontext';
 
 const NA_STRANKU = 50;
 
-function Radek({ r, onKarta }: { r: RadekNavazani; onKarta: (r: RadekNavazani, el: HTMLButtonElement) => void }) {
+function Radek({ r, onKarta, onJmeno }: { r: RadekNavazani; onKarta: (r: RadekNavazani, el: HTMLButtonElement) => void; onJmeno: (k: Kontakt) => void }) {
   const ukoly = ukolyText(r.ukoly);
   return (
     <tr data-radek={r.kontakt_id} data-skupina={r.skupina}>
       <th scope="row">
-        {r.jmeno}
+        {/* migrace 091 (Albert 29. 11. 2026 večer): jméno otevře tutéž kartu jako „Karta klienta“, načtenou podle čísla */}
+        <KlientJmeno kontaktId={r.kontakt_id} jmeno={r.jmeno} onOtevri={onJmeno} />
         {r.hvezda && <span aria-label="hvězda: velký zájem"> ★</span>}
         <span className="prehled-bunka-pozn">
           {r.nazev_stavu}, {r.nazev_segmentu}
@@ -190,7 +192,7 @@ export default function Navazani() {
                     </tr>
                   </thead>
                   <tbody>
-                    {radky.map((r) => <Radek key={r.kontakt_id} r={r} onKarta={(x, el) => void otevriKartu(x, el)} />)}
+                    {radky.map((r) => <Radek key={r.kontakt_id} r={r} onKarta={(x, el) => void otevriKartu(x, el)} onJmeno={setKarta} />)}
                   </tbody>
                 </table>
               </TabulkaObal>

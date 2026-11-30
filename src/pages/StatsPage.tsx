@@ -24,6 +24,7 @@ import { posunDen, prahaDen } from '../praha';
 import { isSuperAdmin } from '../roles';
 import { datumKratce } from '../rozvrh';
 import { nikaInfo } from '../obory';
+import { KlientJmeno } from '../components/KartaKlienta';
 import {
   ALL_STATUSES,
   ErrorBox,
@@ -585,7 +586,8 @@ function Vydelano({ v, ja, jmeno, jaSuper }: { v: Vydelek; ja: boolean; jmeno: s
           {v.prodeje.map((p) => (
             <li key={p.kontakt_id} className={p.tento_tyden ? 'tento-tyden' : ''}>
               <span className="vydelek-datum">{formatDatumPraha(p.prodano_at)}</span>
-              <span className="vydelek-jmeno">{p.jmeno}</span>
+              {/* migrace 091: jméno klienta otevře jeho profil (Volající má ve výdělku jen svoje klienty, server to drží sám) */}
+              <KlientJmeno className="vydelek-jmeno" kontaktId={p.kontakt_id} jmeno={p.jmeno} vlastni />
               <span
                 className="vydelek-cena"
                 title={
