@@ -6901,3 +6901,73 @@ table.kontakty.kompakt .mlceni-bunka > * {
     flex: 1 1 auto;
   }
 }
+
+/* ---------- soukromá poznámka ke klientovi (migrace 092, Albert 30. 11. 2026) ----------
+   Detail klienta i karta hovoru: „Moje poznámka (jen pro mě, automatizace ji nečte)“, pod ní pro super admina poznámky ostatních.
+   Na telefonu (≈ 400 px) se řádek s tlačítkem zalomí a dlouhé slovo nepřeteče do strany. */
+.poznamka-lidi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.poznamka-lidi.na-karte {
+  margin-top: 14px;
+}
+.poznamka-lidi-nadpis label {
+  cursor: pointer;
+}
+.poznamka-lidi.na-karte .poznamka-lidi-nadpis {
+  margin-top: 0;
+}
+.poznamka-lidi-pole {
+  min-height: 64px;
+  overflow-wrap: anywhere;
+}
+.poznamka-lidi-radek {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.poznamka-lidi-stav,
+.poznamka-lidi-napoveda,
+.poznamka-lidi-rozsah {
+  margin: 0;
+  font-size: 13px;
+}
+.poznamka-lidi-ostatni {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.poznamka-lidi-ostatni-nadpis {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.poznamka-lidi-cizi {
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--cream);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.poznamka-lidi-cizi-hlava {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-bottom: 2px;
+}
+.poznamka-lidi-cizi-hlava strong {
+  color: var(--ink);
+}
+.poznamka-lidi-cizi-text,
+.poznamka-lidi-ro {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

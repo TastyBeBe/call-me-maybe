@@ -20,6 +20,9 @@
 // každý stav webu, prázdná fronta niky, stránka Jak volat).
 // Migrace 062 (Albert 2. 11. 2026): bloky O062a až O062k (O062j a O062k: kalendář u označeného klienta, ověření 062) („Zavolal/a jsem“ i bez označení v Moji klienti, Kontaktech, detailu
 // a kalendáři, šestý výsledek „Chce web“, vypnutá odmítnutí s důvodem, menu stavů v detailu); bez posunu do strany O61a.
+// Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): blok PL (soukromá poznámka v detailu a na kartě hovoru: uložení odchodem
+// z pole i tlačítkem, před zápisem výsledku, zúžený detail bez ní, jiný Volající ji nevidí, super admin čte poznámky ostatních;
+// 1280 a 390 px, snímky do E2E_SNIMKY).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -5806,6 +5809,208 @@ await blok050('FZ Volající', async () => {
   over('FZV4', (await page.locator('[data-filtry-zprav]').count()) === 0 && (await page.locator('.thread-item').count()) >= 1,
     'Volající: filtr v adrese na něj nepůsobí (filtry nemá)');
   await snimek(page, 'zpravy-volajici');
+  await ctx.close();
+});
+
+
+// SOUKROMÉ POZNÁMKY LIDÍ KE KLIENTŮM (migrace 092, Albert 30. 11. 2026, Pavlova žádost: „there should be a separate note which
+// the caller can write just for himself … the automation shouldn't bother with their note … So once they call once again, they
+// have the notes for these clients.“ a „this extra note should be both for the callers and for the super admins … any super admin
+// can read this note“). V jedné stránce (paměť mocku přežije odhlášení): Petra si napíše poznámku v detailu svého klienta (odchod
+// z pole ji uloží, Uložit taky), zúžený detail cizího kontaktu ji nemá, na kartě hovoru se rozepsaná poznámka uloží dřív, než
+// Nedovoláno kartu uvolní, a když klientovi volá znovu (naplánovaný hovor), má ji na kartě; Honza Petřinu poznámku u společného
+// klienta nevidí; Albert a Mikuláš čtou poznámky ostatních v detailu i na kartě a Albertovu čte Mikuláš. 1280 i 390 px.
+// E2E_SNIMKY=/složka uloží snímky detailu a karty (Volající i super admin, počítač i telefon).
+const poleDetailuPL = (page, kid) => page.locator(`.drawer #poznamka-lidi-detail-${kid}`);
+const poznamkyPL = async (page) => (await stav(page)).poznamkyLidi ?? [];
+const zavriDetailPL = async (page) => {
+  if (await page.locator('.drawer-close').count()) {
+    await page.locator('.drawer-close').first().click();
+    await klid(page, 300);
+  }
+};
+const prihlasZnovuPL = async (page, kdo) => {
+  await zavriDetailPL(page);
+  await page.getByRole('button', { name: 'odhlásit' }).click();
+  await page.waitForFunction(() => location.hash.includes('login'));
+  await page.fill('#username', kdo);
+  await page.fill('#password', HESLO[kdo]);
+  await page.click('button[type=submit]');
+  await page.waitForFunction(() => !location.hash.includes('login'));
+  await klid(page, 500);
+};
+const sirkaPL = (page) => page.evaluate(() => document.documentElement.scrollWidth);
+await blok050('PL soukromé poznámky', async () => {
+  const { ctx, page } = await novaStranka('petra');
+  // snímky bez vrstvy prasátka (kreslí se přes detail; jen vzhled snímků, kontroly ji nepotřebují)
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
+  // --- Volající: detail svého klienta ---
+  await jdi(page, '#/moji', 600);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Chata U Rybníka' }).click(KRATKE);
+  await klid(page, 500);
+  const sekce = page.locator('.drawer [data-poznamka-lidi="ok"]');
+  over('PL1', (await sekce.count()) === 1 && txt(await sekce.textContent()).includes('Moje poznámka (jen pro mě, automatizace ji nečte)')
+    && (await poleDetailuPL(page, 93).count()) === 1 && (await sekce.locator('.poznamka-lidi-ostatni').count()) === 0
+    && (await page.locator('.drawer textarea').count()) >= 2,
+    'Volající: v detailu svého klienta sekce Moje poznámka s polem vedle Poznámek pro automatizaci, bez poznámek ostatních',
+    txt(await sekce.textContent().catch(() => '')).slice(0, 160));
+  await poleDetailuPL(page, 93).fill('Petra: volat po 17. hodině, rozhoduje manželka');
+  await page.locator('.drawer h2').click();
+  await klid(page, 600);
+  let st = await poznamkyPL(page);
+  over('PL2', st.some((p) => p.kontakt_id === 93 && p.user_id === 2 && p.text === 'Petra: volat po 17. hodině, rozhoduje manželka')
+    && /^uloženo \d/.test(txt(await sekce.locator('.poznamka-lidi-stav').innerText())),
+    'odchod z pole poznámku uloží sám a pod polem stojí „uloženo <čas>“', JSON.stringify(st));
+  await poleDetailuPL(page, 93).fill('  Petra: volat po 17. hodině, rozhoduje manželka. Chtějí kalendář.  ');
+  over('PL3a', /Neuloženo/.test(txt(await sekce.locator('.poznamka-lidi-stav').innerText())), 'rozepsaná změna: „Neuloženo“');
+  await sekce.getByRole('button', { name: 'Uložit' }).click();
+  await klid(page, 600);
+  st = await poznamkyPL(page);
+  over('PL3', st.some((p) => p.kontakt_id === 93 && p.user_id === 2 && p.text === 'Petra: volat po 17. hodině, rozhoduje manželka. Chtějí kalendář.')
+    && (await poleDetailuPL(page, 93).inputValue()) === 'Petra: volat po 17. hodině, rozhoduje manželka. Chtějí kalendář.'
+    && /^uloženo \d/.test(txt(await sekce.locator('.poznamka-lidi-stav').innerText())),
+    'Uložit uloží změnu, pole ukáže oříznutý uložený text', JSON.stringify(st));
+  await zavriDetailPL(page);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Chata U Rybníka' }).click(KRATKE);
+  await klid(page, 500);
+  over('PL4', (await poleDetailuPL(page, 93).inputValue()) === 'Petra: volat po 17. hodině, rozhoduje manželka. Chtějí kalendář.',
+    'po znovuotevření detailu je poznámka zpátky (uložená, ne jen rozepsaná)');
+  await poleDetailuPL(page, 93).scrollIntoViewIfNeeded();
+  await snimek(page, 'poznamka-detail-volajici-1280');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await poleDetailuPL(page, 93).scrollIntoViewIfNeeded();
+  const boxPL = await poleDetailuPL(page, 93).boundingBox();
+  over('PL5', (await sirkaPL(page)) <= 390 && !!boxPL && boxPL.x >= 0 && boxPL.x + boxPL.width <= 390,
+    'detail na telefonu (390 px): pole se vejde, stránka bez posouvání do strany', JSON.stringify({ w: await sirkaPL(page), boxPL }));
+  await snimek(page, 'poznamka-detail-volajici-390');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await zavriDetailPL(page);
+  // společný klient 2 (volala mu Petra i Honza): Petřina poznámka pro Honzu (níž)
+  await page.locator('table.kontakty tbody tr', { hasText: 'Roubenka U Lesa' }).first().click(KRATKE).catch(() => {});
+  await klid(page, 500);
+  const kid2 = Number((/kontakt #(\d+)/i.exec(await page.locator('.drawer .eyebrow').first().textContent().catch(() => '')) ?? [])[1]);
+  if (kid2) {
+    await poleDetailuPL(page, kid2).fill('Petra u společného klienta: TAJNÉ PETRA');
+    await page.locator('.drawer h2').click();
+    await klid(page, 500);
+  }
+  await zavriDetailPL(page);
+  // zúžený detail cizího kontaktu (045): soukromá poznámka v něm není a appka se na ni neptá
+  await jdi(page, '#/admin', 700);
+  await page.locator('input.search-input').fill('Vysočina');
+  await klid(page, 800);
+  const predCizi = (await volani(page)).length;
+  await page.locator('table.kontakty tbody tr').first().click(KRATKE);
+  await klid(page, 500);
+  over('PL6', (await page.locator('.drawer-skryto').count()) === 1 && (await page.locator('.drawer [data-poznamka-lidi]').count()) === 0
+    && !(await volani(page)).slice(predCizi).some((v) => v.fn === 'poznamkyLidi'),
+    'zúžený detail cizího kontaktu Volajícího soukromou poznámku nemá ani se na ni neptá');
+  await zavriDetailPL(page);
+  // --- Volající: karta hovoru ---
+  await jdi(page, '#/call', 900);
+  const kidK = await kartaId(page);
+  const stK = await stav(page);
+  const prvniHovor = !stK.callLog.some((l) => l.kontakt_id === kidK && l.user_id === 2) && stK.kontakty.find((k) => k.id === kidK)?.last_caller !== 'Petra';
+  const poleKarty = page.locator(`#poznamka-lidi-karta-${kidK}`);
+  over('PL7a', !!kidK && (await poleKarty.count()) === 1 && (await page.locator('.call-card [data-poznamka-lidi="ok"]').count()) === 1,
+    'karta hovoru: pole Moje poznámka (i u karty, kterou Volající volá poprvé: smí díky zámku)', JSON.stringify({ kidK, prvniHovor }));
+  await poleKarty.fill('Na kartě: zavolat znovu v pondělí po obědě');
+  const predK = (await volani(page)).length;
+  await page.locator('.outcome-row').getByRole('button', { name: /Nedovoláno/ }).click();
+  await klid(page, 900);
+  const vsK = (await volani(page)).slice(predK);
+  const uK = vsK.filter((v) => v.fn === 'poznamkyLidiUloz' && v.args[0] === kidK && v.ok);
+  const rK = vsK.find((v) => v.fn === 'resolveCall' && v.ok);
+  st = await poznamkyPL(page);
+  over('PL7', uK.length >= 1 && !!rK && uK[0].konec < rK.zacatek && st.some((p) => p.kontakt_id === kidK && p.user_id === 2 && p.text === 'Na kartě: zavolat znovu v pondělí po obědě')
+    && (await kartaId(page)) !== kidK,
+    'rozepsaná poznámka na kartě se uloží dřív, než Nedovoláno kartu uvolní; pak další karta', JSON.stringify(vsK.map((v) => [v.fn, v.zacatek, v.konec])));
+  // „So once they call once again, they have the notes“: naplánovaný hovor téhož klienta, karta ukáže její poznámku
+  const zid = await page.evaluate((k) => globalThis.__volackaDemoTest.naplanujDosly(k, 2), kidK);
+  await jdi(page, `#/call?zavolat=${zid}`, 1200);
+  over('PL8', (await kartaId(page)) === kidK && (await page.locator(`#poznamka-lidi-karta-${kidK}`).inputValue()) === 'Na kartě: zavolat znovu v pondělí po obědě',
+    'když klientovi volá znovu, má na kartě svou poznámku', String(await kartaId(page)));
+  await page.locator('.call-card .poznamka-lidi').scrollIntoViewIfNeeded();
+  await snimek(page, 'poznamka-karta-volajici-1280');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await page.locator('.call-card .poznamka-lidi').scrollIntoViewIfNeeded();
+  const boxK = await page.locator(`#poznamka-lidi-karta-${kidK}`).boundingBox();
+  over('PL9', (await sirkaPL(page)) <= 390 && !!boxK && boxK.x + boxK.width <= 390, 'karta hovoru na telefonu: pole se vejde, bez posouvání do strany',
+    JSON.stringify({ w: await sirkaPL(page), boxK }));
+  await snimek(page, 'poznamka-karta-volajici-390');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // kartu uvolnit (jinak by ji super admin níž nedostal: zámek Petry platí 2 h)
+  await page.locator('.outcome-row').getByRole('button', { name: /Nedovoláno/ }).click();
+  await klid(page, 800);
+  // --- jiný Volající u společného klienta: Petřinu poznámku nevidí ---
+  await prihlasZnovuPL(page, 'honza');
+  if (kid2) {
+    await jdi(page, '#/moji', 600);
+    await page.locator('table.kontakty tbody tr', { hasText: 'Roubenka U Lesa' }).first().click(KRATKE);
+    await klid(page, 500);
+    const tH = txt(await page.locator('.drawer').innerText());
+    over('PL10', (await poleDetailuPL(page, kid2).count()) === 1 && (await poleDetailuPL(page, kid2).inputValue()) === '' && !tH.includes('TAJNÉ PETRA')
+      && (await page.locator('.drawer .poznamka-lidi-ostatni').count()) === 0,
+      'jiný Volající u společného klienta Petřinu poznámku nevidí (jen své prázdné pole)', tH.slice(0, 120));
+    await zavriDetailPL(page);
+  } else {
+    over('PL10', false, 'společný klient Petry a Honzy (Roubenka U Lesa) v Moji klienti nenalezen');
+  }
+  // --- super admin: poznámky ostatních v detailu i na kartě ---
+  await prihlasZnovuPL(page, 'admin');
+  await jdi(page, '#/admin', 700);
+  await page.locator('input.search-input').fill('Rybníka');
+  await klid(page, 800);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Chata U Rybníka' }).first().click(KRATKE);
+  await klid(page, 600);
+  const ost = page.locator('.drawer .poznamka-lidi-ostatni');
+  over('PL11', (await ost.count()) === 1 && txt(await ost.innerText()).includes('Petra') && txt(await ost.innerText()).includes('Chtějí kalendář.')
+    && (await poleDetailuPL(page, 93).inputValue()) === '' && (await ost.locator('textarea').count()) === 0,
+    'super admin: v detailu poznámky ostatních (Petra, čas, text) jen ke čtení a vlastní prázdné pole', txt(await ost.innerText().catch(() => '')));
+  await poleDetailuPL(page, 93).fill('Albert: nabídnout i hosting');
+  await page.locator('.drawer').getByRole('button', { name: 'Uložit', exact: true }).click();
+  await klid(page, 600);
+  st = await poznamkyPL(page);
+  over('PL12', st.some((p) => p.kontakt_id === 93 && p.user_id === 1 && p.text === 'Albert: nabídnout i hosting'), 'super admin si napíše vlastní poznámku');
+  await page.locator('.drawer .poznamka-lidi').scrollIntoViewIfNeeded();
+  await snimek(page, 'poznamka-detail-super-admin-1280');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await ost.scrollIntoViewIfNeeded();
+  over('PL13', (await sirkaPL(page)) <= 390, 'detail super admina s poznámkami ostatních na telefonu bez posouvání do strany', String(await sirkaPL(page)));
+  await snimek(page, 'poznamka-detail-super-admin-390');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await zavriDetailPL(page);
+  // karta hovoru super admina: Petřin klient z karty (naplánovaný hovor pro Alberta) s její poznámkou mezi ostatními
+  const zidA = await page.evaluate((k) => globalThis.__volackaDemoTest.naplanujDosly(k, 1), kidK);
+  await jdi(page, `#/call?zavolat=${zidA}`, 1200);
+  const ostK = page.locator('.call-card .poznamka-lidi-ostatni');
+  over('PL14', (await kartaId(page)) === kidK && (await ostK.count()) === 1 && txt(await ostK.innerText()).includes('Na kartě: zavolat znovu v pondělí po obědě')
+    && txt(await ostK.innerText()).includes('Petra'), 'super admin na kartě hovoru vidí poznámky ostatních', txt(await ostK.innerText().catch(() => '')));
+  await page.locator('.call-card .poznamka-lidi').scrollIntoViewIfNeeded();
+  await snimek(page, 'poznamka-karta-super-admin-1280');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await ostK.scrollIntoViewIfNeeded();
+  over('PL15', (await sirkaPL(page)) <= 390, 'karta super admina s poznámkami ostatních na telefonu bez posouvání do strany', String(await sirkaPL(page)));
+  await snimek(page, 'poznamka-karta-super-admin-390');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // vrátit kartu, ať Mikulášovi nic nedrží
+  await page.locator('.outcome-row').getByRole('button', { name: /Nedovoláno/ }).click();
+  await klid(page, 800);
+  // --- jiný super admin čte poznámky Volající i super admina ---
+  await prihlasZnovuPL(page, 'mikulas');
+  await jdi(page, '#/admin', 700);
+  await page.locator('input.search-input').fill('Rybníka');
+  await klid(page, 800);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Chata U Rybníka' }).first().click(KRATKE);
+  await klid(page, 600);
+  const ostM = txt(await page.locator('.drawer .poznamka-lidi-ostatni').innerText().catch(() => ''));
+  over('PL16', ostM.includes('Albert') && ostM.includes('nabídnout i hosting') && ostM.includes('Petra') && ostM.indexOf('Albert') < ostM.indexOf('Petra'),
+    'jiný super admin čte poznámku Volající i super admina, nejnovější první', ostM);
+  await zavriDetailPL(page);
   await ctx.close();
 });
 

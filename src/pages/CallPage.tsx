@@ -32,6 +32,7 @@ import { isSuperAdmin } from '../roles';
 import ZavolatModal, { PREPLANOVAT_NEJDRIV_MIN } from '../components/ZavolatModal';
 import PrehledPanel from '../components/PrehledPanel';
 import { WebNaMiruOdznak, WebNaMiruPrepinac, ulozWebNaMiru } from '../components/WebNaMiru';
+import SoukromaPoznamka, { type SoukromaPoznamkaHandle } from '../components/SoukromaPoznamka';
 import type { WnmVolba } from '../superKlient';
 import DuvodOdmitnuti, { DUVOD_NEULOZEN, PRAZDNA_VOLBA, chceDuvod, duvodChybi, fazeOdmitnuti, ulozDuvod, type VolbaDuvodu } from '../components/DuvodOdmitnuti';
 import { nastavKartu } from '../pracovniCas';
@@ -55,6 +56,9 @@ type Modal = null | 'odmitnout' | 'prepnout' | 'nerelevantni' | 'preplanovat' | 
 
 /** Rychlé důvody pro Nerelevantní (Albert 21. 10. 2026: „for example, elderly people“). */
 export const DUVODY_NERELEVANTNI = ['starší člověk', 'není majitel', 'objekt neexistuje / nepronajímá'];
+
+/** Migrace 092: soukromá poznámka na kartě se neuložila, výsledek ani vrácení karty se proto nezapsaly (karta zůstává). */
+export const POZNAMKA_NEULOZENA = 'Soukromá poznámka se neuložila, karta proto zůstává (nic dalšího se nezapsalo):';
 
 /**
  * Potvrzení „Nerelevantní“ (migrace 050): důvod je povinný (server bez něj výsledek odmítne; super admin pak vidí, proč
@@ -192,6 +196,14 @@ export default function CallPage() {
   const [vytoceno, setVytoceno] = useState(false);
   // Web na míru (oprava 28. 11. 2026, nález 1d): volba z karty se podrží a pošle až po zapsaném výsledku hovoru (spec 8.14)
   const [wnm, setWnm] = useState<WnmVolba | null>(null);
+  // Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá poznámka
+  // na kartě. Rozepsaná se uloží dřív, než výsledek hovoru nebo vrácení kartu uvolní (Volající u cizí karty smí psát jen se
+  // zámkem); když se neuloží, karta zůstane a chyba se ukáže (poznámka se neztratí potichu).
+  const poznamkaRef = useRef<SoukromaPoznamkaHandle>(null);
+  const ulozitPoznamku = async (): Promise<string | null> => {
+    const chyba = (await poznamkaRef.current?.ulozHned()) ?? null;
+    return chyba ? `${POZNAMKA_NEULOZENA} ${chyba}` : null;
+  };
 
   // Migrace 050 (Albert 21. 10. 2026): `zavolatId` = „Zavolat teď“ u naplánovaného hovoru (z kalendáře, z upozornění):
   // karta přijde přes zavolat_vzit místo next_contact a projde stejnou kontrolou pozdních odpovědí (reqId). Zvolený
@@ -363,6 +375,14 @@ export default function CallPage() {
     const id = kontakt?.id;
     setBusy(true);
     let hlaska = '';
+    // migrace 092: rozepsaná soukromá poznámka napřed, dokud kartu drží zámek
+    const chybaPoznamky = await ulozitPoznamku();
+    if (chybaPoznamky) {
+      setBusy(false);
+      setError(chybaPoznamky);
+      audio.play('error');
+      return;
+    }
     try {
       if (id !== undefined) {
         try {
@@ -463,6 +483,14 @@ export default function CallPage() {
 
   const prepnoutNaHovor = async (id: number, vratit: number | null) => {
     setBusy(true);
+    // migrace 092: rozepsaná soukromá poznámka napřed, dokud kartu drží zámek
+    const chybaPoznamky = vratit !== null ? await ulozitPoznamku() : null;
+    if (chybaPoznamky) {
+      setBusy(false);
+      setError(chybaPoznamky);
+      audio.play('error');
+      return;
+    }
     try {
       if (vratit !== null) {
         try {
@@ -491,6 +519,13 @@ export default function CallPage() {
     setBusy(true);
     if (!vOkne) setError('');
     try {
+      // migrace 092: rozepsaná soukromá poznámka se uloží dřív, než výsledek kartu uvolní; neuložená = výsledek se nezapíše
+      const chybaPoznamky = await ulozitPoznamku();
+      if (chybaPoznamky) {
+        audio.play('error');
+        if (!vOkne) setError(chybaPoznamky);
+        return chybaPoznamky;
+      }
       await getApi().resolveCall(session.token, {
         kontakt_id: kontakt.id,
         outcome,
@@ -829,6 +864,11 @@ export default function CallPage() {
             <div className="note-history">{kontakt.note}</div>
           </>
         )}
+
+        {/* Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá
+            poznámka přihlášeného nad tlačítky výsledku, jen pro něj a super adminy (super admin i poznámky ostatních); automatizace
+            ji nečte. key: další karta = nová poznámka, rozepsaná se před zápisem výsledku uloží (ulozitPoznamku). */}
+        <SoukromaPoznamka key={kontakt.id} ref={poznamkaRef} kontaktId={kontakt.id} naKarte />
 
         {!showZajem && (
           <div className="outcome-row">

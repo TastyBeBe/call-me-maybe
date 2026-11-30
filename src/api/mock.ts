@@ -160,6 +160,8 @@ import type {
   ZavolatStav,
   ZnamkaFiltr,
   ZpravyPriznaky,
+  PoznamkaLidiCizi,
+  PoznamkyLidi,
 } from './types';
 
 interface MockUser {
@@ -1692,6 +1694,38 @@ function canEdit(u: MockUser, kid: number): boolean {
   if (plnyPristup(u)) return true;   // migrace 089: každý super admin kromě Kryštofa (do 089 jen Albert, Mikuláš a Pavel)
   if (kontaktyOf(ownPeopleIds(u)).has(kid)) return true;   // 027: svoje a svých lidí (Volající jen svoje)
   return u.role === 'super_admin' && kontaktBezMajitele(kid);   // 024: ostatní super admini i klienty bez volajícího
+}
+
+/* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026) — zrcadlí db/migration_092_poznamky_lidi.sql ----
+   Jedna poznámka na člověka a klienta (klíč „kontakt:člověk“). Autor ji čte vždy, poznámky ostatních jen super admin s plným
+   přístupem ke klientovi (canEdit = app_smi_upravit), Volající cizí nikdy. Píše super admin u každého klienta, Volající u svého,
+   u karty, kterou volá (zámek do 2 h), a kde ji už má. Automatizace v demu není; na serveru ji nečte (kontrola 317). */
+interface MockPoznamkaLidi { text: string; vytvoreno_at: string; upraveno_at: string }
+const poznamkyLidi = new Map<string, MockPoznamkaLidi>();
+const POZNAMKA_LIDI_MAX_MOCK = 4000;
+const POZNAMKA_LIDI_VETA = 'Soukromou poznámku si napíšeš jen u svého klienta nebo u karty, kterou právě voláš.';
+const klicPoznamky = (kid: number, uid: number) => `${kid}:${uid}`;
+/** app_poznamky_lidi_smi (092) */
+function poznamkySmiPsat(u: MockUser, kid: number): boolean {
+  if (!u.active || !kontakty.some((c) => c.id === kid)) return false;
+  if (u.role === 'super_admin') return true;
+  if (u.role !== 'admin') return false;
+  const c = kontakty.find((x) => x.id === kid);
+  const zamek = !!c && c.lock_by === u.id && !!c.lock_at && Date.now() - new Date(c.lock_at).getTime() < 2 * 3600000;
+  return canEdit(u, kid) || zamek || poznamkyLidi.has(klicPoznamky(kid, u.id));
+}
+/** app_poznamky_lidi_ven (092): vlastní poznámka, ostatní jen super adminovi s plným přístupem (jinak null), smi_psat */
+function poznamkyVen(u: MockUser, kid: number): PoznamkyLidi {
+  const moje = poznamkyLidi.get(klicPoznamky(kid, u.id));
+  let ostatni: PoznamkaLidiCizi[] | null = null;
+  if (u.role === 'super_admin' && canEdit(u, kid)) {
+    ostatni = [...poznamkyLidi.entries()]
+      .map(([klic, p]) => ({ kid: Number(klic.split(':')[0]), uid: Number(klic.split(':')[1]), p }))
+      .filter((x) => x.kid === kid && x.uid !== u.id)
+      .map((x) => ({ autor_id: x.uid, autor: users.find((y) => y.id === x.uid)?.display_name ?? '?', ...x.p }))
+      .sort((a, b) => new Date(b.upraveno_at).getTime() - new Date(a.upraveno_at).getTime() || a.autor_id - b.autor_id);
+  }
+  return { verze: 92, kontakt_id: kid, max: POZNAMKA_LIDI_MAX_MOCK, smi_psat: poznamkySmiPsat(u, kid), moje: moje ? { ...moje } : null, ostatni };
 }
 
 /** Uloží návrh e-mailu ke schválení jako brána odeslání (DEMO; háček __volackaDemoTest.kontrolaNavrh a ukázka Web na míru). */
@@ -9073,6 +9107,36 @@ const mockApiZaklad: Api = {
     return { ...forList(me, sPoslednimi(c, hovoryOd(me))), cekani_kind: cek.kind, cekani_since: cek.since, cekani_kos: kosOfMock(cek.since) };
   },
 
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092) — zrcadlí poznamky_lidi_cti a poznamky_lidi_uloz ---- */
+
+  async poznamkyLidi(token: string, kontaktId: number): Promise<PoznamkyLidi> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Soukromé poznámky má jen Volající nebo super admin.');
+    // Volajícímu cizí i neexistující kontakt stejně (smi_psat false, nic), super adminovi věta o neexistenci
+    if (me.role === 'super_admin' && !kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    return poznamkyVen(me, kontaktId);
+  },
+
+  async poznamkyLidiUloz(token: string, kontaktId: number, text: string): Promise<PoznamkyLidi> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Soukromé poznámky má jen Volající nebo super admin.');
+    // brána dřív, než se cokoli zapíše: Volajícímu cizí i neexistující kontakt stejnou větou
+    if (!poznamkySmiPsat(me, kontaktId)) {
+      if (me.role === 'super_admin') fail(`Kontakt id=${kontaktId} neexistuje.`);
+      fail(POZNAMKA_LIDI_VETA);
+    }
+    const t = (text ?? '').replace(/^\s+|\s+$/g, '');
+    if ([...t].length > POZNAMKA_LIDI_MAX_MOCK) fail('Soukromá poznámka může mít nejvýš 4 000 znaků.');
+    const klic = klicPoznamky(kontaktId, me.id);
+    const stara = poznamkyLidi.get(klic);
+    if (t === '') poznamkyLidi.delete(klic);
+    else if (!stara) poznamkyLidi.set(klic, { text: t, vytvoreno_at: now(), upraveno_at: now() });
+    else if (stara.text !== t) poznamkyLidi.set(klic, { ...stara, text: t, upraveno_at: now() });   // stejný text čas nemění
+    return poznamkyVen(me, kontaktId);
+  },
+
   async resolveThread(token: string, threadId: number) {
     await delay();
     const user = authAdmin(token);
@@ -9911,6 +9975,10 @@ function sDemoTestem(api: Api): Api {
     odmitnuti: odmitnutiRadky.map((r) => ({ ...r })),
     // Přehled vedení úkol 14b (migrace 072): události nastavení naklad_zmena, cil_zmena a vyplata_zmena (npm test prehlednastaveni)
     udalostiNastaveni: UDALOSTI_NASTAVENI.map((u) => ({ ...u })),
+    // migrace 092: soukromé poznámky lidí (e2e blok PL: uložení z detailu a z karty hovoru)
+    poznamkyLidi: [...poznamkyLidi.entries()].map(([klic, p]) => ({
+      kontakt_id: Number(klic.split(':')[0]), user_id: Number(klic.split(':')[1]), text: p.text, upraveno_at: p.upraveno_at,
+    })),
   });
   return new Proxy(api, {
     get(target, prop, receiver) {

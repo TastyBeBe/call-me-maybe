@@ -42,6 +42,9 @@
 // z 088); povinný zůstává pro každého kromě Alberta jen u firmy oboru na Mají zájem (stavChceDuvod bez role). Výběr „Proč návrh
 // odmítl“ Volajícímu zůstává povinný (statistika D8, ne důvod změny stavu). Kdo smí kterého klienta upravit, se pro Volající
 // nemění (server: smi_upravit).
+// Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): pod tlačítky plného detailu „Moje poznámka (jen pro mě, automatizace ji
+// nečte)“ (SoukromaPoznamka): vlastní poznámka přihlášeného, super admin s plným přístupem pod ní i poznámky ostatních. Stávající
+// Poznámky (vzkaz automatizaci, 062) beze změny; zúžený detail cizího kontaktu Volajícího (jenZaklad) ji nemá.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -127,6 +130,7 @@ import {
 import { useZobrazenyStav } from '../zobrazeni';
 import { KontrolaOdpovediPanel, NavrhKarta, useKontrola } from './KontrolaOdpovedi';
 import { WebNaMiruOdznak, WebNaMiruPrepinac } from './WebNaMiru';
+import SoukromaPoznamka from './SoukromaPoznamka';
 import { navrhProZpravu } from '../kontrola';
 import type { NavrhKeKontrole } from '../api';
 
@@ -1182,6 +1186,11 @@ export default function KontaktDrawer({
             </div>
           </>
         )}
+
+        {/* Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): soukromá poznámka přihlášeného, jen pro něj a super adminy
+            (super admin pod ní i „Poznámky ostatních“); automatizace ji nečte. Má vlastní Uložit, „Uložit změny“ výš ji neukládá.
+            Zúžený detail cizího kontaktu Volajícího (jenZaklad výš) ji nemá. key: jiný klient = nová poznámka (rozepsaná se uloží). */}
+        <SoukromaPoznamka key={kontakt.id} kontaktId={kontakt.id} />
 
         {/* Vzkaz agentovi je pro workera závazný pokyn, takže ke klientovi píše jen ten, kdo ho
             smí upravovat (migrace 025): volající svůj klient (je_muj), admin a super admin

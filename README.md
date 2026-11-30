@@ -1160,6 +1160,24 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
   (poslední slovo s otazníkem, „maily“) a super klient 95 s návrhem ke schválení (předvolba Pavel). Testy: `tests/filtryzprav.test.mjs`,
   e2e bloky FZ, KJ a KS (super admin) a FZV (Volající).
 
+## Soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026)
+
+- **Moje poznámka (jen pro mě, automatizace ji nečte)** (`src/components/SoukromaPoznamka.tsx`): jedna poznámka přihlášeného ke
+  klientovi, kterou dál upravuje (nejvýš 4 000 znaků, prázdná = smazaná). V plném detailu klienta (`KontaktDrawer`, pod tlačítkem
+  Uložit změny, má vlastní Uložit) a na kartě hovoru (`CallPage`, nad tlačítky výsledku), aby ji Volající měl, „once they call once
+  again“. Zúžený detail cizího kontaktu Volajícího (045) ji nemá. Stávající Poznámky (vzkaz automatizaci, 062) se nemění.
+- **Kdo co vidí** (rozhoduje server, `poznamky_lidi_cti` a `poznamky_lidi_uloz`): autor svou poznámku čte a mění vždy; Volající píše
+  u svého klienta, na kartě, kterou volá (zámek), a kde ji už má, cizí poznámku nevidí nikdy; super admin píše u každého klienta
+  a pod svou poznámkou vidí „Poznámky ostatních“ (jméno, čas, text, jen ke čtení) u klientů, ke kterým má plný přístup (Kryštof jen
+  ve svém rozsahu, v detailu mu to řekne věta). Automatizace je nečte (tabulka bez práv pro service_role).
+- **Uložení:** tlačítko Uložit (u prázdného pole „Smazat poznámku“), pod polem „uloženo <čas>“ nebo „Neuloženo …“. Aby se poznámka
+  neztratila, uloží se sama i po odchodu z pole a při zavření detailu či další kartě (jen neprázdný změněný text; smazat jde jen
+  tlačítkem). Karta hovoru ji před zápisem výsledku a před vrácením karty uloží dřív, než zámek pustí; když se neuloží, karta zůstane
+  a chyba se ukáže (`POZNAMKA_NEULOZENA`).
+- Server bez migrace 092: místo pole věta „Soukromé poznámky potřebují migraci 092…“ (`BEZ_092_POZNAMKY`); detail i volání jedou dál.
+- DEMO: mock jako server (bez ukázkových poznámek, vznikají klikáním). Testy: `tests/poznamkylidi.test.mjs` (pomocníci, vykreslení,
+  mock, co jde serveru, zapojení), e2e blok PL (detail i karta, Volající a super admin, 1280 a 390 px).
+
 ## Účty a přihlášení (produkce)
 
 - Vlastní auth v Postgresu (žádný Supabase Auth): funkce `login` vrací token,

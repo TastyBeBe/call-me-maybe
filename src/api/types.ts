@@ -634,6 +634,32 @@ export interface ZpravyPriznaky {
   hledani: number[] | null;
 }
 
+/**
+ * Soukromé poznámky lidí ke klientovi (poznamky_lidi_cti a poznamky_lidi_uloz, migrace 092, Albert 30. 11. 2026, Pavlova žádost):
+ * jedna poznámka na člověka a klienta, jen pro autora a super adminy; automatizace je nečte. Co kdo dostane, rozhoduje server.
+ */
+export interface PoznamkaLidiVlastni {
+  text: string;
+  vytvoreno_at: string;
+  upraveno_at: string;
+}
+export interface PoznamkaLidiCizi extends PoznamkaLidiVlastni {
+  autor_id: number;
+  autor: string;
+}
+export interface PoznamkyLidi {
+  verze: number;
+  kontakt_id: number;
+  /** strop textu (4 000 znaků), stejný jako na serveru */
+  max: number;
+  /** smí si tu poznámku napsat: super admin u každého klienta, Volající u svého, u karty, kterou volá, a kde ji už má */
+  smi_psat: boolean;
+  /** vlastní poznámka přihlášeného (autor ji čte vždy) */
+  moje: PoznamkaLidiVlastni | null;
+  /** poznámky ostatních lidí, nejnovější první: jen super admin s plným přístupem ke klientovi, jinak null */
+  ostatni: PoznamkaLidiCizi[] | null;
+}
+
 export interface ListKontaktyResult {
   /**
    * Kolik řádků celkem sedí na filtr. Od migrace 045 (Albert 20. 10. 2026) u list_kontakty jen super admin
@@ -2269,6 +2295,11 @@ export interface Api {
   zpravyPriznaky(token: string, hledat?: string | null): Promise<ZpravyPriznaky>;
   /** Řádek klienta do detailu podle čísla (jako řádek Kontaktů); Volající jen svého klienta (server bez 091 = BEZ_091_KARTA). */
   kontaktKarta(token: string, kontaktId: number): Promise<Kontakt>;
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026; co kdo vidí, hlídá server) ---- */
+  /** Vlastní poznámka přihlášeného u klienta; super admin s plným přístupem i poznámky ostatních (server bez 092 = BEZ_092_POZNAMKY). */
+  poznamkyLidi(token: string, kontaktId: number): Promise<PoznamkyLidi>;
+  /** Uloží vlastní poznámku (prázdný text ji smaže) a vrátí stav po uložení; cizí poznámku nepřepíše nikdo. */
+  poznamkyLidiUloz(token: string, kontaktId: number, text: string): Promise<PoznamkyLidi>;
   /* ---- přepínání účtů Claude (migrace 011) ---- */
   /** Stav přepínače: kdo veze automatizaci, běžící joby, fronta (admin). */
   getAutomationStatus(token: string): Promise<AutomationStatus>;
