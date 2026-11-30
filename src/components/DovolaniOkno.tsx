@@ -102,7 +102,8 @@ export const DOVOLANI_VOLBY: { v: VysledekDovolani; text: string; co: string }[]
   {
     v: 'nechce',
     text: 'Nechce web',
-    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.',
+    // ⚠ 30. 11. 2026 (S49, Albert 29. 11. 2026: architektům žádná nabídka za polovinu): obecný popis bez architektů
+    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle (architektům ne).',
   },
   {
     v: 'nekontaktovat',
@@ -166,6 +167,9 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
     case 'mluvili':
       return `${k.oznaceno ? 'Označení se uzavře a automatizace pokračuje podle toho, co klient chce.' : 'Automatizace pokračuje podle toho, co klient chce.'} Když web objednává, vyber „Chce web“.`;
     case 'nechce':
+      // ⚠ 30. 11. 2026 (S49): architekt po odmítnutí žádnou nabídku za polovinu nedostane (Albert 29. 11. 2026: „don't send
+      // any half-price offers to architects“; ARCHITEKTI-PRAVIDLA N bod 0). NAHRAZUJE nabídku i pro architekty.
+      if (k.architekt) return 'Stav se změní na Odmítnuto, automatizace mu nic nepošle (architektům se nabídka za polovinu neposílá).';
       return k.navrh
         ? 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.'
         : 'Stav se změní na Odmítnuto, automatizace mu nic nepošle.';
