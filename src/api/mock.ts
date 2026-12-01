@@ -10202,6 +10202,11 @@ interface DemoTestHacek {
   /** recenze B9: vlastní naplánovaný hovor člověka `uid`, jehož čas už nastal (e2e OB6: řádek „Máš naplánovaný hovor“) */
   naplanujDosly?: (kid: number, uid: number) => number;
   /**
+   * Migrace 101 (fronta podle hodnocení webu 90/10): přepínač rodiny jako na serveru (fronta_podle_webu, nastavFrontuPodleWebuDemo).
+   * e2e V4 ho vypne, ať po přepnutí na architekty přijde karta jako před 101 (čerstvý architekt bez webu), ne náhodně jedna ze tří
+   */
+  frontaPodleWebu?: (rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni?: number) => void;
+  /**
    * Migrace 089: kontakt dostane volajícího (last_caller = jméno, null = nikdo), jako by ho super admin přeřadil; e2e U089 tím dá
    * Petře ukázkovou firmu oboru (firmy v demu nikdo nevolal) a měří, že Volající firmu na Mají zájem bez důvodu neuloží
    */
@@ -10265,6 +10270,8 @@ function sDemoTestem(api: Api): Api {
     naklady: PREHLED_NAKLADY, vyplaty: PREHLED_VYPLATY, zavolat: zavolatRadky, oznaceni: oznaceniRadky, zpravy: PREHLED_ZPRAVY,
     dovolani: dovolaniVysledky, duvody: odmitnutiRadky,
   });
+  hacek.frontaPodleWebu = (rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni = 0.1) =>
+    nastavFrontuPodleWebuDemo(rodina, zapnuto, podilBocni);
   hacek.zapniNiku = (klic: string) => zapniDemoObory([klic]);
   hacek.nastavStavNiky = (klic: string, stav: MockNika['stav']) => nastavStavNikyDemo(klic, stav);
   hacek.naplanujDosly = (kid: number, uid: number) => {

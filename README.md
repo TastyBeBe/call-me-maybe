@@ -1379,7 +1379,9 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
   `nastavFrontuPodleWebuDemo`, test `tests/hodnocenifronta.test.mjs`); Statistiky mají pro super admina blok „Úspěšnost podle
   hodnocení webu“ (`statistikyHodnoceniWebu`, server bez 101 = hláška `BEZ_101_HODNOCENI`) s vlastními třídami
   `hodnoceni-webu-stat` a `hodnoceni-webu-tabulka` (styly sdílí s tabulkou „Zájem podle volajících“, její lokátory ho
-  nenajdou; 1. 12. 2026, e2e ZV a LP3a).
+  nenajdou; 1. 12. 2026, e2e ZV a LP3a). Scénář e2e V4 (přepnutí s rozdělanou kartou) přepínač vypne háčkem
+  `__volackaDemoTest.frontaPodleWebu('architekt', false)` (jen DEMO), ať po přepnutí přijde čerstvý architekt bez webu jako
+  před 101 a V4p (tlačítka výsledku na 1280×900 bez posouvání) neměří náhodou jednu ze tří karet.
 - Karta architekta: jméno (jinak studio), studio, telefon, e-mail, město, web a „obrat“
   (⚠ odkud máme číslo už ne: migrace 043, Albert 19. 10. 2026). IČO architekta volající nevidí (Albert 3. 10. 2026, migrace 037; ⚠ od 042
   role `caller` není a Volající = `admin` IČO vidí, viz níž):

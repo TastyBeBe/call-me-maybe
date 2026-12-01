@@ -347,6 +347,12 @@ const nazvyVolani = (vs) => vs.map((v) => v.fn);
 /* ============ V4) rozdělaná karta: žlutá cedulka, „Přepnout hned", výsledek hovoru ============ */
 {
   const { ctx, page } = await novaStranka('petra');
+  // ⚠ Od migrace 101 (fronta podle hodnocení webu 90/10, Albert 1. 12. 2026) přišel po přepnutí náhodně architekt 301 (bez webu),
+  // 302 (Petřin klient: příznak, poznámky, web se neotevřel) nebo 300 (web C se dvěma nedostatky); karty 302 a 300 mají na 1280×900
+  // spodek tlačítek výsledku 1131 a 964 px, takže V4p padal podle hodu. Scénář přepnutí měří kartu jako před 101: přepínač fronty
+  // podle webu vypnutý (jako server s vypnutým fronta_podle_webu), přijde čerstvý architekt bez webu. Řazení 101 měří
+  // tests/hodnocenifronta.test.mjs, panel webu architekta blok WA (1. 12. 2026, S52; NAHRAZUJE náhodného architekta ve V4).
+  await page.evaluate(() => globalThis.__volackaDemoTest.frontaPodleWebu('architekt', false));
   await jdi(page, '#/call');
   const x = await kartaId(page);
   const poznamka = page.locator('.call-card textarea').last();
