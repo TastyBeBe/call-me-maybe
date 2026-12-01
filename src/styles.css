@@ -5986,6 +5986,24 @@ table.kontakty.kompakt .mlceni-bunka > * {
   line-height: 1.35;
 }
 
+/* pravidla kanálů pod tabulkou kanálů po návrhu (migrace 096) */
+.prehled-kanaly-pravidla {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-tlumena);
+  max-width: 75ch;
+}
+
+.prehled-kanaly-pravidla li + li {
+  margin-top: 4px;
+}
+
+.prehled-kanaly-pravidla strong {
+  color: var(--ink);
+}
+
 .prehled-radek-neprirazeno th,
 .prehled-radek-neprirazeno td {
   border-top: 2px dashed var(--ink-soft);

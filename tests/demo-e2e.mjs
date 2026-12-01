@@ -25,7 +25,14 @@
 // 1280 a 390 px, snímky do E2E_SNIMKY).
 // Migrace 093 (Albert 30. 11. 2026): blok KN (odkaz „Upravit a poslat v Gmailu“ na kartě návrhu v Ke schválení, věta pod ním,
 // schválený návrh, Volající bez odkazu; 1280 a 390 px, snímky do E2E_SNIMKY).
+// Migrace 096 (Albert 30. 11. 2026, otázka 10): blok PK (tabulka kanálů po návrhu v záložce Komunikace a ztráty: odpověděli,
+// odmítli a přijali e-mailem a telefonem, proklik buňky = její klienti, pravidla pod tabulkou, telefon 390 px bez posunu stránky,
+// Volající nic; snímky 1280 a 390 do E2E_SNIMKY).
+// Pevné hodiny (1. 12. 2026, balíček D S51): test i appka v prohlížeči běží v čase TEST_NOW z tests/hodiny.mjs (výchozí středa
+// 18. 11. 2026 10:00), takže kroky Přehledu (bloky PV a PZ: „Tento měsíc“, dnešek) nezávisí na kalendáři; prvního v měsíci jich
+// do 1. 12. 2026 padalo 4 až 11.
 
+import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -118,7 +125,9 @@ async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = f
   const ctx = await browser.newContext({ viewport: { width: sirka, height: vyska } });
   // hodiny: falešné hodiny prohlížeče (Playwright clock) PŘED načtením appky; čas běží dál sám, test ho posune clock.runFor
   // (Přehled vedení úkol 12: tep časovače práce každých 60 s, blok T12)
-  if (hodiny) await ctx.clock.install();
+  // pevné hodiny testu (tests/hodiny.mjs): falešné hodiny Playwright začnou v TEST_NOW, jinak stejný posun skriptem před appkou
+  if (hodiny) await ctx.clock.install({ time: Date.now() });
+  else await ctx.addInitScript(hodinyProStranku(POSUN_MS));
   // ls: další klíče localStorage před načtením appky (migrace 064: volacka_demo_obory zapne ukázkové niky, blok OB)
   await ctx.addInitScript((dalsi) => {
     localStorage.setItem('volacka_supabase_url', ' ');
@@ -3105,6 +3114,7 @@ await blok050('HO', async () => {
   // Albert 9. 11. 2026: oko u pole hesla (přihlášení, nový člověk a nové heslo v Lidech). Klepnutí heslo ukáže, druhé ho
   // skryje, formulář se tím neodešle a na telefonu oko leží uvnitř pole.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(hodinyProStranku(POSUN_MS));
   await ctx.addInitScript(() => {
     localStorage.setItem('volacka_supabase_url', ' ');
     localStorage.setItem('volacka_sfx_enabled', '0');
@@ -4566,7 +4576,7 @@ const PRVKY_PZ = {
   lide: ['table[data-tabulka="lide"]', 'figure.graf[data-graf="trend"]'],
   pipeline: ['table[data-tabulka="faze"]', 'figure.graf[data-graf="pasma"]', 'table[data-tabulka="kohorty"]', 'table[data-tabulka="kalibrace"]'],
   klienti: ['table[data-tabulka="segmenty"]', 'figure.graf[data-graf="segmenty"]', 'table[data-tabulka="hodnoceni"]'],
-  komunikace: ['[data-blok="cekani"]', 'table[data-tabulka="zpravy"]', 'figure.graf[data-graf="duvody"]', 'figure.graf[data-graf="po-navrhu"]'],
+  komunikace: ['[data-blok="cekani"]', 'table[data-tabulka="zpravy"]', 'figure.graf[data-graf="duvody"]', 'figure.graf[data-graf="po-navrhu"]', 'table[data-tabulka="kanaly"]'],
   finance: ['table[data-tabulka="naklady"]', 'figure.graf[data-graf="naklady"]', '.kpi-karta[data-klic="naklady_celkem"]', '.kpi-karta[data-klic="vysledek"]', '.kpi-karta[data-klic="provize_zbyva"]'],
   dodani: ['table[data-tabulka="dodani"]', 'figure.graf[data-graf="dodani"]', '[data-blok="blokace"]', 'table[data-tabulka="prace"]'],
   prognoza: ['.kpi-karta[data-klic="prognoza_zakladni"]', 'table[data-tabulka="prognoza"]', '[data-blok="presnost"]', 'table[data-tabulka="ceny"]'],
@@ -6143,6 +6153,70 @@ await blok050('KN koncept návrhu v Gmailu', async () => {
     && (await k95.getByRole('button', { name: 'Vrátit s poznámkou' }).count()) === 1 && !/nesmíš/.test(t95),
     'super admin, který kontrolu nezapnul: Schválit a Vrátit má (097)', t95);
   await s.ctx.close();
+});
+
+// Migrace 096 (Albert 30. 11. 2026, otázka 10: „… how many people answered with email and how many people we had to call, and how many
+// people refused us via email and how many people refused us via call. And how many people approved us via email, and how many people
+// approved us via call?“): blok PK. V záložce Komunikace a ztráty je pod grafem „Co se stalo po návrhu“ tabulka kanálů (sloupce
+// Odpověděli, Odmítli, Přijali; řádky E-mailem, Telefonem, Kanál nezjištěn, Celkem; pravidla pod ní). Období 31 dní zpět ukáže
+// ukázky dema: „Nechce web“ u odmítnutého klienta 4 (odmítli telefonem) a „Chce web“ u architekta 303 (přijali telefonem). Klik
+// na buňku otevře řádky, kolik řádků, tolik jako číslo; telefon 390 px bez posunu stránky i tabulky do strany; Volající nic.
+await blok050('PK kanály po návrhu', async () => {
+  const a = await novaStranka('admin');
+  const od = posunPV(dnesPV(), -31);
+  await jdi(a.page, `#/prehled/komunikace?od=${od}&do=${dnesPV()}`, 1400);
+  const tab = a.page.locator('table[data-tabulka="kanaly"]');
+  await tab.waitFor({ timeout: 6000 }).catch(() => undefined);
+  // sloupce Odpověděli, Odmítli, Přijali; řádky kanál (E-mailem, Telefonem, Kanál nezjištěn) a v patičce Celkem
+  const radky = await tab.locator('tr[data-radek]').evaluateAll((rs) => rs.map((r) => ({
+    kanal: r.getAttribute('data-radek'), nazev: (r.querySelector('th')?.textContent ?? '').trim(),
+    bunky: [...r.querySelectorAll('td')].map((td) => ({ krok: td.getAttribute('data-krok'), t: (td.textContent ?? '').replace(/\s+/g, ' ').trim() })),
+  }))).catch(() => []);
+  const hlavicky = (await tab.locator('thead th').allInnerTexts().catch(() => [])).map(txt);
+  over('PK1', radky.map((r) => `${r.kanal}:${r.nazev}`).join('|') === 'email:E-mailem|telefon:Telefonem|nezjisteno:Kanál nezjištěn|celkem:Celkem'
+    && hlavicky.join('|') === 'Kanál|Odpověděli|Odmítli|Přijali',
+    'tabulka kanálů: sloupce Odpověděli, Odmítli, Přijali a řádky E-mailem, Telefonem, Kanál nezjištěn, Celkem', JSON.stringify({ radky, hlavicky }));
+  const cislo = (krok, kanal) => Number((radky.find((r) => r.kanal === kanal)?.bunky.find((b) => b.krok === krok)?.t ?? 'x').replace(/\s/g, ''));
+  over('PK2', cislo('odmitl', 'telefon') >= 1 && cislo('prijal', 'telefon') >= 1 && radky.find((r) => r.kanal === 'nezjisteno')?.bunky.find((b) => b.krok === 'odpovedel')?.t === '—'
+    && ['odpovedel', 'odmitl', 'prijal'].every((k) => cislo(k, 'celkem') === ['email', 'telefon', 'nezjisteno'].reduce((s, kk) => s + (Number.isFinite(cislo(k, kk)) ? cislo(k, kk) : 0), 0)),
+    'odmítli telefonem i přijali telefonem aspoň 1 (ukázky dema), odpověď bez „Kanál nezjištěn“ (pomlčka), Celkem = součet buněk', JSON.stringify(radky));
+  const pravidla = (await a.page.locator('.prehled-kanaly-pravidla li').allInnerTexts().catch(() => [])).map(txt);
+  // věty serveru = konstanty mocku RADKY_KANALU (kontrola 332 je srovná s migrací 096)
+  const ocekPravidla = [...readFileSync(join(ROOT, 'src/api/mock.ts'), 'utf8').matchAll(/\{ klic: '(?:odpovedel|odmitl|prijal)', nazev: '([^']+)', pravidlo: '([^']+)' \}/g)]
+    .map((m) => txt(`${m[1]}: ${m[2]}`));
+  over('PK3', ocekPravidla.length === 3 && pravidla.length === 3 && pravidla.every((p, i) => p.startsWith(ocekPravidla[i])),
+    'pod tabulkou tři pravidla ze serveru (co se počítá, jak se určí kanál), doslova (za pravidlem případně důvod neúplnosti)', pravidla.join(' / '));
+  const tl = tab.getByRole('button', { name: 'Zobrazit řádky: Odmítli telefonem' });
+  await enterPV(a.page, tl);
+  await klid(a.page, 700);
+  const panel = a.page.locator('.proklik-panel[role="dialog"]');
+  const nadpis = txt(await panel.locator('h2').innerText().catch(() => ''));
+  const vRadcich = await radkyPanelu(a.page);
+  const posledni = (await volani(a.page)).filter((v) => v.fn === 'prehledRadky').pop();
+  over('PK4', nadpis === 'Odmítli telefonem' && vRadcich === cislo('odmitl', 'telefon')
+    && JSON.stringify(posledni?.args?.[1]?.vyber) === JSON.stringify({ metrika: 'po_navrhu', krok: 'odmitl', kanal: 'telefon' }),
+    'klik na „Odmítli telefonem“: panel řádků s tímhle nadpisem, kolik řádků, tolik jako číslo, výběr po_navrhu odmitl telefon', JSON.stringify({ nadpis, vRadcich, vyber: posledni?.args?.[1]?.vyber }));
+  await zavriPanelPZ(a.page);
+  await tab.scrollIntoViewIfNeeded();
+  await klid(a.page, 200);
+  if (SNIMKY) await a.page.locator('[data-blok="kanaly"]').screenshot({ path: join(SNIMKY, 'prehled-kanaly-1280.png') });
+  await snimekCely(a.page, 'prehled-komunikace-kanaly-1280');
+  await a.page.setViewportSize({ width: 390, height: 844 });
+  await klid(a.page, 500);
+  const w = await a.page.evaluate(() => document.documentElement.scrollWidth);
+  const ob = await tab.boundingBox().catch(() => null);
+  const obal = await tab.evaluate((el) => { const o = el.closest('.prehled-tabulka-obal'); return o ? { sw: o.scrollWidth, cw: o.clientWidth } : null; }).catch(() => null);
+  over('PK5', w <= 390 && ob !== null && ob.x >= 0 && obal !== null && obal.sw <= obal.cw + 1,
+    'telefon 390 px: stránka bez posunu do strany a tabulka kanálů se celá vejde (bez posouvání v rámečku)', `scrollWidth ${w}, tabulka ${JSON.stringify(ob)}, rámeček ${JSON.stringify(obal)}`);
+  await tab.scrollIntoViewIfNeeded();
+  await klid(a.page, 200);
+  if (SNIMKY) await a.page.locator('[data-blok="kanaly"]').screenshot({ path: join(SNIMKY, 'prehled-kanaly-390.png') });
+  await a.ctx.close();
+  const v = await novaStranka('petra');
+  await jdi(v.page, '#/prehled/komunikace', 700);
+  over('PK6', (await v.page.locator('table[data-tabulka="kanaly"]').count()) === 0 && !(await volani(v.page)).some((x) => /^prehled/.test(x.fn)),
+    'Volající tabulku kanálů nevidí a na Přehled se serveru neptá');
+  await v.ctx.close();
 });
 
 await browser.close();
