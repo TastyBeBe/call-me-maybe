@@ -10,6 +10,11 @@
 // volajících“, výchozí ZAPNUTÝ (adresa ho nese jen vypnutý: moje=0); bere muj_super_klient ze serveru (ke_schvaleni_muj),
 // návrhy obyčejných klientů nechává vidět (schválit je smí každý super admin). NAHRAZUJE předvolbu „Pavel: super klienti“
 // (super klienti + Čeká na vstup), která v praxi zapnula skoro všechny filtry; na Zprávách předvolba bez náhrady zmizela.
+// ⚠ Migrace 099 (Albert 1. 12. 2026: „in all the filters where Pavel or Mikuláš, especially in the to approve section, filters out
+// his clients, it should only show the clients Pavel called and, or like Pavel marked“): filtr se jmenuje „Jen moji klienti a mých
+// volajících“ a bere muj ze serveru u KAŽDÉ položky: super klient jen jeho vlastníkovi (kdo ho označil, Volající svému super
+// adminovi), obyčejný klient super adminovi svého Volajícího (bez volajícího Albertovi). NAHRAZUJE „obyčejní klienti zůstávají
+// vidět všem“ a „Jen moji super klienti a mých volajících“; server bez 099 (pole muj chybí) dál po staru (097).
 
 import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, ZpravyPriznaky } from './api/types';
 
@@ -243,15 +248,17 @@ export function navrhCeka(n: Pick<NavrhKeKontrole, 'stav'>): boolean {
 }
 
 /**
- * Jen moji super klienti a mých volajících (097): obyčejný klient (bez Web na míru) projde vždy, super klient jen s
- * muj_super_klient ze serveru (označil ho přihlášený nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel).
+ * Jen moji klienti a mých volajících. ⚠ Od migrace 099 bere muj ze serveru u každé položky (super klient, kterého přihlášený vlastní,
+ * obyčejný klient, kterému volal on nebo jeho Volající). Server bez 099 (097): obyčejný klient (bez Web na míru) projde vždy, super
+ * klient jen s muj_super_klient (označil ho přihlášený nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel).
  */
-export function navrhMuj(p: Pick<KeSchvaleniPolozka, 'super_klient' | 'muj_super_klient'>): boolean {
+export function navrhMuj(p: Pick<KeSchvaleniPolozka, 'super_klient' | 'muj_super_klient' | 'muj'>): boolean {
+  if (typeof p.muj === 'boolean') return p.muj;
   return p.super_klient === null || p.muj_super_klient === true;
 }
-/** Umí server filtr „Jen moji“ (097)? Každá položka nese muj_super_klient; prázdná stránka filtr nekreslí. */
-export function mojeDostupne(polozky: Pick<KeSchvaleniPolozka, 'muj_super_klient'>[]): boolean {
-  return polozky.length > 0 && polozky.every((p) => typeof p.muj_super_klient === 'boolean');
+/** Umí server filtr „Jen moji“ (097, od 099 muj)? Každá položka nese muj nebo muj_super_klient; prázdná stránka filtr nekreslí. */
+export function mojeDostupne(polozky: Pick<KeSchvaleniPolozka, 'muj_super_klient' | 'muj'>[]): boolean {
+  return polozky.length > 0 && polozky.every((p) => typeof p.muj === 'boolean' || typeof p.muj_super_klient === 'boolean');
 }
 
 function navrhSedi(p: KeSchvaleniPolozka, k: Klic, f: FiltrZprav): boolean {
@@ -299,7 +306,7 @@ export function poctyNavrhu(polozky: KeSchvaleniPolozka[], f: FiltrZprav): Pocty
 
 export const FILTR_TEXTY = {
   superKlienti: 'Super klienti',
-  moje: 'Jen moji super klienti a mých volajících',
+  moje: 'Jen moji klienti a mých volajících',
   ceka: 'Čeká na vstup',
   email: 'E-mail',
   vse: 'Vše',
@@ -311,8 +318,8 @@ export const FILTR_TEXTY = {
 export const FILTR_VYSVETLENI = {
   superKlienti: 'Jen klienti s označením Web na míru.',
   moje:
-    'Klienti s Web na míru jen tvoji a tvých Volajících (označil je ty nebo tvůj Volající, nebo jsi jejich odpovědný super admin '
-    + 'či schvalovatel). Návrhy ostatních klientů zůstávají vidět, schválit je smí každý super admin. Vypni, a uvidíš všechno.',
+    'Jen tvoji klienti a klienti tvých Volajících: klient s Web na míru patří tomu, kdo ho označil (označil-li ho Volající, jeho '
+    + 'super adminovi), ostatní klienti tomu, kdo jim volal. Schválit smí každý super admin všechno. Vypni, a uvidíš všechno.',
   cekaZpravy:
     'Automatizace čeká na člověka: její otázka bez odpovědi (odpověď z hovoru nebo poznámky se nepočítá), návrh e-mailu '
     + 'ke schválení, nebo se automatizace naposledy na něco zeptala.',

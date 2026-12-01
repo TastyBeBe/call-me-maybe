@@ -6681,6 +6681,12 @@ table.kontakty.kompakt .mlceni-bunka > * {
   font-size: 13px;
   margin-top: 2px;
 }
+/* migrace 099: řádek „Super klient: <vlastník> (označil/a …) · Volal(a): …“ stejně malý jako řádek nad ním, dlouhá jména se zalomí */
+.ke-schvaleni-vlastnik {
+  font-size: 13px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
 .ke-schvaleni-odkazy {
   display: flex;
   flex-wrap: wrap;

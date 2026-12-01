@@ -10,6 +10,9 @@
  * can view only his … all the super admins can select only their super clients and the super clients which are under their
  * callers“): filtr „Jen moji super klienti a mých volajících“, výchozí zapnutý (moje=0 v adrese = vypnutý), „Zrušit filtry“
  * ukáže všechno; NAHRAZUJE předvolbu „Pavel: super klienti“.
+ * ⚠ Migrace 099 (Albert 1. 12. 2026: super klient patří tomu, kdo ho označil): filtr „Jen moji klienti a mých volajících“ bere muj
+ * u každé položky (super klient vlastníkovi, obyčejný klient super adminovi svého Volajícího) a karta super klienta má řádek
+ * „Super klient: <vlastník> (označil/a …) · Volal(a): …“ (vlastnikRadek); barva klienta (stav) zůstává.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -21,7 +24,7 @@ import PrehledPanel from '../components/PrehledPanel';
 import { WebNaMiruOdznak } from '../components/WebNaMiru';
 import { gmailOdkaz } from '../gmail';
 import { casKontroly } from '../kontrola';
-import { poradiKaret } from '../superKlient';
+import { poradiKaret, vlastnikRadek } from '../superKlient';
 import { ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
@@ -45,7 +48,7 @@ export default function KeSchvaleniPage() {
   }, [nacti]);
   const vsechny = data ? poradiKaret(data.navrhy) : [];
   const [searchParams, setSearchParams] = useSearchParams();
-  // 097: filtr „Jen moji super klienti a mých volajících“ jen se serverem, který posílá muj_super_klient (výchozí zapnutý)
+  // 097: filtr „Jen moji …“ jen se serverem, který posílá muj_super_klient (od 099 muj; výchozí zapnutý)
   const moje = mojeDostupne(vsechny);
   const filtr = useMemo(() => filtrZAdresy(searchParams, { email: false, moje }), [searchParams, moje]);
   const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje }), { replace: true });
@@ -95,6 +98,7 @@ export default function KeSchvaleniPage() {
 
 function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () => void; onProfil: () => void }) {
   const gmail = gmailOdkaz(p.kontakt);
+  const vlastnik = vlastnikRadek(p.super_klient);   // 099
   return (
     <section className="card ke-schvaleni-karta" data-ke-schvaleni={p.navrh.id}>
       <header className="ke-schvaleni-hlava">
@@ -105,6 +109,11 @@ function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () =>
         <div className="muted ke-schvaleni-meta">
           {p.super_klient ? `${p.super_klient.faze_text}; ` : ''}schvaluje {p.schvalovatel ?? '?'}; čeká od {casKontroly(p.navrh.vytvoreno)}
         </div>
+        {vlastnik && (
+          <div className="muted ke-schvaleni-vlastnik" data-super-vlastnik>
+            {vlastnik}
+          </div>
+        )}
       </header>
       <PrehledPanel kontakt={p.kontakt} naKarte />
       <NavrhKarta navrh={p.navrh} onZmena={onZmena} />
