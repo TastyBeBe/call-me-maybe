@@ -9,7 +9,11 @@ import { ErrorBox, Spinner, errMsg, segmentMnozne } from '../ui';
  * webu, F až A, web se nenačetl, web bez známky): kolika jsme volali, kolik jsme zastihli, zájem, návrh, odpověď, prodej
  * a odmítnutí, a kolik procent zastižených má zájem. Čísla i pořadí posílá server (statistiky_hodnoceni_webu), appka nic
  * nepočítá. Jen super admin (stránka ho ukazuje jen jemu, server Volajícímu odmítne jako 045). Chaty hodnocené nejsou.
- * Na telefonu stejný vzhled jako „Zájem podle volajících“ (třídy zajem-*: řádek s popiskem u každého čísla).
+ * Na telefonu stejný vzhled jako „Zájem podle volajících“ (řádek s popiskem u každého čísla). Vlastní třídy bloku a tabulky
+ * (hodnoceni-webu-stat, hodnoceni-webu-wrap, hodnoceni-webu-tabulka; 1. 12. 2026, S52): styly sdílí s tabulkou zájmu
+ * (styles.css, selektory vedle table.zajem-tabulka), třídy buněk zajem-kdo, zajem-celkem a zajem-soucet zůstávají, ale
+ * lokátory „Zájem podle volajících“ (.zajem-volajici table.zajem-tabulka, e2e ZV a LP3a) tenhle blok nenajdou.
+ * ⚠ NAHRAZUJE třídy zajem-volajici, zajem-wrap a zajem-tabulka na tomhle bloku (s nimi e2e ZV1 až ZV6 a LP3a našly dvě tabulky).
  */
 const KATEGORIE: Record<HodnoceniKategorie, string> = {
   bez_webu: 'bez webu',
@@ -61,7 +65,7 @@ export default function HodnoceniWebuStatistiky({ token }: { token: string }) {
   );
 
   return (
-    <section className="zajem-volajici hodnoceni-webu-stat">
+    <section className="hodnoceni-webu-stat">
       <h2 className="page-title" style={{ fontSize: 22, marginTop: 28 }}>
         Úspěšnost podle hodnocení webu
       </h2>
@@ -89,10 +93,10 @@ export default function HodnoceniWebuStatistiky({ token }: { token: string }) {
       {!data && !chyba && <Spinner label="Počítám úspěšnost podle hodnocení webu…" />}
       {data &&
         (!vybrany ? (
-          <p className="muted zajem-prazdne">Zatím žádný architekt ani firma oboru.</p>
+          <p className="muted hodnoceni-webu-prazdne">Zatím žádný architekt ani firma oboru.</p>
         ) : (
-          <div className="table-wrap zajem-wrap">
-            <table className="zajem-tabulka" role="table">
+          <div className="table-wrap hodnoceni-webu-wrap">
+            <table className="hodnoceni-webu-tabulka" role="table">
               <thead role="rowgroup">
                 <tr role="row">
                   <th scope="col" role="columnheader">Web</th>

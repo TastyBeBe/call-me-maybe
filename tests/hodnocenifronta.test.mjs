@@ -238,9 +238,13 @@ await blok('F', async () => {
     && /import HodnoceniWebuStatistiky from '\.\.\/components\/HodnoceniWebuStatistiky';/.test(stats),
     'Statistiky: blok „Úspěšnost podle hodnocení webu“ jen pod isSuper (Volající ho nevidí, 045)');
   const k = cti('src/components/HodnoceniWebuStatistiky.tsx');
-  over('F2', /\.statistikyHodnoceniWebu\(token\)/.test(k) && /Úspěšnost podle hodnocení webu/.test(k) && /className="zajem-tabulka"/.test(k)
-    && (k.match(/data-label="/g) ?? []).length === 9,
-    'blok čte statistiky ze serveru a na telefonu vypadá jako tabulka zájmu (9 čísel s popiskem)');
+  // 1. 12. 2026 (S52): vlastní třídy bloku a tabulky se styly tabulky zájmu (styles.css), ne třídy „Zájem podle volajících“, jinak
+  // lokátory e2e ZV a LP3a (.zajem-volajici table.zajem-tabulka) najdou dvě tabulky. ⚠ NAHRAZUJE className="zajem-tabulka".
+  const css = cti('src/styles.css');
+  over('F2', /\.statistikyHodnoceniWebu\(token\)/.test(k) && /Úspěšnost podle hodnocení webu/.test(k) && /className="hodnoceni-webu-tabulka"/.test(k)
+    && (k.match(/data-label="/g) ?? []).length === 9 && !/className="[^"]*\b(zajem-volajici|zajem-tabulka|zajem-wrap)\b/.test(k)
+    && /table\.hodnoceni-webu-tabulka > thead/.test(css) && /table\.hodnoceni-webu-tabulka td\[data-label\]::before/.test(css),
+    'blok čte statistiky ze serveru a na telefonu vypadá jako tabulka zájmu (9 čísel s popiskem, vlastní třída tabulky se styly tabulky zájmu)');
   over('F3', !/listKontakty|nextContact|prehled/i.test(k.replace(/\/\*[\s\S]*?\*\//g, '')), 'blok nic nepočítá sám a nesahá na Přehled vedení');
 });
 
