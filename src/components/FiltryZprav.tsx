@@ -7,6 +7,8 @@
 // ⚠ Od migrace 099 večer (Albert 1. 12. 2026: „each Pavel and Mikuláš can filter out only their super clients, but also Pavel should be
 // able to filter out Mikuláš's super clients and vice versa“) hned za ní pilulky „Super klienti: <vlastník>“ (vlastníci z karet)
 // a „Bez vlastníka“ (je-li takový super klient); výběr vlastníka vypne „Jen moji“, zapnutí „Jen moji“ výběr zruší.
+// ⚠ Albert 1. 12. 2026 ~20:45: „by default for me the filter should be off“: výchozí stav pilulky „Jen moji“ určuje stránka podle
+// přihlášeného (zpravyFiltr.ts mojeVychoziPro: Albertovi vypnutá, ostatním super adminům zapnutá); řada filtrů kreslí jen `filtr`.
 
 import { useId } from 'react';
 import {

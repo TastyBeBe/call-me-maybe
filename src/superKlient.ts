@@ -101,9 +101,11 @@ export function poradiKaret<T extends Pick<KeSchvaleniPolozka, 'navrh' | 'super_
  * Počet čekajících návrhů na pilulce „ke schválení“. ⚠ Od migrace 097 (balíček N1) bere pocet_moje: tolik karet ukáže stránka
  * s výchozím filtrem „Jen moji super klienti a mých volajících“ (obyčejní klienti a moji super klienti; ⚠ od 099 „Jen moji klienti
  * a mých volajících“: návrhy s muj); server bez 097 posílá jen pocet_ceka (všechny, o kterých smí rozhodnout).
+ * ⚠ Albert 1. 12. 2026 ~20:45 („by default for me the filter should be off“): pilulka počítá jako výchozí filtr přihlášeného
+ * (`mojeVychozi`, zpravyFiltr.ts mojeVychoziPro): Albertovi (filtr výchozí vypnutý) pocet_ceka, ostatním super adminům pocet_moje.
  */
-export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & { pocet_moje?: number }) | null | undefined): number {
-  if (k && typeof k.pocet_moje === 'number' && Number.isFinite(k.pocet_moje)) return k.pocet_moje;
+export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & { pocet_moje?: number }) | null | undefined, mojeVychozi = true): number {
+  if (mojeVychozi && k && typeof k.pocet_moje === 'number' && Number.isFinite(k.pocet_moje)) return k.pocet_moje;
   return k && Number.isFinite(k.pocet_ceka) ? k.pocet_ceka : 0;
 }
 

@@ -16,6 +16,9 @@
  * ⚠ Migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … each Pavel and Mikuláš can filter out only their super
  * clients, but also Pavel should be able to filter out Mikuláš's super clients and vice versa“): vedle „Jen moji“ filtry „Super
  * klienti: <vlastník>“ a „Bez vlastníka“ (vlastniciNavrhu, sv= v adrese); řádek „Super klient: bez vlastníka (označil/a …)“.
+ * ⚠ Albert 1. 12. 2026 ~20:45 (otázka 1): „Yes, by default for me the filter should be off. I should see all the super clients by
+ * default.“ Výchozí stav „Jen moji“ podle přihlášeného (mojeVychoziPro): Albertovi vypnutý (zapne ho klikem, v adrese moje=1),
+ * ostatním super adminům dál zapnutý (moje=0 = vypnutý). NAHRAZUJE „výchozí zapnutý“ pro Alberta (097).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -32,7 +35,7 @@ import { ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
 import {
-  filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
+  filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, mojeVychoziPro, poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
 } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
@@ -53,15 +56,18 @@ export default function KeSchvaleniPage() {
   }, [nacti]);
   const vsechny = data ? poradiKaret(data.navrhy) : [];
   const [searchParams, setSearchParams] = useSearchParams();
-  // 097: filtr „Jen moji …“ jen se serverem, který posílá muj_super_klient (od 099 muj; výchozí zapnutý)
+  // 097: filtr „Jen moji …“ jen se serverem, který posílá muj_super_klient (od 099 muj)
   const moje = mojeDostupne(vsechny);
+  // ⚠ Albert 1. 12. 2026 ~20:45: výchozí stav „Jen moji“ podle přihlášeného (Albert vypnutý, ostatní super admini zapnutý)
+  const mojeVychozi = mojeVychoziPro(session.user_id);
   // 099 večer (Albert 1. 12. 2026: Pavel i Mikuláš si vyfiltrují svoje super klienty i ty druhého): vlastníci z karet
   const vlastnici = useMemo(() => vlastniciNavrhu(vsechny), [vsechny]);
   const filtr = useMemo(
-    () => filtrZAdresy(searchParams, { email: false, moje, vlastnik: vlastnici.dostupne }),
-    [searchParams, moje, vlastnici.dostupne]
+    () => filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne }),
+    [searchParams, moje, mojeVychozi, vlastnici.dostupne]
   );
-  const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje }), { replace: true });
+  const zmenFiltr = (f: FiltrZprav) =>
+    setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi }), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
   return (
     <div className="page ke-schvaleni">

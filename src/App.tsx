@@ -40,6 +40,7 @@ import { LegendaTlacitko } from './components/Legenda';
 import { KartaKlientaHost } from './components/KartaKlienta';
 import { obnovOdznaky } from './components/WebNaMiru';
 import { nastavOdznaky, pocetCeka } from './superKlient';
+import { mojeVychoziPro } from './zpravyFiltr';
 import PigLayer from './pig/PigLayer';
 import SoundMenu from './SoundMenu';
 import { useZavolat, ZavolatProvider } from './zavolat';
@@ -169,8 +170,10 @@ function ZobrazeniNacitani() {
  * Počet návrhů e-mailů, které čekají na schválení přihlášeným super adminem (pilulka „ke schválení“, migrace 086).
  * ⚠ Od 28. 11. 2026 (nezávislá recenze, nález 9) NAHRAZUJE „celá stránka Ke schválení každých 60 s“: jen počet
  * (ke_schvaleni_pocet) a jen když je stránka vidět; při návratu do záložky hned znovu.
+ * ⚠ Albert 1. 12. 2026 ~20:45: počet jako výchozí filtr přihlášeného (`mojeVychozi`): Albertovi všechny čekající (pocet_ceka),
+ * ostatním super adminům „Jen moji klienti a mých volajících“ (pocet_moje).
  */
-function useKeSchvaleniPocet(token: string | null, jeSuper: boolean): number {
+function useKeSchvaleniPocet(token: string | null, jeSuper: boolean, mojeVychozi: boolean): number {
   const [pocet, setPocet] = useState(0);
   useEffect(() => {
     if (!token || !jeSuper) {
@@ -180,13 +183,13 @@ function useKeSchvaleniPocet(token: string | null, jeSuper: boolean): number {
     let zivy = true;
     const nacti = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void getApi().keSchvaleniPocet(token).then((k) => { if (zivy) setPocet(pocetCeka(k)); }).catch(() => undefined);
+      void getApi().keSchvaleniPocet(token).then((k) => { if (zivy) setPocet(pocetCeka(k, mojeVychozi)); }).catch(() => undefined);
     };
     nacti();
     const t = setInterval(nacti, 60000);
     document.addEventListener('visibilitychange', nacti);
     return () => { zivy = false; clearInterval(t); document.removeEventListener('visibilitychange', nacti); };
-  }, [token, jeSuper]);
+  }, [token, jeSuper, mojeVychozi]);
   return pocet;
 }
 
@@ -216,7 +219,7 @@ function TopBar() {
   // Stránka „Jak volat“ (Albert 9. 11. 2026): Albertovy návody (skript a slovníček) z registru; odkaz v menu, jen když
   // nějaké návody v registru jsou. NAHRAZUJE odkaz jen při zvolené nice z kroku B9 (stránka s pokyny od agenta odstraněná).
   const maNavody = useMaNavody();
-  const keSchvaleni = useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role));
+  const keSchvaleni = useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id));
   if (!session) return null;
   const isAdmin = isAdminRole(session.role);
   const isSuper = isSuperAdmin(session.role);

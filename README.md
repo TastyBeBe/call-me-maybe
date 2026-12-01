@@ -1484,8 +1484,10 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   odpovědný super admin nebo schvalovatel; `ke_schvaleni_muj`); návrhy obyčejných klientů zůstávají vidět (od 097 je smí schválit
   každý super admin). **Výchozí zapnutý** pro každého super admina, i Alberta; v adrese je jen vypnutý (`#/ke-schvaleni?moje=0`).
   Všechno ukáže klik na pilulku nebo „Zrušit filtry“ (věta „Zobrazeno X z Y.“ to připomíná). Server bez 097 pole nemá: filtr se
-  nekreslí (`mojeDostupne`).
+  nekreslí (`mojeDostupne`). ⚠ Od 1. 12. 2026 večer je Albertovi výchozí vypnutý (oddíl „Ke schválení: Albertovi „Jen moji“
+  výchozí vypnutý“ níž); NAHRAZUJE „i Alberta“.
 - **Pilulka** „ke schválení (N)“ bere `pocet_moje` (tolik karet ukáže stránka s výchozím filtrem), server bez 097 `pocet_ceka`.
+  ⚠ Od 1. 12. 2026 večer Albertovi `pocet_ceka` (jeho výchozí stránka ukáže všechno).
 - ⚠ NAHRAZUJE předvolbu „Pavel: super klienti“ (091) na Ke schválení i ve Zprávách; Zprávy mají dál Super klienti a Čeká na vstup.
 - Mock: `keSchvaleniMuj`, `pocet_moje`, háček `kontrolaObycejny`. Testy: `tests/filtryzprav.test.mjs` FZ2a, FZ2b, FZ7d, FZ8, FZ8b,
   FZ14a, FZ14c, FZ15c, FZ16a, FZ16b; e2e FZ4 a KS2 (místo předvolby), blok MK (Mikuláš, Albert, 1280 a 390 px, snímky do E2E_SNIMKY).
@@ -1504,7 +1506,7 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   ⚠ NAHRAZUJE „odpovědný = nadřízený posledního volajícího“ (086).
 - **Filtr Ke schválení** se jmenuje „Jen moji klienti a mých volajících“ (`FILTR_TEXTY.moje`) a bere `muj` u KAŽDÉ položky (`navrhMuj`):
   super klient jen vlastníkovi, obyčejný klient super adminovi svého Volajícího (kdo mu volal), bez volajícího Albertovi. Výchozí
-  zapnutý jako od 097, vypnutí (`moje=0`, „Zrušit filtry“) ukáže všechno. Server bez 099 pole `muj` nemá: filtr pak po staru (097,
+  zapnutý jako od 097 (⚠ od 1. 12. 2026 večer kromě Alberta, oddíl níž), vypnutí (`moje=0`, „Zrušit filtry“) ukáže všechno. Server bez 099 pole `muj` nemá: filtr pak po staru (097,
   obyčejní klienti vidět všem). Pilulka bere `pocet_moje` (od 099 návrhy s `muj`). ⚠ NAHRAZUJE „návrhy obyčejných klientů zůstávají
   vidět“ a název „Jen moji super klienti a mých volajících“ (097).
 - **Řádek vlastníka** „Super klient: <vlastník> (označil/a …) · Volal(a): <kdo volal první>“ (`vlastnikRadek`, `detailVlastnik` v
@@ -1534,6 +1536,21 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
 - Mock: `superVlastnikZ` bez Alberta (null), `superVlastnik`, `superOdpovedny` se zálohou Albert, `vlastnik` v Ke schválení i detailu,
   háček `superAdminNavic` vrací i `id`. Testy: `tests/filtryzprav.test.mjs` FZ16c, FZ17b, FZ18a až FZ18g, FZ15c; `tests/superKlient.test.mjs`
   s5c; e2e blok SV (Mikuláš, Pavel 095, 1280 a 390 px, snímky do E2E_SNIMKY). Nasadit až po ostrém běhu večerní 099.
+
+## Ke schválení: Albertovi „Jen moji“ výchozí vypnutý (Albert 1. 12. 2026 večer)
+
+- Albert (~20:45, předal koordinátor S52, otázka 1): „Yes, by default for me the filter should be off. I should see all the super
+  clients by default.“
+- **Výchozí stav** filtru „Jen moji klienti a mých volajících“ je podle přihlášeného (`mojeVychoziPro` v `src/zpravyFiltr.ts`):
+  Albertovi (`users.id` 1, `OWNER_USER_ID`) **vypnutý**, každému jinému super adminovi (Mikuláš, PavelB) dál zapnutý. Adresa nese
+  jen odchylku od výchozího stavu přihlášeného: Albertův zapnutý filtr `#/ke-schvaleni?moje=1`, vypnutý filtr ostatních `moje=0`
+  (obě hodnoty platí pro každého stejně, bez hodnoty platí výchozí stav). Albert si filtr zapne klikem na pilulku; „Zrušit filtry“
+  vypne všechno jako dosud; výběr vlastníka (`sv=`) „Jen moji“ vypne jako dosud.
+- **Pilulka** „ke schválení (N)“ počítá jako výchozí stránka přihlášeného (`pocetCeka(k, mojeVychozi)` v `src/superKlient.ts`):
+  Albertovi všechny čekající návrhy (`pocet_ceka`), ostatním super adminům „Jen moji“ (`pocet_moje`). Server ani mock se nemění.
+- ⚠ NAHRAZUJE v oddílech 097 a 099 výš „výchozí zapnutý pro každého super admina, i Alberta“ a u Alberta „pilulka bere pocet_moje“.
+- Testy: `tests/filtryzprav.test.mjs` FZ2c, FZ2d, FZ8c, FZ14d, FZ15h, FZ17g; e2e KS2, blok MK (MK7 až MK9) a SO (SO5, SO6), snímky
+  `ke-schvaleni-albert-vychozi-1280`, `ke-schvaleni-albert-jen-moji-1280` a `super-oznacil-albert-vychozi-1280` do E2E_SNIMKY.
 
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
