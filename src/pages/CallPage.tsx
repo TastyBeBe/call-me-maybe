@@ -792,12 +792,14 @@ export default function CallPage() {
               <span className="k">město</span>
               {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
             </div>
-            <div className="call-row">
+            {/* Od migrace 100 (Albert 1. 12. 2026: „the grades should work the same way as they work for the trades … the
+                callers can see it“): architekt s vlastním webem má tentýž panel jako firma oboru (odkaz, hodnocení webu
+                A až F, věta o stavu, nejvýš dvě věty o nedostatcích, den kontroly); bez webu odznak beze změny.
+                ⚠ NAHRAZUJE holý odkaz na web architekta. */}
+            <div className="call-row jejich-web-radek">
               <span className="k">web</span>
               {hasWeb ? (
-                <a href={kontakt.web!} target="_blank" rel="noreferrer">
-                  {kontakt.web}
-                </a>
+                <JejichWeb kontakt={kontakt} naKarte />
               ) : (
                 <span className="badge yellow">web nenalezen v registru</span>
               )}

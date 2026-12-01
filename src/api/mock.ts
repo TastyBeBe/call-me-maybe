@@ -653,6 +653,13 @@ const kontakty: Kontakt[] = [
     ico_firma: '22222222',
     dph_firma: 'platce',
     note: 'Město: Brno, Žabovřesky',
+    // migrace 100 (Albert 1. 12. 2026): hodnocení vlastního webu architekta jako u firem oborů (šest klíčů vždy, i null)
+    web_hodnoceni: 'C',
+    web_stav: 'potvrzeny',
+    web_priorita: 4,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: 'Web působí zastarale. Text na webu je špatně čitelný.',
+    web_socialni: null,
   }),
   k({
     // volatelný, jen studio (bez jména), bez e-mailu, bez webu, bez města, zdroj neznámý
@@ -665,6 +672,13 @@ const kontakty: Kontakt[] = [
     ma_web: 'nemá web',
     ico_firma: '22222222',
     dph_firma: 'neovereno',
+    // migrace 100: bez webu klíče hodnocení null (server je architektovi posílá vždy)
+    web_hodnoceni: null,
+    web_stav: null,
+    web_priorita: null,
+    web_hodnoceno_do: null,
+    web_duvod: null,
+    web_socialni: null,
   }),
   k({
     // nedovoláno, s příznakem, bez e-mailu, web jen profil; volala Petra
@@ -685,6 +699,13 @@ const kontakty: Kontakt[] = [
     flag_note: 'Na architekta nemáme e-mail. Zjistit při hovoru.',
     flagged_at: daysAgo(2),
     flagged_by: 'Petra',
+    // migrace 100: web se při kontrole neotevřel (priorita 3, bez písmene)
+    web_hodnoceni: null,
+    web_stav: 'nenacten',
+    web_priorita: 3,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: null,
+    web_socialni: null,
   }),
   k({
     // návrh odeslán, čeká na první odpověď; volal Honza
@@ -708,6 +729,13 @@ const kontakty: Kontakt[] = [
     live_url: 'https://arch-prikladny-tabor.example.cz',
     first_proposal_at: daysAgo(15),
     last_our_reply_at: daysAgo(15),
+    // migrace 100: dobrý web (A), bez vět o nedostatcích
+    web_hodnoceni: 'A',
+    web_stav: 'potvrzeny',
+    web_priorita: 5,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: null,
+    web_socialni: null,
   }),
 ];
 
@@ -1883,8 +1911,9 @@ function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
  * app_kontakt_klice_cizi (migrace 045, Albert 20. 10. 2026: Volající vidí stav jen u svých klientů): klíče, které
  * Volající dostane u kontaktu, kterému nevolal (identifikace a kontakt pro hovor). Stejný seznam jako na serveru;
  * nic o průběhu (stav, známka, ceny, poznámky, příznak, kdo volal, nový web, čekání, data změn).
- * Od migrace 064 (Albert 7. 11. 2026, obory) i šest klíčů hodnocení webu firmy (u chat a architektů NULL, mock je u nich
- * nemá a smyčka níž chybějící klíč přeskočí); zbytek oborů v mocku (checkSegment, ukázkové niky) doplní krok B9.
+ * Od migrace 064 (Albert 7. 11. 2026, obory) i šest klíčů hodnocení webu firmy (u chat NULL, mock je u nich nemá a smyčka
+ * níž chybějící klíč přeskočí); zbytek oborů v mocku (checkSegment, ukázkové niky) doplní krok B9. Od migrace 100 (Albert
+ * 1. 12. 2026) je mají i ukázkoví architekti (hodnocení jejich vlastního webu, server je posílá architektovi vždy).
  */
 export const KLICE_CIZI = ['id', 'segment', 'name', 'firma', 'phone', 'email', 'web', 'ma_web', 'obor', 'mesto',
   'ico_osobni', 'ico_firma', 'dph_osobni', 'dph_firma',

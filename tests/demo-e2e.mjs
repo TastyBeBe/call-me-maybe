@@ -25,6 +25,8 @@
 // 1280 a 390 px, snímky do E2E_SNIMKY).
 // Migrace 093 (Albert 30. 11. 2026): blok KN (odkaz „Upravit a poslat v Gmailu“ na kartě návrhu v Ke schválení, věta pod ním,
 // schválený návrh, Volající bez odkazu; 1280 a 390 px, snímky do E2E_SNIMKY).
+// Migrace 100 (Albert 1. 12. 2026): blok WA (hodnocení webu architekta na kartě hovoru, v detailu a v seznamu Kontakty; Volající
+// u cizího architekta hodnocení ano, stav ne; 1280 a 390 px, snímky do E2E_SNIMKY).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -6143,6 +6145,73 @@ await blok050('KN koncept návrhu v Gmailu', async () => {
     && (await k95.getByRole('button', { name: 'Vrátit s poznámkou' }).count()) === 1 && !/nesmíš/.test(t95),
     'super admin, který kontrolu nezapnul: Schválit a Vrátit má (097)', t95);
   await s.ctx.close();
+});
+
+/* ============ WA) hodnocení webu architekta (migrace 100) ============ */
+// Albert 1. 12. 2026: „make sure you add it to the app, and so we can know what grade each architect gets. And the callers can see
+// it. Essentially, the grades should work the same way as they work for the trades“. Karta hovoru architekta 300 (naplánovaný hovor
+// Petry, ať je karta jistá): panel „jejich web“ s odkazem, odznakem „C · průměrný“, větou o stavu, dvěma nedostatky a dnem kontroly;
+// seznam Kontakty s písmenem u architekta; detail cizího architekta 303 (hodnocení A ano, stav ne) a 302 (web se při kontrole
+// neotevřel); 1280 a 390 px bez posouvání do strany. E2E_SNIMKY=/složka uloží snímky karty a detailu.
+await blok050('WA hodnocení webu architekta', async () => {
+  const { ctx, page } = await novaStranka('petra');
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
+  await page.evaluate(() => {
+    localStorage.setItem('volacka_segment', 'architekt');
+    globalThis.__volackaDemoTest.naplanujDosly(300, 2);
+  });
+  await jdi(page, '#/call', 800);
+  const id = await kartaId(page);
+  const panel = page.locator('.call-card .jejich-web');
+  const pt = txt(await panel.innerText().catch(() => ''));
+  over('WA1', id === 300 && pt.includes('C · průměrný') && pt.includes('Má průměrný web.') && pt.includes('Web působí zastarale.')
+    && pt.includes('Text na webu je špatně čitelný.') && pt.includes('hodnoceno k 1. 12. 2026') && !/(?<!po)známk/i.test(pt),
+    'karta architekta: panel „jejich web“ s odznakem C, větou, dvěma nedostatky a dnem kontroly', `karta ${id} | ${pt}`);
+  over('WA2', (await panel.locator('a[href="https://ukazka.example.cz/"]').count()) === 1
+    && /architektovi řekni konkrétní nedostatek/.test((await panel.locator('.badge.hodnoceni-webu').getAttribute('title').catch(() => '')) ?? ''),
+    'karta architekta: odkaz na jeho web a nápověda odznaku „architektovi“');
+  await panel.scrollIntoViewIfNeeded().catch(() => undefined);
+  await snimek(page, 'web-architekta-karta-1280');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await panel.scrollIntoViewIfNeeded().catch(() => undefined);
+  const sirka = await page.evaluate(() => document.documentElement.scrollWidth);
+  const box = await panel.boundingBox();
+  over('WA3', sirka <= 390 && !!box && box.x >= 0 && box.x + box.width <= 390, 'karta architekta na telefonu (390 px): panel se vejde, bez posouvání do strany',
+    JSON.stringify({ sirka, box }));
+  await snimek(page, 'web-architekta-karta-390');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // seznam Kontakty: písmeno u architekta (i cizího), u chaty ne
+  await jdi(page, '#/admin', 700);
+  await page.locator('input.search-input').fill('Příkladný');
+  await klid(page, 800);
+  const radek = page.locator('table.kontakty tbody tr', { hasText: 'Petr Příkladný' }).first();
+  over('WA4', txt(await radek.locator('[data-label="web"] .badge.hodnoceni-webu').innerText().catch(() => '')) === 'A',
+    'seznam Kontakty: u cizího architekta 303 písmeno A');
+  await radek.click(KRATKE);
+  await klid(page, 600);
+  const dt = txt(await page.locator('.drawer').first().innerText().catch(() => ''));
+  over('WA5', dt.includes('jejich web:') && dt.includes('A · dobrý') && dt.includes('Má dobrý web.') && !/navrh_odeslan|Návrh odeslán/.test(dt),
+    'detail cizího architekta 303: hodnocení webu ano, stav ne', dt.slice(0, 300));
+  await snimek(page, 'web-architekta-detail-cizi-1280');
+  await page.locator('.drawer-close').first().click().catch(() => undefined);
+  await klid(page, 300);
+  // detail vlastního architekta 302 (Petra mu volala): web se při kontrole neotevřel
+  await page.locator('input.search-input').fill('Vzorová');
+  await klid(page, 800);
+  await page.locator('table.kontakty tbody tr', { hasText: 'Jana Vzorová' }).first().click(KRATKE);
+  await klid(page, 600);
+  const d2 = page.locator('.drawer').first();
+  const d2t = txt(await d2.innerText().catch(() => ''));
+  over('WA6', d2t.includes('jejich web:') && d2t.includes('Web se při kontrole nepodařilo otevřít, ověř si ho.') && (await d2.locator('.badge.hodnoceni-webu').count()) === 0
+    && (await d2.locator('p.meta-line > a[href="https://profil.example.cz/jana-vzorova"]').count()) === 0,
+    'detail architekta 302: věta „web se neotevřel“, bez odznaku a bez holého odkazu nahoře (odkaz je v panelu)', d2t.slice(0, 300));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  await d2.locator('.jejich-web').scrollIntoViewIfNeeded().catch(() => undefined);
+  over('WA7', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'detail architekta na telefonu bez posouvání do strany');
+  await snimek(page, 'web-architekta-detail-390');
+  await ctx.close();
 });
 
 await browser.close();

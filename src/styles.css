@@ -1751,7 +1751,8 @@ body.pig-layer .drawer {
   min-width: 96px;
 }
 
-.call-card.seg-obor .call-row.jejich-web-radek {
+.call-card.seg-obor .call-row.jejich-web-radek,
+.call-card.seg-architekt .call-row.jejich-web-radek {
   align-items: flex-start;
 }
 
@@ -1804,7 +1805,8 @@ body.pig-layer .drawer {
   padding-top: 8px;
 }
 
-.obor-udaje .jejich-web {
+.obor-udaje .jejich-web,
+.arch-udaje .jejich-web {
   margin: 4px 0 0;
 }
 

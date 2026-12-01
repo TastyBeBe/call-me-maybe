@@ -2,6 +2,8 @@
 // hovoru i v detailu kontaktu: odkaz na vlastní web (nebo „nemá vlastní web“ a odkaz na sociální síť), hodnocení webu
 // A až F s významem písmene, jedna věta o stavu webu, nejvýš dvě konkrétní věty o nedostatcích a datum kontroly.
 // Písmeno je jen pro volajícího, firmě se čte konkrétní nedostatek. Hodnocení, stav ani důvody nejdou upravit (import).
+// Od migrace 100 (Albert 1. 12. 2026: „the grades should work the same way as they work for the trades“) tentýž panel
+// i u architekta s vlastním webem (karta hovoru a detail); architektovi se taky čte jen konkrétní nedostatek.
 
 import type { Kontakt } from '../api';
 import {
@@ -20,7 +22,13 @@ import {
 type WebKontakt = Pick<
   Kontakt,
   'web' | 'web_stav' | 'web_hodnoceni' | 'web_duvod' | 'web_socialni' | 'web_hodnoceno_do'
->;
+> &
+  Partial<Pick<Kontakt, 'segment'>>;
+
+/** Komu se čte konkrétní nedostatek (nápověda odznaku): architektovi, jinak firmě (obory, migrace 064). */
+export function komuNedostatek(segment: string | null | undefined): string {
+  return segment === 'architekt' ? 'architektovi' : 'firmě';
+}
 
 /** Třída odznaku podle tónu hodnocení (barvy v styles.css). */
 const TRIDA_TONU = { dobry: 'green', prumerny: 'neutral', slaby: 'red' } as const;
@@ -58,7 +66,7 @@ export default function JejichWeb({ kontakt, naKarte = false }: { kontakt: WebKo
           <span className="muted">hodnocení webu</span>{' '}
           <span
             className={`badge hodnoceni-webu ${TRIDA_TONU[ton]}`}
-            title={`${VYZNAM_HODNOCENI[h]}. Písmeno je jen pro tebe, firmě řekni konkrétní nedostatek.`}
+            title={`${VYZNAM_HODNOCENI[h]}. Písmeno je jen pro tebe, ${komuNedostatek(kontakt.segment)} řekni konkrétní nedostatek.`}
           >
             {h} · {TON_SLOVO[ton]}
           </span>
@@ -79,11 +87,12 @@ export default function JejichWeb({ kontakt, naKarte = false }: { kontakt: WebKo
 
 /**
  * Písmeno hodnocení webu firmy oboru do buňky „Web“ v seznamech (návrh 6.4): odznak s písmenem, věta o stavu webu jako
- * `title`. U chat, architektů a firmy bez hodnocení nic.
+ * `title`. U chat a kontaktu bez hodnocení nic. Od migrace 100 (Albert 1. 12. 2026) i u architekta s hodnoceným webem
+ * (⚠ NAHRAZUJE „u architektů nic“ z migrace 064).
  */
 export function HodnoceniVSeznamu({ kontakt }: { kontakt: WebKontakt & Pick<Kontakt, 'segment'> }) {
   const h = hodnoceniWebu(kontakt.web_hodnoceni);
-  if (!h || kontakt.segment === 'chata' || kontakt.segment === 'architekt' || !kontakt.segment) return null;
+  if (!h || kontakt.segment === 'chata' || !kontakt.segment) return null;
   const ton = HODNOCENI_TON[h];
   return (
     <span
