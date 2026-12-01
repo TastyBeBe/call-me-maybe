@@ -198,6 +198,18 @@ over('s4m', JSON.stringify(S.vychoziVolba()) === '{"zapnout":true,"chce":true}' 
   && /useState<boolean>\(VYCHOZI_CHCE\)/.test(wnmSrc) && /chce: vyber \}/.test(wnmSrc) && /\{ULOZIT_WNM\}/.test(wnmSrc),
   'Web na míru: po zaškrtnutí předvybrané „chce“ všude (detail s tlačítkem Uložit, okno po hovoru a karta hovoru podrží „chce“)');
 over('s4l', /BEZ_NAHLEDU_KRATCE/.test(wnmSrc), 'v řádcích seznamu je „bez náhledu“ vidět bez najetí myší');
+// s5 (migrace 099, Albert 1. 12. 2026: „it should be under Mikuláš if Mikuláš marked him … make sure that we can still see who
+// called them in the initial call“): řádek „Super klient: <vlastník> (označil/a …) · Volal(a): …“ u přepínače (detail, okno po
+// hovoru, karta hovoru) a na kartě Ke schválení; barvu klienta (stav) nic nemění
+const ksSrc = cti('src/pages/KeSchvaleniPage.tsx');
+over('s5a', /const vlastnik = detailVlastnik\(d\);/.test(wnmSrc) && /\{vlastnik && !volba && <p className="muted web-na-miru-popis web-na-miru-vlastnik" data-super-vlastnik>\{vlastnik\}<\/p>\}/.test(wnmSrc),
+  'přepínač Web na míru ukáže vlastníka a kdo volal první (jen se serverem 099, ne u podržené volby)');
+over('s5b', /const vlastnik = vlastnikRadek\(p\.super_klient\);/.test(ksSrc) && /data-super-vlastnik>\s*\{vlastnik\}/.test(ksSrc),
+  'karta Ke schválení ukáže vlastníka super klienta a kdo volal první');
+d = await mockApi.superKlientDetail('demo-1-test', 95);
+over('s5c', S.detailVlastnik(d) === 'Super klient: Albert (označil/a Petra) · Volal(a): Petra', 'DEMO: super klient 95 Albertův, označila a volala Petra', S.detailVlastnik(d));
+d = await mockApi.superKlientDetail(P, 95);
+over('s5d', d.viditelne === false || !('volal_prvni' in d), 'Volající nedostane, kdo volal první (hovory kolegů, 045)', JSON.stringify(d));
 
 console.log(chyby ? `SOME FAILED (${chyby} z ${pocet})` : `ALL OK (${pocet} kontrol)`);
 process.exit(chyby ? 1 : 0);

@@ -2,7 +2,8 @@
 // Volajícímu nekreslí). Vzhled jako panel filtrů seznamů (FiltrPanel): přepínací pilulky s počtem, Vše / Nové / Znovu poslané,
 // hledání a „Zrušit filtry“. Co znamená který filtr, říká bublina (title) a src/zpravyFiltr.ts; stav filtru drží stránka v adrese.
 // ⚠ Od migrace 097 (Albert 30. 11. 2026 noc, balíček N1) na stránce Ke schválení první pilulka „Jen moji super klienti a mých
-// volajících“ (výchozí zapnutá); NAHRAZUJE předvolbu „Pavel: super klienti“ (na obou stránkách pryč).
+// volajících“ (výchozí zapnutá); NAHRAZUJE předvolbu „Pavel: super klienti“ (na obou stránkách pryč). ⚠ Od migrace 099 se pilulka
+// jmenuje „Jen moji klienti a mých volajících“ (FILTR_TEXTY.moje; super klient vlastníkovi, obyčejný klient super adminovi Volajícího).
 
 import { useId } from 'react';
 import {
@@ -36,7 +37,7 @@ export default function FiltryZprav({
   celkem: number;
   /** věta o příznacích ze serveru (načítání, chyba), jinak prázdné */
   stav?: string;
-  /** Ke schválení se serverem 097: pilulka „Jen moji super klienti a mých volajících“ */
+  /** Ke schválení se serverem 097: pilulka „Jen moji …“ (od 099 „Jen moji klienti a mých volajících“) */
   mojeDostupne?: boolean;
 }) {
   const idHledat = useId();

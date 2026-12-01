@@ -65,6 +65,23 @@ export function odznakText(o: Pick<SuperKlientOdznak, 'chce_nahled'> | null | un
   return o.chce_nahled === false ? [WEB_NA_MIRU, BEZ_NAHLEDU] : [WEB_NA_MIRU];
 }
 
+/**
+ * Řádek „Super klient: <vlastník> (označil/a …) · Volal(a): <kdo volal první>“ na kartě Ke schválení a u přepínače Web na míru
+ * (migrace 099, Albert 1. 12. 2026: „It should still show the original color for that client, but it should be under Mikuláš if
+ * Mikuláš marked him … But make sure that we can still see who called them in the initial call“). Vlastník = kdo klienta označil
+ * (Volající svému super adminovi). Prázdný řetězec bez vlastníka (server bez 099 ho nepošle). Barvu klienta (stav) nemění nic.
+ */
+export const SUPER_KLIENT_RADEK = 'Super klient';
+export function vlastnikRadek(v: { vlastnik?: string | null; oznacil?: string | null; volal_prvni?: string | null } | null | undefined): string {
+  if (!v || !v.vlastnik) return '';
+  return `${SUPER_KLIENT_RADEK}: ${v.vlastnik}${v.oznacil ? ` (označil/a ${v.oznacil})` : ''}${v.volal_prvni ? ` · Volal(a): ${v.volal_prvni}` : ''}`;
+}
+/** Detail Web na míru od serveru s 099 (super admin dostane klíč volal_prvni, i prázdný): vlastník je kdo označil, ne nadřízený volajícího. */
+export function detailVlastnik(d: Pick<SuperKlientDetail, 'oznacen' | 'odpovedny' | 'oznacil' | 'volal_prvni'> | null | undefined): string {
+  if (!d || !d.oznacen || !Object.prototype.hasOwnProperty.call(d, 'volal_prvni')) return '';
+  return vlastnikRadek({ vlastnik: d.odpovedny, oznacil: d.oznacil, volal_prvni: d.volal_prvni });
+}
+
 /** Pořadí karet na stránce Ke schválení: super klienti napřed, pak čekající, pak nejstarší. */
 export function poradiKaret<T extends Pick<KeSchvaleniPolozka, 'navrh' | 'super_klient'>>(p: T[]): T[] {
   return [...p].sort((a, b) =>
@@ -76,8 +93,8 @@ export function poradiKaret<T extends Pick<KeSchvaleniPolozka, 'navrh' | 'super_
 
 /**
  * Počet čekajících návrhů na pilulce „ke schválení“. ⚠ Od migrace 097 (balíček N1) bere pocet_moje: tolik karet ukáže stránka
- * s výchozím filtrem „Jen moji super klienti a mých volajících“ (obyčejní klienti a moji super klienti); server bez 097 posílá
- * jen pocet_ceka (všechny, o kterých smí rozhodnout).
+ * s výchozím filtrem „Jen moji super klienti a mých volajících“ (obyčejní klienti a moji super klienti; ⚠ od 099 „Jen moji klienti
+ * a mých volajících“: návrhy s muj); server bez 097 posílá jen pocet_ceka (všechny, o kterých smí rozhodnout).
  */
 export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & { pocet_moje?: number }) | null | undefined): number {
   if (k && typeof k.pocet_moje === 'number' && Number.isFinite(k.pocet_moje)) return k.pocet_moje;

@@ -11,8 +11,8 @@ import { useSession } from '../auth';
 import { ErrorBox, errMsg } from '../ui';
 import {
   BEZ_NAHLEDU, BEZ_NAHLEDU_KRATCE, CHCE, NECHCE, ULOZIT_WNM, VYBER_NAHLED, VYCHOZI_CHCE, WEB_NA_MIRU, ZAMCENO, ZRUSIT_ANO, ZRUSIT_NE,
-  ZRUSIT_OTAZKA, nastavOdznaky, odznakPro, odznakText, prepinacViditelny, sledujOdznaky, verzeOdznaku, vychoziVolba, wnmMeni,
-  wnmOdlozeneText, type WnmVolba,
+  ZRUSIT_OTAZKA, detailVlastnik, nastavOdznaky, odznakPro, odznakText, prepinacViditelny, sledujOdznaky, verzeOdznaku, vychoziVolba,
+  wnmMeni, wnmOdlozeneText, type WnmVolba,
 } from '../superKlient';
 
 /** Odznaky načte jednou za sezení a znovu po každé změně přepínače (seznamy pak ukážou „Web na míru“). */
@@ -105,6 +105,7 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
   const zapnuto = volba ? volba.zapnout : !!d.oznacen;
   const chce = volba ? volba.chce : (d.chce_nahled ?? null);
   const stav = vybiram ? 'vyber' : zapnuto ? (chce === false ? 'nechce' : 'chce') : 'ne';
+  const vlastnik = detailVlastnik(d);   // 099: komu super klient patří (kdo ho označil) a kdo mu volal první; jen super admin
   return (
     <div className="web-na-miru-prepinac" data-web-na-miru={stav}>
       <div className="drawer-section-title">{WEB_NA_MIRU}</div>
@@ -172,6 +173,7 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
           {!d.nahled_job_id && d.nahled_prekazka ? ` Nový náhled ze šablony se nezařadil: ${d.nahled_prekazka}.` : ''}
         </p>
       )}
+      {vlastnik && !volba && <p className="muted web-na-miru-popis web-na-miru-vlastnik" data-super-vlastnik>{vlastnik}</p>}
       {!d.smi_menit && <p className="muted web-na-miru-popis">{ZAMCENO}</p>}
       <ErrorBox>{chyba}</ErrorBox>
     </div>

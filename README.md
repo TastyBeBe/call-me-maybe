@@ -1480,3 +1480,30 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
 - ⚠ NAHRAZUJE předvolbu „Pavel: super klienti“ (091) na Ke schválení i ve Zprávách; Zprávy mají dál Super klienti a Čeká na vstup.
 - Mock: `keSchvaleniMuj`, `pocet_moje`, háček `kontrolaObycejny`. Testy: `tests/filtryzprav.test.mjs` FZ2a, FZ2b, FZ7d, FZ8, FZ8b,
   FZ14a, FZ14c, FZ15c, FZ16a, FZ16b; e2e FZ4 a KS2 (místo předvolby), blok MK (Mikuláš, Albert, 1280 a 390 px, snímky do E2E_SNIMKY).
+- ⚠ Od migrace 099 (Albert 1. 12. 2026, oddíl „Super klient patří tomu, kdo ho označil“ níž) se filtr jmenuje „Jen moji klienti a mých
+  volajících“, super klient je „můj“ jen vlastníkovi (kdo ho označil) a obyčejní klienti se filtrují podle Volajících; NAHRAZUJE
+  v tomhle oddílu „návrhy obyčejných klientů zůstávají vidět“ a „odpovědný super admin nebo schvalovatel“.
+
+## Super klient patří tomu, kdo ho označil (migrace 099, Albert 1. 12. 2026)
+
+- Albert: „if Mikuláš marks a client a super client, regardless of under whom was the client before, it should be Mikuláš's
+  client. It should still show the original color for that client … But make sure that we can still see who called them in the
+  initial call … So Mikuláš can filter out the people he actually called and made super clients, and Pavel can filter out the
+  people he called and made super clients.“
+- **Vlastník** super klienta je, kdo ho označil (super admin sám, Volající svému super adminovi po `users.manager_id`, jinak Albert);
+  server `super_klient_odpovedny` (099). Schvaluje vlastník, uložení znovu vlastníka nemění. ⚠ NAHRAZUJE „odpovědný = nadřízený
+  posledního volajícího“ (086).
+- **Filtr Ke schválení** se jmenuje „Jen moji klienti a mých volajících“ (`FILTR_TEXTY.moje`) a bere `muj` u KAŽDÉ položky (`navrhMuj`):
+  super klient jen vlastníkovi, obyčejný klient super adminovi svého Volajícího (kdo mu volal), bez volajícího Albertovi. Výchozí
+  zapnutý jako od 097, vypnutí (`moje=0`, „Zrušit filtry“) ukáže všechno. Server bez 099 pole `muj` nemá: filtr pak po staru (097,
+  obyčejní klienti vidět všem). Pilulka bere `pocet_moje` (od 099 návrhy s `muj`). ⚠ NAHRAZUJE „návrhy obyčejných klientů zůstávají
+  vidět“ a název „Jen moji super klienti a mých volajících“ (097).
+- **Řádek vlastníka** „Super klient: <vlastník> (označil/a …) · Volal(a): <kdo volal první>“ (`vlastnikRadek`, `detailVlastnik` v
+  `src/superKlient.ts`): na kartě Ke schválení (`data-super-vlastnik`) a u přepínače Web na míru v detailu klienta, v okně po hovoru
+  a na kartě hovoru (jen super admin a jen se serverem 099, který posílá `volal_prvni`; Volajícímu hovory kolegů server nedává, 045).
+  Barvu klienta (stav, příznak, označení) nic nemění: appka barví klienta jen podle nich, nikde podle volajícího.
+- Nemění se: seznamy s výběrem lidí (Kontakty, Moji klienti, Zprávy) dál podle volajících (otázka u Alberta), Přehled vedení (hovory
+  volajícím), přístup Volajících.
+- Mock: `superVlastnikZ`, `superOdpovedny` podle `oznacil`, `superVolalPrvni`, `keSchvaleniMuj` s obyčejnými klienty, háček
+  `superOznacZa`. Testy: `tests/filtryzprav.test.mjs` FZ14c, FZ16b, FZ16c, FZ17a až FZ17f; `tests/superKlient.test.mjs` s5a až s5d;
+  e2e blok MK (099) a SO (Mikuláš, Albert, Petra, 1280 a 390 px, snímky do E2E_SNIMKY).
