@@ -28,6 +28,9 @@
 // Migrace 099 (Albert 1. 12. 2026: super klient patří tomu, kdo ho označil): blok SO (řádek „Super klient: … · Volal(a): …“ na kartě
 // Ke schválení a v detailu, filtr „Jen moji klienti a mých volajících“ u Mikuláše a Alberta, Volající bez „Volal(a)“, 1280 a 390 px,
 // snímky do E2E_SNIMKY); blok MK od 099 filtruje i obyčejné klienty podle Volajících.
+// Migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … Pavel should be able to filter out Mikuláš's super clients and
+// vice versa“): blok SV (pilulky „Super klienti: <vlastník>“ a „Bez vlastníka“ za „Jen moji“, výběr vypne „Jen moji“, řádek „Super
+// klient: bez vlastníka …“, Mikuláš a Pavel 095, 1280 a 390 px, snímky do E2E_SNIMKY).
 // Migrace 096 (Albert 30. 11. 2026, otázka 10): blok PK (tabulka kanálů po návrhu v záložce Komunikace a ztráty: odpověděli,
 // odmítli a přijali e-mailem a telefonem, proklik buňky = její klienti, pravidla pod tabulkou, telefon 390 px bez posunu stránky,
 // Volající nic; snímky 1280 a 390 do E2E_SNIMKY).
@@ -6189,6 +6192,93 @@ await blok050('SO vlastník super klienta', async () => {
   over('SO7', /schvaluje Mikuláš/.test(vt) && (await vp.locator('[data-super-vlastnik]').count()) === 0 && !/Volal\(a\)/.test(vt),
     'Volající: vidí, že e-maily schvaluje Mikuláš, ale ne, kdo klientovi volal první (hovory kolegů, 045)', vt);
   await v.ctx.close();
+});
+
+// Migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … make sure that each Pavel and Mikuláš can filter out only
+// their super clients, but also Pavel should be able to filter out Mikuláš's super clients and vice versa“): blok SV. Mikuláš označí
+// Petřina klienta 7 (vlastník Mikuláš), třetí super admin Pavel 095 klienta 11 (vlastník Pavel 095); super klient 95 (označila Petra,
+// Volající pod Albertem) je bez vlastníka. Za „Jen moji“ pilulky „Super klienti: Mikuláš“, „Super klienti: Pavel 095“ a „Bez
+// vlastníka“ s počty; výběr vlastníka vypne „Jen moji“ a ukáže jen jeho super klienty (sv= v adrese), „Bez vlastníka“ jen 95 s řádkem
+// „Super klient: bez vlastníka (označil/a Petra) · Volal(a): Petra“ (schvaluje Albert); zapnutí „Jen moji“ výběr zruší; telefon 390 px
+// bez posouvání do strany; Pavel 095 si vyfiltruje Mikulášova super klienta a smí ho schválit. E2E_SNIMKY uloží snímky 1280 a 390.
+await blok050('SV filtry podle vlastníka', async () => {
+  const m = await novaStranka('mikulas');
+  await jdi(m.page, '#/ke-schvaleni', 600);   // DEMO založí super klienta 95 (označila Petra, bez vlastníka)
+  const pr = await m.page.evaluate(() => {
+    const h = globalThis.__volackaDemoTest;
+    const pavel = h.superAdminNavic?.() ?? null;
+    return {
+      pavel,
+      n7: h.superOznacZa?.(7, 4, 'Re: Návrh webu podle vašich představ (Mikuláš, 099 večer)') ?? null,
+      n11: pavel && pavel.id ? h.superOznacZa?.(11, pavel.id, 'Re: Návrh webu podle vašich představ (Pavel, 099 večer)') ?? null : null,
+    };
+  });
+  if (pr.pavel) HESLO[pr.pavel.username] = pr.pavel.heslo;
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  const lista = m.page.locator('[data-filtry-zprav="navrhy"]');
+  const pil = (v) => lista.locator(`button.filtr-zprav-vlastnik[data-vlastnik="${v}"]`);
+  const moje = lista.locator('button.filtr-zprav-moje');
+  const karta = (t) => m.page.locator('.ke-schvaleni-karta', { hasText: t });
+  const k7 = karta('Penzion Šumava');
+  const k11 = karta('Srub U Potoka');
+  const k95 = karta('Chalupa Pod Skálou');
+  const poradi = await lista.evaluate((el) => [...el.querySelectorAll('button.pill-btn')].map((b) => (b.classList.contains('filtr-zprav-vlastnik')
+    ? `V:${b.dataset.vlastnik}` : b.classList.contains('filtr-zprav-moje') ? 'M' : b.classList.contains('filtr-zprav-superKlienti') ? 'S' : '?')).join(','));
+  over('SV1', pr.n7 !== null && pr.n11 !== null && txt(await pil('Mikuláš').innerText().catch(() => '')) === 'Super klienti: Mikuláš 1'
+    && txt(await pil('Pavel 095').innerText().catch(() => '')) === 'Super klienti: Pavel 095 1' && txt(await pil('-').innerText().catch(() => '')) === 'Bez vlastníka 1'
+    && poradi.startsWith('M,V:Mikuláš,V:Pavel 095,V:-,S') && (await moje.getAttribute('aria-pressed')) === 'true'
+    && (await k7.count()) === 1 && (await k11.count()) === 0 && (await k95.count()) === 0,
+    'Mikuláš: za „Jen moji“ pilulky vlastníků s počty, výchozí „Jen moji“ ukáže z super klientů jen jeho', `${poradi} | ${txt(await lista.innerText().catch(() => ''))}`);
+  await snimek(m.page, 'super-vlastnik-filtry-1280');
+  await pil('Pavel 095').click();
+  await klid(m.page, 400);
+  const hash = decodeURIComponent(await m.page.evaluate(() => location.hash)).replace(/\+/g, ' ');
+  const r11 = txt(await k11.locator('[data-super-vlastnik]').innerText().catch(() => ''));
+  over('SV2', (await pil('Pavel 095').getAttribute('aria-pressed')) === 'true' && (await moje.getAttribute('aria-pressed')) === 'false'
+    && /sv=Pavel 095/.test(hash) && /moje=0/.test(hash) && (await k11.count()) === 1 && (await m.page.locator('.ke-schvaleni-karta').count()) === 1
+    && /^Super klient: Pavel 095 \(označil\/a Pavel 095\)( · Volal\(a\): .+)?$/.test(r11),
+    'Mikuláš vybere Pavlovy super klienty: „Jen moji“ se vypne, vidí jen Pavlova super klienta (sv= v adrese)', `${hash} | ${r11}`);
+  await snimek(m.page, 'super-vlastnik-pavel-1280');
+  await pil('-').click();
+  await klid(m.page, 400);
+  const r95 = txt(await k95.locator('[data-super-vlastnik]').innerText().catch(() => ''));
+  over('SV3', (await pil('-').getAttribute('aria-pressed')) === 'true' && (await pil('Pavel 095').getAttribute('aria-pressed')) === 'false'
+    && (await m.page.locator('.ke-schvaleni-karta').count()) === 1 && r95 === 'Super klient: bez vlastníka (označil/a Petra) · Volal(a): Petra'
+    && /schvaluje Albert/.test(txt(await k95.locator('.ke-schvaleni-meta').innerText().catch(() => ''))),
+    '„Bez vlastníka“: jen super klient 95 (označila Albertova Volající) s řádkem „bez vlastníka“, schvaluje Albert', r95);
+  if (SNIMKY) await k95.screenshot({ path: join(SNIMKY, 'super-vlastnik-bez-karta-1280.png') }).catch(() => undefined);
+  await moje.click();
+  await klid(m.page, 400);
+  over('SV4', (await moje.getAttribute('aria-pressed')) === 'true' && (await lista.locator('button.filtr-zprav-vlastnik[aria-pressed="true"]').count()) === 0
+    && !/sv=/.test(await m.page.evaluate(() => location.hash)) && (await k7.count()) === 1 && (await k95.count()) === 0,
+    'zapnutí „Jen moji“ výběr vlastníka zruší');
+  // telefon: pilulky se zalomí, stránka se do strany neposouvá
+  await m.page.setViewportSize({ width: 390, height: 844 });
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 800);
+  await pil('Mikuláš').click().catch(() => undefined);
+  await klid(m.page, 400);
+  const w = await m.page.evaluate(() => document.documentElement.scrollWidth);
+  over('SV5', w <= 390 && (await pil('Mikuláš').getAttribute('aria-pressed').catch(() => '')) === 'true' && (await k7.count()) === 1
+    && (await k95.count()) === 0 && (await k11.count()) === 0,
+    'telefon 390 px: pilulky vlastníků fungují, bez posouvání do strany', `scrollWidth ${w}`);
+  await lista.scrollIntoViewIfNeeded().catch(() => undefined);
+  await snimek(m.page, 'super-vlastnik-filtry-390');
+  // Pavel 095 (stejná stránka, stejný mock): s výchozím filtrem svého, po výběru „Super klienti: Mikuláš“ Mikulášova
+  await m.page.setViewportSize({ width: 1280, height: 900 });
+  if (pr.pavel) await prihlasZnovuPL(m.page, pr.pavel.username);
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  const vychozi = (await k11.count()) === 1 && (await k7.count()) === 0 && (await k95.count()) === 0;
+  await pil('Mikuláš').click().catch(() => undefined);
+  await klid(m.page, 400);
+  over('SV6', !!pr.pavel && vychozi && (await k7.count()) === 1 && (await k11.count()) === 0
+    && txt(await k7.locator('[data-super-vlastnik]').innerText().catch(() => '')) === 'Super klient: Mikuláš (označil/a Mikuláš) · Volal(a): Petra'
+    && (await k7.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 1,
+    'Pavel: s výchozím filtrem vidí svého super klienta, po výběru „Super klienti: Mikuláš“ Mikulášova a smí ho schválit (097)');
+  await snimek(m.page, 'super-vlastnik-pavel-vidi-mikulase-1280');
+  await m.ctx.close();
 });
 
 // Migrace 093 (Albert 30. 11. 2026: „…in the for approval section … there should be the link for the draft for the email the

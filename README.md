@@ -1499,9 +1499,9 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   client. It should still show the original color for that client … But make sure that we can still see who called them in the
   initial call … So Mikuláš can filter out the people he actually called and made super clients, and Pavel can filter out the
   people he called and made super clients.“
-- **Vlastník** super klienta je, kdo ho označil (super admin sám, Volající svému super adminovi po `users.manager_id`, jinak Albert);
-  server `super_klient_odpovedny` (099). Schvaluje vlastník, uložení znovu vlastníka nemění. ⚠ NAHRAZUJE „odpovědný = nadřízený
-  posledního volajícího“ (086).
+- **Vlastník** super klienta je, kdo ho označil (super admin sám, Volající svému super adminovi po `users.manager_id`; ⚠ od večera
+  1. 12. 2026 nikdy Albert, oddíl níž); server `super_klient_odpovedny` (099). Schvaluje vlastník, uložení znovu vlastníka nemění.
+  ⚠ NAHRAZUJE „odpovědný = nadřízený posledního volajícího“ (086).
 - **Filtr Ke schválení** se jmenuje „Jen moji klienti a mých volajících“ (`FILTR_TEXTY.moje`) a bere `muj` u KAŽDÉ položky (`navrhMuj`):
   super klient jen vlastníkovi, obyčejný klient super adminovi svého Volajícího (kdo mu volal), bez volajícího Albertovi. Výchozí
   zapnutý jako od 097, vypnutí (`moje=0`, „Zrušit filtry“) ukáže všechno. Server bez 099 pole `muj` nemá: filtr pak po staru (097,
@@ -1516,6 +1516,24 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
 - Mock: `superVlastnikZ`, `superOdpovedny` podle `oznacil`, `superVolalPrvni`, `keSchvaleniMuj` s obyčejnými klienty, háček
   `superOznacZa`. Testy: `tests/filtryzprav.test.mjs` FZ14c, FZ16b, FZ16c, FZ17a až FZ17f; `tests/superKlient.test.mjs` s5a až s5d;
   e2e blok MK (099) a SO (Mikuláš, Albert, Petra, 1280 a 390 px, snímky do E2E_SNIMKY).
+
+## Filtry podle vlastníka super klienta (migrace 099 večer, Albert 1. 12. 2026)
+
+- Albert (~17:40): „No super clients are under me. All super clients are either under Pavel or under Mikuláš. Even if I mark someone,
+  you should just ask me under whom he is because he's not going to be under me“ a „make sure that each Pavel and Mikuláš can filter
+  out only their super clients, but also Pavel should be able to filter out Mikuláš's super clients and vice versa.“
+- **Bez vlastníka:** super klient, kterého označil Albert nebo jeho Volající, nemá vlastníka (server `vlastnik` NULL, dokud živá session
+  nezapíše Albertovu odpověď); schvaluje Albert (`odpovedny`, „schvaluje …“) a ve „Jen moji“ je Albertův. Řádek na kartě a u přepínače
+  „Super klient: bez vlastníka (označil/a …) · Volal(a): …“ (`BEZ_VLASTNIKA`; bez klíče `vlastnik`, server bez 099, řádek není).
+  ⚠ NAHRAZUJE „jinak Albert“ (vlastník Albert) z dopoledního znění 099.
+- **Filtry Ke schválení** hned za „Jen moji klienti a mých volajících“: „Super klienti: <vlastník>“ pro každého vlastníka, kterého karty
+  mají (`vlastniciNavrhu`; každý super admin smí kteréhokoli, Pavel Mikulášovy a naopak) a „Bez vlastníka“, je-li takový super klient.
+  Výběr vlastníka vypne „Jen moji“ (jinak by Pavel u Mikulášových neviděl nic), zapnutí „Jen moji“ výběr zruší; adresa `sv=<jméno>`
+  (`sv=-` bez vlastníka) i s `moje=0`. Počty u vlastníků: jeho super klienti s ostatními filtry (bez „Jen moji“). Server bez klíče
+  `vlastnik` filtry nemá.
+- Mock: `superVlastnikZ` bez Alberta (null), `superVlastnik`, `superOdpovedny` se zálohou Albert, `vlastnik` v Ke schválení i detailu,
+  háček `superAdminNavic` vrací i `id`. Testy: `tests/filtryzprav.test.mjs` FZ16c, FZ17b, FZ18a až FZ18g, FZ15c; `tests/superKlient.test.mjs`
+  s5c; e2e blok SV (Mikuláš, Pavel 095, 1280 a 390 px, snímky do E2E_SNIMKY). Nasadit až po ostrém běhu večerní 099.
 
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 

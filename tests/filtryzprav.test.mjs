@@ -332,9 +332,12 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   over('FZ16b', pa.pocet_moje === pa.pocet_ceka && pm.pocet_moje === pm.pocet_ceka - 2 && F.mojeDostupne(m.navrhy)
     && m.pocet_moje === pm.pocet_moje && pm.pocet_moje === cekaMuj(m) && pa.pocet_moje === cekaMuj(a),
     'DEMO: pocet_moje bez cizího super klienta i bez obyčejného klienta jiného týmu (099); seznam i pilulka stejně', JSON.stringify({ pa, pm }));
+  // ⚠ 099 večer (Albert 1. 12. 2026: „No super clients are under me“): super klient 95 (označila Petra pod Albertem) je bez vlastníka,
+  // ve „Jen moji“ ho má Albert (rozhoduje o něm)
   over('FZ16c', pol(a, 9)?.muj === true && pol(m, 9)?.muj === false && pol(a, 95)?.muj === true && pol(m, 95)?.muj === false
-    && pol(a, 95)?.super_klient?.vlastnik === 'Albert' && pol(a, 95)?.super_klient?.oznacil === 'Petra' && pol(a, 95)?.super_klient?.volal_prvni === 'Petra',
-    'DEMO 099: muj u každé položky; super klient 95 patří Albertovi (označila jeho Volající Petra), volala mu Petra',
+    && 'vlastnik' in (pol(a, 95)?.super_klient ?? {}) && pol(a, 95)?.super_klient?.vlastnik === null && pol(a, 95)?.super_klient?.oznacil === 'Petra'
+    && pol(a, 95)?.super_klient?.volal_prvni === 'Petra',
+    'DEMO 099: muj u každé položky; super klient 95 (označila Albertova Volající Petra) je bez vlastníka a ve „Jen moji“ Albertův, volala mu Petra',
     JSON.stringify({ a9: pol(a, 9)?.muj, m9: pol(m, 9)?.muj, sk: pol(a, 95)?.super_klient }));
 }
 
@@ -348,10 +351,13 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     '„Jen moji klienti a mých volajících“: muj ze serveru rozhoduje i u obyčejného klienta; bez muj (server 097) obyčejný klient zůstane');
   over('FZ17b', SK.vlastnikRadek({ vlastnik: 'Mikuláš', oznacil: 'Mikuláš', volal_prvni: 'SimonD' }) === 'Super klient: Mikuláš (označil/a Mikuláš) · Volal(a): SimonD'
     && SK.vlastnikRadek({ vlastnik: 'PavelB', oznacil: 'VeraB', volal_prvni: null }) === 'Super klient: PavelB (označil/a VeraB)'
-    && SK.vlastnikRadek({ vlastnik: null, oznacil: 'X' }) === '' && SK.vlastnikRadek(null) === ''
+    && SK.vlastnikRadek({ vlastnik: null, oznacil: 'X' }) === 'Super klient: bez vlastníka (označil/a X)' && SK.vlastnikRadek({ oznacil: 'X' }) === ''
+    && SK.vlastnikRadek(null) === ''
     && SK.detailVlastnik({ oznacen: true, odpovedny: 'Albert', oznacil: 'Petra', volal_prvni: 'Petra' }) === 'Super klient: Albert (označil/a Petra) · Volal(a): Petra'
+    && SK.detailVlastnik({ oznacen: true, odpovedny: 'Albert', vlastnik: null, oznacil: 'Petra', volal_prvni: 'Petra' }) === 'Super klient: bez vlastníka (označil/a Petra) · Volal(a): Petra'
+    && SK.detailVlastnik({ oznacen: true, odpovedny: 'Mikuláš', vlastnik: 'Mikuláš', oznacil: 'Mikuláš', volal_prvni: null }) === 'Super klient: Mikuláš (označil/a Mikuláš)'
     && SK.detailVlastnik({ oznacen: true, odpovedny: 'Albert', oznacil: 'Petra' }) === '' && SK.detailVlastnik({ oznacen: false, odpovedny: 'Albert', volal_prvni: null }) === '',
-    'řádek vlastníka: kdo označil a kdo volal první; detail serveru bez 099 (bez klíče volal_prvni) ani neoznačený klient řádek nemá');
+    'řádek vlastníka: kdo označil a kdo volal první, bez vlastníka „bez vlastníka“ (099 večer); server bez 099 (bez klíče vlastnik či volal_prvni) ani neoznačený klient řádek nemá');
   // DEMO mock: Mikuláš (4) označí Petřina klienta 7 (Petra je Volající pod Albertem): vlastník i schvalovatel Mikuláš, „Jen moji“ jen jemu
   const idN = hacek.superOznacZa(7, 4, 'Re: Návrh webu (099)');
   const a = await mockApi.keSchvaleni('demo-1-test');
@@ -378,6 +384,75 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     && (await mockApi.superKlientDetail('demo-2-test', 9)).odpovedny === 'Albert', 'DEMO: u neoznačeného klienta vlastník = kdo by ho teď označil');
 }
 
+/* ---------- FZ18: filtry podle vlastníka super klienta (migrace 099 večer, Albert 1. 12. 2026: „make sure that each Pavel and
+   Mikuláš can filter out only their super clients, but also Pavel should be able to filter out Mikuláš's super clients and vice
+   versa“; „No super clients are under me“) ---------- */
+{
+  const sk = (vlastnik) => ({ chce_nahled: true, faze: 'ceka_na_zadani', faze_text: 'x', vlastnik, oznacil: 'X', volal_prvni: null });
+  const pol = (id, super_klient, muj, stav = 'ceka') => ({ navrh: { id, stav, predmet: 'p', telo: 't', komu: 'k', pripominek: 0, nahrazuje_id: null },
+    super_klient, muj, muj_super_klient: !!super_klient && muj, schvalovatel: 'S', gmail_thread_id: null, kontakt: { id, name: 'K' + id } });
+  const P = [pol(1, sk('PavelB'), true), pol(2, sk('Mikuláš'), false), pol(3, sk(null), false), pol(4, null, true), pol(5, sk('PavelB'), true, 'schvaleno'),
+    pol(6, { chce_nahled: true, faze: 'ceka_na_zadani', faze_text: 'x' }, false)];
+  const vl = F.vlastniciNavrhu(P);
+  over('FZ18a', JSON.stringify(vl) === JSON.stringify({ jmena: ['Mikuláš', 'PavelB'], bez: true, dostupne: true })
+    && JSON.stringify(F.vlastniciNavrhu([pol(4, null, true), pol(6, { chce_nahled: true, faze: 'x', faze_text: 'x' }, false)])) === JSON.stringify({ jmena: [], bez: false, dostupne: false })
+    && F.vlastnikKarty(P[2]) === null && F.vlastnikKarty(P[3]) === undefined && F.vlastnikKarty(P[5]) === undefined,
+    'vlastníci z karet: jména podle abecedy, bez vlastníka, server bez 099 (bez klíče vlastnik) a obyčejný klient filtry nemají', JSON.stringify(vl));
+  const f = (o) => ({ ...F.FILTR_VYCHOZI, ...o });
+  over('FZ18b', ids(F.filtrujNavrhy(P, f({ vlastnik: 'PavelB' }))) === '1,5' && ids(F.filtrujNavrhy(P, f({ vlastnik: 'Mikuláš' }))) === '2'
+    && ids(F.filtrujNavrhy(P, f({ vlastnik: F.VLASTNIK_ZADNY }))) === '3' && ids(F.filtrujNavrhy(P, f({ vlastnik: 'PavelB', ceka: true }))) === '1'
+    && ids(F.filtrujNavrhy(P, f({ moje: true }))) === '1,4,5' && F.pocetZapnutych(f({ vlastnik: 'PavelB' })) === 1 && F.filtrZapnuty(f({ vlastnik: '-' }))
+    && F.pocetZapnutych({ superKlienti: false, moje: false, ceka: false, email: false, noveZnovu: 'vse', hledat: '' }) === 0,
+    'výběr vlastníka: jen jeho super klienti (Pavel i Mikulášovy), „Bez vlastníka“ jen super klienti bez vlastníka, kombinuje se s ostatními filtry; starý objekt filtru bez klíče nic nezapne');
+  const pc = F.poctyNavrhu(P, f({ moje: true }));
+  over('FZ18c', pc.vlastnici?.PavelB === 2 && pc.vlastnici?.['Mikuláš'] === 1 && pc.vlastnici?.[F.VLASTNIK_ZADNY] === 1 && pc.moje === 3
+    && F.poctyNavrhu(P, f({ vlastnik: 'Mikuláš' })).moje === 3 && F.poctyNavrhu(P, f({ ceka: true })).vlastnici?.PavelB === 1,
+    'počty u vlastníků nezávisí na „Jen moji“ (výběr ho vypne) ani na jiném vybraném vlastníkovi, ostatní filtry ano', JSON.stringify(pc));
+  const a1 = F.filtrZAdresy(new URLSearchParams('sv=Mikul%C3%A1%C5%A1&moje=0&ceka=1'), { email: false, moje: true, vlastnik: true });
+  const a2 = F.filtrZAdresy(new URLSearchParams('sv=Mikul%C3%A1%C5%A1'), { email: false, moje: true, vlastnik: true });
+  const a3 = F.filtrZAdresy(new URLSearchParams('sv=Mikul%C3%A1%C5%A1'), { email: false, moje: true });
+  const zp = F.filtrDoAdresy(a1, new URLSearchParams('x=1'), { moje: true });
+  over('FZ18d', a1.vlastnik === 'Mikuláš' && !a1.moje && a1.ceka && a2.vlastnik === 'Mikuláš' && !a2.moje && a3.vlastnik === null && a3.moje
+    && zp.get('sv') === 'Mikuláš' && zp.get('moje') === '0' && zp.get('x') === '1'
+    && JSON.stringify(F.filtrZAdresy(zp, { email: false, moje: true, vlastnik: true })) === JSON.stringify(a1)
+    && F.filtrZAdresy(new URLSearchParams('sv=-'), { email: false, moje: true, vlastnik: true }).vlastnik === F.VLASTNIK_ZADNY
+    && F.filtrZAdresy(new URLSearchParams('sv=' + 'x'.repeat(300)), { email: false, moje: true, vlastnik: true }).vlastnik.length === 100,
+    'adresa: sv=<vlastník> (sv=- bez vlastníka) vypne „Jen moji“ a jde přečíst zpátky; stránka bez filtrů vlastníka sv nečte', zp.toString());
+  // vykreslení: pilulky hned za „Jen moji“, vybraný stisknutý, „Jen moji“ při výběru vypnutý; Zprávy je nekreslí
+  const r = (filtr, stranka = 'navrhy') => renderToStaticMarkup(createElement(FiltryZprav, { filtr, onFiltr: () => {}, pocty: F.poctyNavrhu(P, filtr),
+    stranka, zobrazeno: 1, celkem: 6, mojeDostupne: true, vlastnici: vl })).replace(/title="[^"]*"/g, '');
+  const h = r(f({ moje: true }));
+  const hv = r(f({ vlastnik: 'Mikuláš' }));
+  over('FZ18e', /aria-pressed="false"[^>]*data-vlastnik="Mikuláš">Super klienti: Mikuláš 1</.test(h) && /data-vlastnik="PavelB">Super klienti: PavelB 2</.test(h)
+    && /data-vlastnik="-">Bez vlastníka 1</.test(h) && h.indexOf('filtr-zprav-moje') < h.indexOf('data-vlastnik="Mikuláš"')
+    && h.indexOf('data-vlastnik="-"') < h.indexOf('filtr-zprav-superKlienti')
+    && /aria-pressed="true"[^>]*data-vlastnik="Mikuláš"/.test(hv) && /aria-pressed="false"[^>]*>Jen moji klienti a mých volajících/.test(hv)
+    && !r(f({}), 'zpravy').includes('data-vlastnik')
+    && !renderToStaticMarkup(createElement(FiltryZprav, { filtr: f({}), onFiltr: () => {}, pocty: null, stranka: 'navrhy', zobrazeno: 1, celkem: 1,
+      mojeDostupne: true, vlastnici: { jmena: [], bez: false, dostupne: false } })).includes('data-vlastnik'),
+    'pilulky „Super klienti: <vlastník>“ a „Bez vlastníka“ za „Jen moji“ s počty, vybraný stisknutý a „Jen moji“ vypnutý; Zprávy ani server bez 099 je nemají', h.slice(0, 600));
+  // DEMO: Mikuláš označil 7 (FZ17c), Pavel 095 označí 11, super klient 95 (Petra pod Albertem) je bez vlastníka
+  const pavel = hacek.superAdminNavic();
+  const idP = hacek.superOznacZa(11, pavel.id, 'Re: Návrh webu (099 večer)');
+  const m = await mockApi.keSchvaleni('demo-4-test');
+  const pv = await mockApi.keSchvaleni(`demo-${pavel.id}-test`);
+  const vm = F.vlastniciNavrhu(m.navrhy);
+  const p11 = pv.navrhy.find((x) => x.navrh.id === idP);
+  over('FZ18f', idP !== null && JSON.stringify(vm) === JSON.stringify({ jmena: ['Mikuláš', 'Pavel 095'], bez: true, dostupne: true })
+    && p11?.super_klient?.vlastnik === 'Pavel 095' && p11?.muj === true && p11?.schvalovatel === 'Pavel 095'
+    && F.filtrujNavrhy(pv.navrhy, f({ vlastnik: 'Mikuláš' })).every((x) => x.super_klient?.vlastnik === 'Mikuláš')
+    && F.filtrujNavrhy(pv.navrhy, f({ vlastnik: 'Mikuláš' })).length >= 1
+    && F.filtrujNavrhy(m.navrhy, f({ vlastnik: 'Pavel 095' })).map((x) => x.kontakt.id).join(',') === '11'
+    && F.filtrujNavrhy(m.navrhy, f({ vlastnik: F.VLASTNIK_ZADNY })).map((x) => x.kontakt.id).join(',') === '95',
+    'DEMO: Pavel si vyfiltruje Mikulášovy super klienty a Mikuláš Pavlovy; „Bez vlastníka“ = super klient 95 (označila Albertova Volající)',
+    JSON.stringify({ vm, p11: p11?.super_klient }));
+  const d95 = await mockApi.superKlientDetail('demo-4-test', 95);
+  const d9 = await mockApi.superKlientDetail('demo-1-test', 9);
+  over('FZ18g', 'vlastnik' in d95 && d95.vlastnik === null && d95.odpovedny === 'Albert' && SK.detailVlastnik(d95) === 'Super klient: bez vlastníka (označil/a Petra) · Volal(a): Petra'
+    && d9.vlastnik === null && d9.odpovedny === 'Albert' && (await mockApi.superKlientDetail('demo-4-test', 9)).vlastnik === 'Mikuláš',
+    'DEMO detail: super klient bez vlastníka (schvaluje Albert); u neoznačeného klienta Albert vlastníkem není, Mikuláš ano', JSON.stringify({ d95, d9 }));
+}
+
 /* ---------- FZ15: zapojení ve stránkách ---------- */
 {
   const zp = cti('src/pages/ZpravyPage.tsx');
@@ -389,7 +464,8 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   const polozka = zp.slice(zp.indexOf('className="thread-item-open"'), zp.indexOf('</button>', zp.indexOf('className="thread-item-open"')));
   over('FZ15b', polozka.length > 0 && !polozka.includes('KlientJmeno') && (zp.match(/<KlientJmeno/g) ?? []).length === 2,
     'Zprávy: jméno klienta v seznamu i hlavičce, v seznamu mimo tlačítko vlákna (ne tlačítko v tlačítku)');
-  over('FZ15c', ks.includes('stranka="navrhy"') && ks.includes('mojeDostupne={moje}') && ks.includes('filtrZAdresy(searchParams, { email: false, moje })')
+  over('FZ15c', ks.includes('stranka="navrhy"') && ks.includes('mojeDostupne={moje}') && ks.includes('filtrZAdresy(searchParams, { email: false, moje, vlastnik: vlastnici.dostupne })')
+    && ks.includes('vlastnici={vlastnici}') && ks.includes('vlastniciNavrhu(vsechny)')
     && /<KlientJmeno kontaktId=\{p\.kontakt\.id\} kontakt=\{p\.kontakt\}[^>]*onOtevri=\{onProfil\}/.test(ks)
     && ks.includes('          onSaved={(k) => setProfil(k)}\n'), 'Ke schválení: filtry, jméno otevře profil stránky, detail s onSaved (088)');
   over('FZ15d', app.includes('<KartaKlientaHost />') && host.includes('onSaved={(k) => setKarta(k)}') && host.includes("getApi()\n        .kontaktKarta(token, p.kontaktId)"),
