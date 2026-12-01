@@ -46,7 +46,7 @@ let bundle;
     stdin: {
       contents: [
         "export { mockApi, poznamkaBezCizich, poznamkaZpet, jmenoKlic, hlavickaCizi, KLIC_Z, KLIC_NA, bezCislaFaktury } from './src/api/mock.ts';",
-        "export { zapniDemoObory, nastavStavNikyDemo, poradiFronty, KLICE_CIZI } from './src/api/mock.ts';",
+        "export { zapniDemoObory, nastavStavNikyDemo, poradiFronty, KLICE_CIZI, nastavFrontuPodleWebuDemo } from './src/api/mock.ts';",
         "export * as oboryModul from './src/obory.ts';",
         "export * as webFirmyModul from './src/webFirmy.ts';",
         "export * as navodyModul from './src/navody.ts';",
@@ -363,8 +363,12 @@ await blok('S', async () => {
 // známky a čekání a hledání v poznámce jen nad svými; svoji napřed, cizí podle id; příznak a zámek cizího odmítnuty;
 // vlákna o cizím klientovi skrytá. Super admin a Albert beze změny. ⚠ NAHRAZUJE „Kontakty vidí všichni se stavy“ (023).
 await blok('U', async () => {
+  // ⚠ Od migrace 100 (Albert 1. 12. 2026: hodnocení webů architektů jako u firem oborů) nese cizí architekt i šest klíčů
+  // hodnocení webu; allowlist serveru je má od 064 (KLICE_CIZI, NK11), hodnocení webu není nic o průběhu. NAHRAZUJE
+  // allowlist bez nich (do 100 je cizí řádek v seznamu Volajícího neměl, firmy oborů v něm nebyly).
   const POVOLENE = ['id', 'segment', 'name', 'firma', 'phone', 'email', 'web', 'ma_web', 'obor', 'mesto',
-    'ico_osobni', 'ico_firma', 'dph_osobni', 'dph_firma'];
+    'ico_osobni', 'ico_firma', 'dph_osobni', 'dph_firma',
+    'web_hodnoceni', 'web_stav', 'web_priorita', 'web_hodnoceno_do', 'web_duvod', 'web_socialni'];
   const navic = (r, dalsi = []) => Object.keys(r).filter((k) => !POVOLENE.includes(k) && !['je_muj', 'skryto', 'smi_upravit', ...dalsi].includes(k));
   const vse = await api.listKontakty(petra, { limit: 200 });
   const cizi = vse.rows.filter((r) => !r.je_muj);
@@ -1556,6 +1560,9 @@ await blok('NK', async () => {
   nastavStavNikyDemo('stavby', 'priprava');
 
   // O7: zapnutý autoservis se smyšlenými firmami: fronta dává napřed priority 1 až 3 (R7)
+  // ⚠ od migrace 101: R7 = vypnutý přepínač oborů (boční hod 10 % by dal i firmu z vrstvy B a C; vrstvy měří
+  // tests/hodnocenifronta.test.mjs)
+  bundle.nastavFrontuPodleWebuDemo('obor', false);
   zapniDemoObory(['autoservis']);
   const nP3 = await api.oborNiky(petra);
   over('NK7', nP3.map((n) => `${n.klic}:${n.smi_volat}`).join() === 'autoservis:true', 'po zapnutí volající dostane jen autoservis a smí ho volat', JSON.stringify(nP3));

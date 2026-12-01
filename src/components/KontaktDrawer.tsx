@@ -542,6 +542,7 @@ function ArchitektUdaje({ kontakt, icoVidi: vidi }: { kontakt: Kontakt; icoVidi:
         <p className="meta-line">studio: {kontakt.firma || nezjisteno}</p>
         <p className="meta-line">město: {kontakt.mesto || nezjisteno}</p>
         <p className="meta-line">obrat: {obratArchitekta(kontakt.dph_osobni, kontakt.dph_firma) ?? nezjisteno}</p>
+        <WebArchitekta kontakt={kontakt} />
       </div>
     );
   }
@@ -563,6 +564,23 @@ function ArchitektUdaje({ kontakt, icoVidi: vidi }: { kontakt: Kontakt; icoVidi:
         IČO studia: {icoDph(kontakt.ico_firma, kontakt.dph_firma) ?? nezjisteno}
         {kontakt.ico_firma && <> (DPH studia neříká nic o DPH architekta)</>}
       </p>
+      <WebArchitekta kontakt={kontakt} />
+    </div>
+  );
+}
+
+/**
+ * Web architekta v detailu (migrace 100, Albert 1. 12. 2026: „the grades should work the same way as they work for the
+ * trades“): tentýž panel „jejich web“ jako u firmy oboru a na kartě hovoru (odkaz, hodnocení webu A až F, věta o stavu,
+ * nejvýš dvě věty o nedostatcích, den kontroly). Jen u architekta, který web má; bez webu nic (jako dřív). Odkaz na web
+ * je jen tady (řádek s odkazem nahoře detailu je od 100 jen u chaty; ⚠ NAHRAZUJE holý odkaz na web architekta).
+ */
+function WebArchitekta({ kontakt }: { kontakt: Kontakt }) {
+  if (!(kontakt.web ?? '').trim()) return null;
+  return (
+    <div className="meta-line">
+      jejich web:
+      <JejichWeb kontakt={kontakt} />
     </div>
   );
 }
@@ -912,7 +930,7 @@ export default function KontaktDrawer({
             <PhoneIcon size={15} /> {kontakt.phone || '—'}
             {kontakt.obor ? ` · obor: ${kontakt.obor}` : ''} <SegmentBadge kontakt={kontakt} />
           </p>
-          {kontakt.web && rodinaOf(segmentOf(kontakt)) !== 'obor' && (
+          {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
             <p className="meta-line">
               <GlobeIcon size={15} />{' '}
               <a href={kontakt.web} target="_blank" rel="noreferrer">
@@ -952,7 +970,7 @@ export default function KontaktDrawer({
           {/* migrace 057: změněno = poslední změna jako sloupec Změněno v seznamu (z něj, jinak updated_at) */}
           naposledy volal/a: {kontakt.last_caller || '—'} · změněno {formatDateTime(zmenenoKdy(kontakt))}
         </p>
-        {kontakt.web && rodinaOf(segmentOf(kontakt)) !== 'obor' && (
+        {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
           <p className="meta-line">
             <GlobeIcon size={15} />{' '}
             <a href={kontakt.web} target="_blank" rel="noreferrer">

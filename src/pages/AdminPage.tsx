@@ -501,7 +501,8 @@ export default function AdminPage() {
                     ) : (
                       <span className="muted">nemá</span>
                     )}
-                    {/* migrace 064 (návrh 6.4): u firmy oboru písmeno hodnocení webu, věta jako title */}
+                    {/* migrace 064 (návrh 6.4): u firmy oboru písmeno hodnocení webu, věta jako title; od migrace 100 (Albert
+                        1. 12. 2026) i u architekta s hodnoceným webem */}
                     <HodnoceniVSeznamu kontakt={r} />
                   </td>
                   {cekani ? (

@@ -1165,6 +1165,39 @@ export interface ZajemPodleVolajicich {
 }
 
 /**
+ * Kategorie webu v „Úspěšnosti podle hodnocení webu“ (statistiky_hodnoceni_webu, migrace 101, Albert 1. 12. 2026): bez webu,
+ * známka A až F, web se při kontrole nenačetl, web bez známky.
+ */
+export type HodnoceniKategorie = 'bez_webu' | 'F' | 'E' | 'D' | 'C' | 'B' | 'A' | 'nenacten' | 'nehodnoceno';
+
+/**
+ * Počty KONTAKTŮ jedné kategorie (nebo celkem): voláno = aspoň jeden hovor, dovoláno = hovor s jiným výsledkem než
+ * nedovoláno, zájem jako „Zájem podle volajících“ (069), návrh = odešel první návrh, odpověděl = jakákoli odpověď,
+ * prodáno = stav schváleno a dál, odmítnuto = stav odmítnuto; úspěšnost = % zájmu mezi dovolanými (null bez dovolaných).
+ */
+export interface HodnoceniPocty {
+  kontaktu: number;
+  volano: number;
+  dovolano: number;
+  zajem: number;
+  navrh: number;
+  odpovedel: number;
+  prodano: number;
+  odmitnuto: number;
+  uspesnost: number | null;
+}
+
+export interface HodnoceniRadek extends HodnoceniPocty {
+  kategorie: HodnoceniKategorie;
+}
+
+/** statistiky_hodnoceni_webu: architekti a niky oborů (chaty hodnocené nejsou), řádek jen kategorie s kontakty. Jen super admin. */
+export interface StatistikyHodnoceniWebu {
+  kategorie: HodnoceniKategorie[];
+  segmenty: { segment: Segment; radky: HodnoceniRadek[]; celkem: HodnoceniPocty }[];
+}
+
+/**
  * Zobrazený stav kontaktu jen pro přihlášeného (zobrazene_stavy, migrace 071, Albert 17. 11. 2026): stav, který u toho
  * kontaktu uvidí JEN on (odznak a popisek stavu, src/zobrazeni.ts); skutečný stav (`Kontakt.status`) se nemění a logika,
  * filtry i zápisy jdou dál s ním. Prodáno a Vyděláno s ním počítá server (my_stats, statistiky_volani).
@@ -2432,6 +2465,12 @@ export interface Api {
    * `segment` null = vše (jako Kontakty). Server bez 069 = chyba BEZ_069_ZAJEM.
    */
   zajemPodleVolajicich(token: string, segment?: Segment | null): Promise<ZajemPodleVolajicich>;
+  /**
+   * Blok „Úspěšnost podle hodnocení webu“ ve Statistikách (migrace 101, Albert 1. 12. 2026: „proper statistics on all the
+   * grades, and even with no website“): kontakty architektů a nik oborů po kategorii webu. Jen super admin. Server bez 101 =
+   * chyba BEZ_101_HODNOCENI.
+   */
+  statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu>;
   /**
    * Vlastní zobrazené stavy přihlášeného (migrace 071, Albert 17. 11. 2026): jen jeho řádky [{kontakt_id, stav}], nikdy
    * cizí (ani super adminovi). Appka jimi nahradí jen popisek stavu (src/zobrazeni.ts). Server bez 071 = prázdný seznam.
