@@ -4,6 +4,9 @@
 // ⚠ Od migrace 097 (Albert 30. 11. 2026 noc, balíček N1) na stránce Ke schválení první pilulka „Jen moji super klienti a mých
 // volajících“ (výchozí zapnutá); NAHRAZUJE předvolbu „Pavel: super klienti“ (na obou stránkách pryč). ⚠ Od migrace 099 se pilulka
 // jmenuje „Jen moji klienti a mých volajících“ (FILTR_TEXTY.moje; super klient vlastníkovi, obyčejný klient super adminovi Volajícího).
+// ⚠ Od migrace 099 večer (Albert 1. 12. 2026: „each Pavel and Mikuláš can filter out only their super clients, but also Pavel should be
+// able to filter out Mikuláš's super clients and vice versa“) hned za ní pilulky „Super klienti: <vlastník>“ (vlastníci z karet)
+// a „Bez vlastníka“ (je-li takový super klient); výběr vlastníka vypne „Jen moji“, zapnutí „Jen moji“ výběr zruší.
 
 import { useId } from 'react';
 import {
@@ -11,6 +14,7 @@ import {
   FILTR_VYCHOZI,
   FILTR_VYSVETLENI,
   HLEDAT_MAX,
+  VLASTNIK_ZADNY,
   filtrZapnuty,
   type FiltrZprav,
   type NoveZnovu,
@@ -26,6 +30,7 @@ export default function FiltryZprav({
   celkem,
   stav,
   mojeDostupne = false,
+  vlastnici,
 }: {
   filtr: FiltrZprav;
   onFiltr: (f: FiltrZprav) => void;
@@ -39,6 +44,8 @@ export default function FiltryZprav({
   stav?: string;
   /** Ke schválení se serverem 097: pilulka „Jen moji …“ (od 099 „Jen moji klienti a mých volajících“) */
   mojeDostupne?: boolean;
+  /** Ke schválení se serverem 099 večer: vlastníci super klientů z karet (vlastniciNavrhu) pro pilulky „Super klienti: …“ */
+  vlastnici?: { jmena: string[]; bez: boolean; dostupne: boolean };
 }) {
   const idHledat = useId();
   const zpravy = stranka === 'zpravy';
@@ -51,9 +58,28 @@ export default function FiltryZprav({
       aria-pressed={filtr[klic]}
       title={vysvetleni}
       data-sfx="none"
-      onClick={() => zmen({ [klic]: !filtr[klic] } as Partial<FiltrZprav>)}
+      onClick={() => zmen(klic === 'moje' && !filtr.moje ? { moje: true, vlastnik: null } : ({ [klic]: !filtr[klic] } as Partial<FiltrZprav>))}
     >
       {sPoctem(text, n)}
+    </button>
+  );
+  // 099 večer: vlastníci super klientů (vybraný zůstane vidět, i když jeho karty mezitím zmizely, ať jde vypnout)
+  const vlJmena = !zpravy && vlastnici?.dostupne
+    ? [...new Set([...vlastnici.jmena, ...(filtr.vlastnik && filtr.vlastnik !== VLASTNIK_ZADNY ? [filtr.vlastnik] : [])])]
+    : [];
+  const vlBez = !zpravy && !!vlastnici?.dostupne && (vlastnici.bez || filtr.vlastnik === VLASTNIK_ZADNY);
+  const vlastnikPilulka = (hodnota: string, text: string, vysvetleni: string) => (
+    <button
+      key={`vl-${hodnota}`}
+      type="button"
+      className={`pill-btn sm filtr-zprav-vlastnik${filtr.vlastnik === hodnota ? ' go' : ''}`}
+      aria-pressed={filtr.vlastnik === hodnota}
+      title={vysvetleni}
+      data-sfx="none"
+      data-vlastnik={hodnota}
+      onClick={() => zmen(filtr.vlastnik === hodnota ? { vlastnik: null } : { vlastnik: hodnota, moje: false })}
+    >
+      {sPoctem(text, pocty?.vlastnici?.[hodnota] ?? (filtr.vlastnik === hodnota ? 0 : undefined))}
     </button>
   );
   const noveZnovu: { klic: NoveZnovu; text: string; vysvetleni?: string; n?: number | null }[] = [
@@ -66,6 +92,8 @@ export default function FiltryZprav({
     <div className="card filtry-zprav" role="group" aria-label={zpravy ? 'Filtry zpráv' : 'Filtry návrhů ke schválení'} data-filtry-zprav={stranka}>
       <div className="filtry-zprav-rada">
         {!zpravy && mojeDostupne && prepinac('moje', FILTR_TEXTY.moje, FILTR_VYSVETLENI.moje, pocty?.moje)}
+        {vlJmena.map((j) => vlastnikPilulka(j, `${FILTR_TEXTY.vlastnik}: ${j}`, FILTR_VYSVETLENI.vlastnik))}
+        {vlBez && vlastnikPilulka(VLASTNIK_ZADNY, FILTR_TEXTY.bezVlastnika, FILTR_VYSVETLENI.bezVlastnika)}
         {prepinac('superKlienti', FILTR_TEXTY.superKlienti, FILTR_VYSVETLENI.superKlienti, pocty?.superKlienti)}
         {prepinac('ceka', FILTR_TEXTY.ceka, zpravy ? FILTR_VYSVETLENI.cekaZpravy : FILTR_VYSVETLENI.cekaNavrhy, pocty?.ceka)}
         {zpravy && prepinac('email', FILTR_TEXTY.email, FILTR_VYSVETLENI.email, pocty?.email)}

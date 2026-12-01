@@ -13,6 +13,9 @@
  * ⚠ Migrace 099 (Albert 1. 12. 2026: super klient patří tomu, kdo ho označil): filtr „Jen moji klienti a mých volajících“ bere muj
  * u každé položky (super klient vlastníkovi, obyčejný klient super adminovi svého Volajícího) a karta super klienta má řádek
  * „Super klient: <vlastník> (označil/a …) · Volal(a): …“ (vlastnikRadek); barva klienta (stav) zůstává.
+ * ⚠ Migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … each Pavel and Mikuláš can filter out only their super
+ * clients, but also Pavel should be able to filter out Mikuláš's super clients and vice versa“): vedle „Jen moji“ filtry „Super
+ * klienti: <vlastník>“ a „Bez vlastníka“ (vlastniciNavrhu, sv= v adrese); řádek „Super klient: bez vlastníka (označil/a …)“.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -28,7 +31,9 @@ import { poradiKaret, vlastnikRadek } from '../superKlient';
 import { ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
-import { filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, poctyNavrhu, type FiltrZprav } from '../zpravyFiltr';
+import {
+  filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
+} from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
   const session = useSession();
@@ -50,7 +55,12 @@ export default function KeSchvaleniPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // 097: filtr „Jen moji …“ jen se serverem, který posílá muj_super_klient (od 099 muj; výchozí zapnutý)
   const moje = mojeDostupne(vsechny);
-  const filtr = useMemo(() => filtrZAdresy(searchParams, { email: false, moje }), [searchParams, moje]);
+  // 099 večer (Albert 1. 12. 2026: Pavel i Mikuláš si vyfiltrují svoje super klienty i ty druhého): vlastníci z karet
+  const vlastnici = useMemo(() => vlastniciNavrhu(vsechny), [vsechny]);
+  const filtr = useMemo(
+    () => filtrZAdresy(searchParams, { email: false, moje, vlastnik: vlastnici.dostupne }),
+    [searchParams, moje, vlastnici.dostupne]
+  );
   const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje }), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
   return (
@@ -69,6 +79,7 @@ export default function KeSchvaleniPage() {
           zobrazeno={karty.length}
           celkem={vsechny.length}
           mojeDostupne={moje}
+          vlastnici={vlastnici}
         />
       )}
       <ErrorBox>{chyba}</ErrorBox>

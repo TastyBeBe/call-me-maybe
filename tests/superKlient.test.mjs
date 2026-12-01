@@ -207,7 +207,8 @@ over('s5a', /const vlastnik = detailVlastnik\(d\);/.test(wnmSrc) && /\{vlastnik 
 over('s5b', /const vlastnik = vlastnikRadek\(p\.super_klient\);/.test(ksSrc) && /data-super-vlastnik>\s*\{vlastnik\}/.test(ksSrc),
   'karta Ke schválení ukáže vlastníka super klienta a kdo volal první');
 d = await mockApi.superKlientDetail('demo-1-test', 95);
-over('s5c', S.detailVlastnik(d) === 'Super klient: Albert (označil/a Petra) · Volal(a): Petra', 'DEMO: super klient 95 Albertův, označila a volala Petra', S.detailVlastnik(d));
+over('s5c', S.detailVlastnik(d) === 'Super klient: bez vlastníka (označil/a Petra) · Volal(a): Petra',
+  'DEMO: super klient 95 (označila a volala Albertova Volající Petra) je bez vlastníka (099 večer: „No super clients are under me“)', S.detailVlastnik(d));
 d = await mockApi.superKlientDetail(P, 95);
 over('s5d', d.viditelne === false || !('volal_prvni' in d), 'Volající nedostane, kdo volal první (hovory kolegů, 045)', JSON.stringify(d));
 

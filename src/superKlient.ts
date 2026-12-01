@@ -72,14 +72,20 @@ export function odznakText(o: Pick<SuperKlientOdznak, 'chce_nahled'> | null | un
  * (Volající svému super adminovi). Prázdný řetězec bez vlastníka (server bez 099 ho nepošle). Barvu klienta (stav) nemění nic.
  */
 export const SUPER_KLIENT_RADEK = 'Super klient';
+/** ⚠ Migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … you should just ask me under whom he is“): super klient
+ *  bez vlastníka (označil ho Albert nebo jeho Volající) má v řádku „Super klient: bez vlastníka (označil/a …)“. */
+export const BEZ_VLASTNIKA = 'bez vlastníka';
+const maKlic = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 export function vlastnikRadek(v: { vlastnik?: string | null; oznacil?: string | null; volal_prvni?: string | null } | null | undefined): string {
-  if (!v || !v.vlastnik) return '';
-  return `${SUPER_KLIENT_RADEK}: ${v.vlastnik}${v.oznacil ? ` (označil/a ${v.oznacil})` : ''}${v.volal_prvni ? ` · Volal(a): ${v.volal_prvni}` : ''}`;
+  // bez klíče vlastnik (server bez 099) řádek není; vlastnik null = super klient bez vlastníka (server 099 večer)
+  if (!v || !maKlic(v, 'vlastnik') || v.vlastnik === undefined) return '';
+  return `${SUPER_KLIENT_RADEK}: ${v.vlastnik || BEZ_VLASTNIKA}${v.oznacil ? ` (označil/a ${v.oznacil})` : ''}${v.volal_prvni ? ` · Volal(a): ${v.volal_prvni}` : ''}`;
 }
-/** Detail Web na míru od serveru s 099 (super admin dostane klíč volal_prvni, i prázdný): vlastník je kdo označil, ne nadřízený volajícího. */
-export function detailVlastnik(d: Pick<SuperKlientDetail, 'oznacen' | 'odpovedny' | 'oznacil' | 'volal_prvni'> | null | undefined): string {
-  if (!d || !d.oznacen || !Object.prototype.hasOwnProperty.call(d, 'volal_prvni')) return '';
-  return vlastnikRadek({ vlastnik: d.odpovedny, oznacil: d.oznacil, volal_prvni: d.volal_prvni });
+/** Detail Web na míru od serveru s 099 (super admin dostane klíč volal_prvni, i prázdný): vlastník je kdo označil, ne nadřízený volajícího.
+ *  Od 099 večer bere vlastnik (null = bez vlastníka; odpovedny je pak Albert, který jen schvaluje); bez klíče vlastnik odpovedny. */
+export function detailVlastnik(d: Pick<SuperKlientDetail, 'oznacen' | 'odpovedny' | 'vlastnik' | 'oznacil' | 'volal_prvni'> | null | undefined): string {
+  if (!d || !d.oznacen || !maKlic(d, 'volal_prvni')) return '';
+  return vlastnikRadek({ vlastnik: maKlic(d, 'vlastnik') ? (d.vlastnik ?? null) : (d.odpovedny ?? null), oznacil: d.oznacil, volal_prvni: d.volal_prvni });
 }
 
 /** Pořadí karet na stránce Ke schválení: super klienti napřed, pak čekající, pak nejstarší. */

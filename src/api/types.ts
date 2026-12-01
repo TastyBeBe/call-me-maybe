@@ -594,6 +594,11 @@ export interface SuperKlientDetail {
    *  NAHRAZUJE „nadřízený volajícího, volající super admin, jinak Albert“ (086). */
   odpovedny?: string | null;
   odpovedny_id?: number | null;
+  /** ⚠ migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … Even if I mark someone, you should just ask me under
+   *  whom he is“): skutečný vlastník super klienta (kdo ho označil, Volající svému super adminovi); null = BEZ VLASTNÍKA (označil
+   *  Albert nebo jeho Volající: živá session se Alberta zeptá, do té doby schvaluje Albert = odpovedny). Server bez něj klíč nemá. */
+  vlastnik?: string | null;
+  vlastnik_id?: number | null;
   kontrola_zapnuta?: boolean;
   schvalovatel?: string | null;
   pozastaveno?: boolean;
@@ -624,7 +629,9 @@ export interface KeSchvaleniPolozka {
   navrh: NavrhKeKontrole;
   super_klient: {
     chce_nahled: boolean; faze: SuperKlientFaze; faze_text: string;
-    /** migrace 099: komu super klient patří (kdo ho označil, Volající svému super adminovi), kdo ho označil, kdo mu volal první */
+    /** migrace 099: komu super klient patří (kdo ho označil, Volající svému super adminovi), kdo ho označil, kdo mu volal první.
+     *  ⚠ Večer 1. 12. 2026: vlastnik null = BEZ VLASTNÍKA (Albert vlastníkem není); podle vlastnik kreslí stránka filtry
+     *  „Super klienti: <vlastník>“ a „Bez vlastníka“. Server bez 099 klíč nemá. */
     vlastnik?: string | null; oznacil?: string | null; volal_prvni?: string | null;
   } | null;
   /** migrace 097: super klient přihlášeného (označil ho on nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel);
