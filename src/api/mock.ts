@@ -5911,19 +5911,23 @@ function duvodyRadky(): { id: number; kontakt_id: number; faze: FazeOdmitnuti; d
    (kontrola 332) ---- */
 export const KANALY_POPIS = 'Kohorta trychtýře po návrhu (první návrh v období). V řádku je každý klient jednou; v různých řádcích může být víckrát (třeba odpověděl a potom odmítl).';
 export const RADKY_KANALU: { klic: RadekKanalu['klic']; nazev: string; pravidlo: string }[] = [
-  { klic: 'odpovedel', nazev: 'Odpověděli', pravidlo: 'Rozhoduje první odpověď po návrhu: e-mail od klienta, nebo hovor s výsledkem „Chce web“, „Nechce web“ či „Nechce, abychom ho kontaktovali“ (co bylo dřív). „Mluvili jsme“ a „Nic z toho výše“ odpověď nejsou.' },
+  { klic: 'odpovedel', nazev: 'Odpověděli', pravidlo: 'Rozhoduje první odpověď po návrhu: e-mail od klienta, nebo hovor, při kterém to klient zvedl (výsledek „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“, „Mluvili jsme“ nebo „Nic z toho výše“), podle toho, co bylo dřív. „Nedovolal/a jsem se“ odpověď není.' },
   { klic: 'odmitl', nazev: 'Odmítli', pravidlo: 'Klient sám odmítl (hovor, důvod, stav Odmítnuto nebo Nekontaktovat; samotná nabídka za polovinu ne). Telefonem = řekl to volajícímu („Nechce web“, „Nechce, abychom ho kontaktovali“). E-mailem = jinak, když nám napsal dřív, než se odmítnutí zapsalo. Jinak kanál nezjištěn.' },
   { klic: 'prijal', nazev: 'Přijali', pravidlo: 'Při hovoru řekl „Chce web“, nebo web schválil (prodej). Telefonem = „Chce web“ dřív, než web schválil. E-mailem = schválil a předtím nám po návrhu napsal. Jinak kanál nezjištěn.' },
 ];
 export const BUNKY_KANALU: { kanal: KanalPoNavrhu; nazev: string }[] = [
   { kanal: 'email', nazev: 'E-mailem' }, { kanal: 'telefon', nazev: 'Telefonem' }, { kanal: 'nezjisteno', nazev: 'Kanál nezjištěn' },
 ];
-/** Výsledky dovolání, které jsou odpověď klienta (090 chce_web, 096 i nechce a nekontaktovat); mluvili, jine a nedovolano ne. */
-const DOVOLANI_ODPOVED: VysledekDovolani[] = ['chce_web', 'nechce', 'nekontaktovat'];
+/**
+ * Výsledky dovolání, které jsou odpověď klienta (090 chce_web, 096 i nechce a nekontaktovat; ⚠ od 1. 12. 2026 večer i mluvili a jine,
+ * Albert: „if the person who was calling the client uses any of these two options … that means that the client picked up“); jen
+ * nedovolano ne. Poznámka se nečte (výsledek je první slovo). NAHRAZUJE „mluvili, jine a nedovolano ne“.
+ */
+const DOVOLANI_ODPOVED: VysledekDovolani[] = ['chce_web', 'nechce', 'nekontaktovat', 'mluvili', 'jine'];
 const nejdriv = (casy: (string | null | undefined)[]): string | null => casy.filter((t): t is string => !!t).sort()[0] ?? null;
 /**
- * Časy po návrhu do k_datu (app_prehled_navrhy od 096): první odpověď telefonem (dovolání chce_web, nechce, nekontaktovat; hovor
- * s výsledkem jiným než nedovolano), první odpověď e-mailem (lidská příchozí zpráva s jasnou vazbou, když Gmail čas návrhu pokrývá,
+ * Časy po návrhu do k_datu (app_prehled_navrhy od 096): první odpověď telefonem (dovolání chce_web, nechce, nekontaktovat, od
+ * 1. 12. 2026 večer i mluvili a jine; hovor s výsledkem jiným než nedovolano), první odpověď e-mailem (lidská příchozí zpráva s jasnou vazbou, když Gmail čas návrhu pokrývá,
  * jinak živě last_client_reply_at), první odmítnutí telefonem (dovolání nechce nebo nekontaktovat, hovor odmitnuto) a první
  * „Chce web“.
  */

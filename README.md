@@ -1545,12 +1545,15 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   pomlčka, odpověď má kanál vždy) a v patičce Celkem (čtyři sloupce se vejdou i na telefon 390 px); každé číslo otevře řádky (proklik
   `po_navrhu` s krokem `odpovedel`, `odmitl` nebo `prijal` a `kanal`); pod tabulkou pravidla ze serveru. Stejná kohorta a filtry jako graf (první návrh v období, lidé podle atribuce, segment,
   obor, kraj). Data z `prehled_trychtyr` (`po_navrhu.kanaly`, jen super admin); server bez 096 je nepošle a tabulka není.
-- **Pravidla (server, `app_prehled_po_navrhu`):** Odpověděli = kanál PRVNÍ odpovědi (e-mail od klienta, nebo hovor s výsledkem „Chce
-  web“, „Nechce web“, „Nechce, abychom ho kontaktovali“; „Mluvili jsme“ a „Nic z toho výše“ odpověď nejsou); Odmítli = telefonem, když
+- **Pravidla (server, `app_prehled_po_navrhu`):** Odpověděli = kanál PRVNÍ odpovědi (e-mail od klienta, nebo hovor, při kterém to
+  klient zvedl: „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“ a ⚠ od 1. 12. 2026 večer i „Mluvili jsme“ a „Nic z toho
+  výše“, Albert: „if the person who was calling the client uses any of these two options … that means that the client picked up“;
+  „Nedovolal/a jsem se“ odpověď není; NAHRAZUJE „Mluvili jsme a Nic z toho výše odpověď nejsou“); Odmítli = telefonem, když
   to řekl volajícímu (má přednost), e-mailem, když jinak napsal dřív, než se odmítnutí zapsalo, jinak nezjištěno; Přijali = telefonem,
   když řekl „Chce web“ dřív, než web schválil, e-mailem, když web schválil (prodej) a předtím napsal, jinak nezjištěno. Každý klient
   je v řádku jednou, ve víc řádcích být může.
-- **Mock:** `kanalyKlienta`, `casyPoNavrhu`, `kanalyPoNavrhu` a výsledky dovolání `dovolaniVysledky` (zapisHovor je zapisuje jako
+- **Mock:** `kanalyKlienta`, `casyPoNavrhu` (odpověď telefonem z `DOVOLANI_ODPOVED`: chce_web, nechce, nekontaktovat, od 1. 12. 2026
+  večer i mluvili a jine), `kanalyPoNavrhu` a výsledky dovolání `dovolaniVysledky` (zapisHovor je zapisuje jako
   server události `dovolani`; dvě ukázky dema: „Chce web“ u architekta 303 a „Nechce web“ u klienta 4); krok Odpověděl od 096 jako
   server (s odmítnutím při dovolání a pokrytím Gmailu). Test `tests/prehledkanaly.test.mjs`, e2e blok PK (1280 a 390 px, snímky do
   E2E_SNIMKY).
