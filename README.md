@@ -1373,6 +1373,11 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
   přeplánování se nepočítá. Vlastní karta a naplánovaný hovor jsou dál první, chaty jdou náhodně jako dřív (NAHRAZUJE
   u architektů „náhodně“). Demo mock totéž (`maVlastniWeb`, `vrstvaFronty` v `src/api/mock.ts`), `npm test` blok F
   (volani.test.mjs), kontrola 214 repozitáře automatizace.
+- ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) platí pořadí 054 jen s vypnutým přepínačem
+  `fronta_podle_webu`; se zapnutým (výchozí) jdou architekti i niky oborů ve vrstvách podle hodnocení webu (1 bez webu, F, E
+  a D; 2 B, C a web bez známky; 3 A; 90/10, prázdná vrstva nic nezastaví). DEMO zrcadlí server (`poradiKarty`, `klicFronty`,
+  `nastavFrontuPodleWebuDemo`, test `tests/hodnocenifronta.test.mjs`); Statistiky mají pro super admina blok „Úspěšnost podle
+  hodnocení webu“ (`statistikyHodnoceniWebu`, server bez 101 = hláška `BEZ_101_HODNOCENI`).
 - Karta architekta: jméno (jinak studio), studio, telefon, e-mail, město, web a „obrat“
   (⚠ odkud máme číslo už ne: migrace 043, Albert 19. 10. 2026). IČO architekta volající nevidí (Albert 3. 10. 2026, migrace 037; ⚠ od 042
   role `caller` není a Volající = `admin` IČO vidí, viz níž):

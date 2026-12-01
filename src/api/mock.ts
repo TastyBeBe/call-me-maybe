@@ -151,6 +151,10 @@ import type {
   VysledekHovoru,
   ZajemPocty,
   ZajemPodleVolajicich,
+  HodnoceniKategorie,
+  HodnoceniPocty,
+  HodnoceniRadek,
+  StatistikyHodnoceniWebu,
   ZajemRadek,
   ZapisHovoruVysledek,
   ZobrazenyStav,
@@ -2683,6 +2687,83 @@ export function poradiFronty(segment: string, priorita: number | null | undefine
   if (!jeOborMock(segment)) return 0;
   const skupina = priorita === 1 || priorita === 2 || priorita === 3 ? 0 : priorita === 4 ? 1 : priorita === 5 && hodnoceni === 'A' ? 4 : priorita === 5 ? 3 : 2;
   return skupina * 2 + (nedovolani >= 2 ? 1 : 0);
+}
+
+/**
+ * fronta_podle_webu (db/migration_101_fronta_podle_webu.sql, Albert 1. 12. 2026): přepínač řazení fronty podle hodnocení
+ * webu ve vrstvách 90/10 pro rodinu architekt a obor (všechny niky); jako server výchozí zapnuto s podílem boční vrstvy 0,1.
+ * Vypnutý = přesně pořadí před 101 (vrstvaFronty u architektů, poradiFronty u nik). Testy ho mění nastavFrontuPodleWebuDemo.
+ */
+const frontaPodleWebuMock: Record<'architekt' | 'obor', { zapnuto: boolean; podil_bocni: number }> = {
+  architekt: { zapnuto: true, podil_bocni: 0.1 },
+  obor: { zapnuto: true, podil_bocni: 0.1 },
+};
+export function nastavFrontuPodleWebuDemo(rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni = 0.1): void {
+  frontaPodleWebuMock[rodina] = { zapnuto, podil_bocni: podilBocni };
+}
+
+/** Pole kontaktu, která čte vrstva fronty (fronta_vrstva_webu). */
+type KontaktFronty = {
+  web?: string | null;
+  ma_web?: string | null;
+  web_stav?: string | null;
+  web_hodnoceni?: string | null;
+  web_priorita?: number | null;
+};
+
+/**
+ * fronta_vrstva_webu (migrace 101): vrstva kontaktu podle hodnocení webu. Architekt 1 = bez vlastního webu (maVlastniWeb),
+ * stav webu zaparkovany, jiny_web nebo nenacten, nebo známka D, E či F; 3 = A; jinak 2 (B, C, web bez známky). Nika oboru
+ * 1 = priorita 1, 2 nebo 3, nebo známka D, E či F; 3 = A; jinak 2. Chata 0. Musí zůstat shodné se serverem (kontrola 350).
+ */
+export function vrstvaWebu(segment: string, c: KontaktFronty): number {
+  const h = c.web_hodnoceni ?? null;
+  if (segment === 'architekt') {
+    if (!maVlastniWeb(c.web, c.ma_web) || ['zaparkovany', 'jiny_web', 'nenacten'].includes(c.web_stav ?? '') || ['D', 'E', 'F'].includes(h ?? '')) return 1;
+    return h === 'A' ? 3 : 2;
+  }
+  if (jeOborMock(segment)) {
+    if ([1, 2, 3].includes(c.web_priorita ?? 0) || ['D', 'E', 'F'].includes(h ?? '')) return 1;
+    return h === 'A' ? 3 : 2;
+  }
+  return 0;
+}
+
+/**
+ * fronta_poradi_vrstev (migrace 101): pořadí vrstev pro jednu kartu. Vrstva 1 má kandidáty: [1, 2, 3], boční hod [2, 1, 3];
+ * jinak vrstva 2: [2, 3, 1], boční [3, 2, 1]; jinak [3, 2, 1]. Musí zůstat shodné se serverem (kontrola 350).
+ */
+export function poradiVrstev(t1: boolean, t2: boolean, bocni: boolean): number[] {
+  if (t1) return bocni ? [2, 1, 3] : [1, 2, 3];
+  if (t2) return bocni ? [3, 2, 1] : [2, 3, 1];
+  return [3, 2, 1];
+}
+
+/**
+ * fronta_poradi_karty (migrace 101): pořadí vrstev pro kartu z kandidátů průchodu (pool) a jednoho hodu (0 až 1); null =
+ * segment bez hodnocení (chata) nebo vypnutý přepínač rodiny (pak dřívější pořadí).
+ */
+export function poradiKarty(segment: string, pool: KontaktFronty[], hod: number): number[] | null {
+  const rodina = segment === 'architekt' ? 'architekt' : jeOborMock(segment) ? 'obor' : null;
+  if (!rodina || !frontaPodleWebuMock[rodina].zapnuto) return null;
+  const t1 = pool.some((c) => vrstvaWebu(segment, c) === 1);
+  const t2 = !t1 && pool.some((c) => vrstvaWebu(segment, c) === 2);
+  return poradiVrstev(t1, t2, hod < frontaPodleWebuMock[rodina].podil_bocni);
+}
+
+/**
+ * Klíč pořadí v průchodech 1 a 2 next_contact (migrace 101, výraz ORDER BY): s pořadím vrstev 2 × pozice vrstvy kontaktu
+ * + 1 za dvě a víc nedovolání (prázdná vrstva nic nezastaví), bez něj přesně dřív: architekt vrstvaFronty (054), nika
+ * poradiFronty (R7), chata 0. Menší napřed, v něm náhodně. Musí zůstat shodné se serverem (kontroly 214, 255 a 350).
+ */
+export function klicFronty(segment: string, c: KontaktFronty, poradi: number[] | null, nedovolani: number): number {
+  if (poradi) {
+    const i = poradi.indexOf(vrstvaWebu(segment, c));
+    return 2 * (i < 0 ? 4 : i + 1) + (nedovolani >= 2 ? 1 : 0);
+  }
+  if (segment === 'architekt') return vrstvaFronty(segment, c.web, c.ma_web, nedovolani);
+  if (jeOborMock(segment)) return poradiFronty(segment, c.web_priorita, c.web_hodnoceni, nedovolani);
+  return 0;
 }
 
 export function cenaNezadanaMock(p: string | null | undefined): boolean {
@@ -7466,17 +7547,17 @@ const mockApiZaklad: Api = {
     // Migrace 054 (Albert 25. 10. 2026): v každém průchodu napřed nejnižší vrstva (vrstvaFronty: architekt bez webu
     // s méně než 2 nedovoláními, pak s webem, pak bez webu po 2 a víc nedovoláních), v ní náhodně; u chat vždy vrstva 0,
     // tedy náhodně jako dřív.
+    // ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) jeden klíč jako ORDER BY serveru: pořadí
+    // vrstev pro kartu z kandidátů průchodu a jednoho hodu (poradiKarty), klíč klicFronty (s vypnutým přepínačem a u chat
+    // přesně vrstvaFronty 054 a poradiFronty R7), nejmenší napřed, v něm náhodně. NAHRAZUJE dva stupně (vrstva, pak R7).
     const nedovolani = (c: Kontakt) => callLog.filter((l) => l.kontakt_id === c.id && l.outcome === 'nedovolano').length;
     const pick = (pool: Kontakt[]) => {
       if (pool.length === 0) return null;
-      const v = pool.map((c) => vrstvaFronty(segment, c.web, c.ma_web, nedovolani(c)));
+      const poradi = poradiKarty(segment, pool, Math.random());
+      const v = pool.map((c) => klicFronty(segment, c, poradi, nedovolani(c)));
       const nejnizsi = Math.min(...v);
       const z = pool.filter((_, i) => v[i] === nejnizsi);
-      // Od migrace 064 (R7): za vrstvou (beze změny) pořadí niky oboru, v něm náhodně; u chat a architektů vždy 0, takže z2 = z
-      const o = z.map((c) => poradiFronty(segment, c.web_priorita, c.web_hodnoceni, nedovolani(c)));
-      const nejmensi = Math.min(...o);
-      const z2 = z.filter((_, i) => o[i] === nejmensi);
-      return z2[Math.floor(Math.random() * z2.length)];
+      return z[Math.floor(Math.random() * z.length)];
     };
     const next =
       // 1. průchod: dnes na ně nikdo nevolal
@@ -9746,6 +9827,69 @@ const mockApiZaklad: Api = {
       celkem.ceka += p.ceka;
     }
     return { radky, bez_volajiciho: bez, celkem };
+  },
+
+  async statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu> {
+    await delay(100);
+    const me = auth(token);
+    // statistiky_hodnoceni_webu (db/migration_101_fronta_podle_webu.sql): jen super admin jako all_stats (045) a 069
+    if (me.role !== 'super_admin') fail('Statistiky ostatních vidí jen super admin.');
+    const PORADI: HodnoceniKategorie[] = ['bez_webu', 'F', 'E', 'D', 'C', 'B', 'A', 'nenacten', 'nehodnoceno'];
+    // kategorie doslova jako server: architekt bez vlastního webu nebo zaparkovaný či jiný web, firma oboru priorita 1 nebo
+    // stav webu zadny, jen_socialni, zaparkovany, jiny_web či katalog = bez webu; pak nenačtený web, známka A až F, jinak bez známky
+    const kategorie = (seg: string, c: Kontakt): HodnoceniKategorie => {
+      const stav = c.web_stav ?? '';
+      const bez = seg === 'architekt'
+        ? !maVlastniWeb(c.web, c.ma_web) || ['zaparkovany', 'jiny_web'].includes(stav)
+        : c.web_priorita === 1 || ['zadny', 'jen_socialni', 'zaparkovany', 'jiny_web', 'katalog'].includes(stav);
+      if (bez) return 'bez_webu';
+      if (stav === 'nenacten') return 'nenacten';
+      const h = c.web_hodnoceni ?? '';
+      return (['A', 'B', 'C', 'D', 'E', 'F'].includes(h) ? h : 'nehodnoceno') as HodnoceniKategorie;
+    };
+    const nuly = () => ({ kontaktu: 0, volano: 0, dovolano: 0, zajem: 0, zajemDov: 0, navrh: 0, odpovedel: 0, prodano: 0, odmitnuto: 0 });
+    type Soucet = ReturnType<typeof nuly>;
+    const podle = new Map<string, Map<HodnoceniKategorie, Soucet>>();
+    for (const c of kontakty) {
+      const seg = segmentOf(c);
+      if (seg !== 'architekt' && !(jeOborMock(seg) && oborNikyMock.some((n) => n.klic === seg))) continue;
+      const hovory = callLog.filter((l) => l.kontakt_id === c.id);
+      const prodano = PRODANO_STAVY.includes(c.status);
+      const zajem = prodano || (!!c.last_client_reply_at && !STAVY_MIMO_068.includes(c.status));
+      const dovolano = hovory.some((l) => l.outcome !== 'nedovolano');
+      const kat = kategorie(seg, c);
+      const m = podle.get(seg) ?? new Map<HodnoceniKategorie, Soucet>();
+      const p = m.get(kat) ?? nuly();
+      p.kontaktu += 1;
+      if (hovory.length > 0) p.volano += 1;
+      if (dovolano) p.dovolano += 1;
+      if (zajem) p.zajem += 1;
+      if (zajem && dovolano) p.zajemDov += 1;
+      if (c.first_proposal_at) p.navrh += 1;
+      if (c.last_client_reply_at) p.odpovedel += 1;
+      if (prodano) p.prodano += 1;
+      if (c.status === 'odmitnuto') p.odmitnuto += 1;
+      m.set(kat, p);
+      podle.set(seg, m);
+    }
+    const ven = (p: Soucet): HodnoceniPocty => ({
+      kontaktu: p.kontaktu, volano: p.volano, dovolano: p.dovolano, zajem: p.zajem, navrh: p.navrh, odpovedel: p.odpovedel,
+      prodano: p.prodano, odmitnuto: p.odmitnuto,
+      uspesnost: p.dovolano > 0 ? Math.round((1000 * p.zajemDov) / p.dovolano) / 10 : null,
+    });
+    const poradiSeg = (s: string) => (s === 'architekt' ? -1 : oborNikyMock.find((n) => n.klic === s)?.poradi ?? 9999);
+    const segmenty = [...podle.entries()]
+      .sort((a, b) => poradiSeg(a[0]) - poradiSeg(b[0]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([segment, m]) => {
+        const celkem = nuly();
+        const radky: HodnoceniRadek[] = PORADI.filter((k) => m.has(k)).map((k) => {
+          const p = m.get(k)!;
+          for (const pole of Object.keys(celkem) as (keyof Soucet)[]) celkem[pole] += p[pole];
+          return { kategorie: k, ...ven(p) };
+        });
+        return { segment: segment as Segment, radky, celkem: ven(celkem) };
+      });
+    return { kategorie: PORADI, segmenty };
   },
 
   async praceTep(token: string, druh: DruhSignalu, kontaktId: number | null = null): Promise<boolean> {

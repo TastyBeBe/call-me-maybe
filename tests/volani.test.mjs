@@ -47,7 +47,7 @@ let bundle;
     stdin: {
       contents: [
         "export { mockApi, cenaCist, cenaNezadanaMock, maVlastniWeb, vrstvaFronty } from './src/api/mock.ts';",
-        "export { zapniDemoObory, poradiFronty } from './src/api/mock.ts';",
+        "export { zapniDemoObory, poradiFronty, nastavFrontuPodleWebuDemo } from './src/api/mock.ts';",
         "export { supabaseApi } from './src/api/supabase.ts';",
         "export * as uiModul from './src/ui.tsx';",
         "export * as prahaModul from './src/praha.ts';",
@@ -229,7 +229,11 @@ await blok('V', async () => {
 });
 
 /* ---------------- F) fronta architektů: napřed bez vlastního webu (migrace 054, Albert 25. 10. 2026) ---------------- */
+// ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) platí pořadí 054 s vypnutým přepínačem
+// architektů; blok ho vypne a na konci zapne (vrstvy podle webu měří tests/hodnocenifronta.test.mjs). NAHRAZUJE blok
+// bez přepínače (s náhodným bočním hodem by F2 padal v půlce běhů).
 await blok('F', async () => {
+  bundle.nastavFrontuPodleWebuDemo('architekt', false);
   // pomocník = app_kontakt_ma_web na serveru (stejná tabulka jako test 054, 54a)
   const tab = [[null, null, false], ['', '', false], ['   ', ' ', false], [null, 'nemá web', false], [null, 'NEMÁ WEB', false],
     ['', '773126585', false], [null, 'ne', false], [' ', 'nevím', false], ['https://atelier.example.cz', null, true],
@@ -259,10 +263,13 @@ await blok('F', async () => {
   if (druhy) await api.returnContact(honza, druhy.id);
   // chaty: přednost se nepoužije (u chat s webem i bez web náhodně jako dřív); měří se zdroj, náhodu nejde změřit napevno
   const m = readFileSync(join(ROOT, 'src/api/mock.ts'), 'utf8');
+  // ⚠ od migrace 101 jeden klíč klicFronty (s vypnutým přepínačem vrstvaFronty 054); NAHRAZUJE vrstvaFronty přímo v pick
   over('F4', /const nedovolani = \(c: Kontakt\) => callLog\.filter\(\(l\) => l\.kontakt_id === c\.id && l\.outcome === 'nedovolano'\)\.length;/.test(m)
-    && /const v = pool\.map\(\(c\) => vrstvaFronty\(segment, c\.web, c\.ma_web, nedovolani\(c\)\)\);\s*const nejnizsi = Math\.min\(\.\.\.v\);\s*const z = pool\.filter\(\(_, i\) => v\[i\] === nejnizsi\);/.test(m)
+    && /const poradi = poradiKarty\(segment, pool, Math\.random\(\)\);\s*const v = pool\.map\(\(c\) => klicFronty\(segment, c, poradi, nedovolani\(c\)\)\);\s*const nejnizsi = Math\.min\(\.\.\.v\);\s*const z = pool\.filter\(\(_, i\) => v\[i\] === nejnizsi\);/.test(m)
+    && /if \(segment === 'architekt'\) return vrstvaFronty\(segment, c\.web, c\.ma_web, nedovolani\);/.test(m)
     && (m.match(/pick\(callable\.filter/g) ?? []).length === 2,
-    'oba průchody (1 i 2) vybírají přes pick nejnižší vrstvu, nedovolání = řádky callLog s nedovolano');
+    'oba průchody (1 i 2) vybírají přes pick nejnižší klíč (klicFronty, s vypnutým přepínačem vrstvaFronty), nedovolání = řádky callLog s nedovolano');
+  bundle.nastavFrontuPodleWebuDemo('architekt', true);
 });
 
 /* ---------------- M) Moji klienti a čas: formátování ceny, data a času v Praze ---------------- */
@@ -1208,6 +1215,8 @@ await blok('AU', async () => {
 // segment. Blok je poslední: zapnutí ukázkových firem mění demo data.
 const { zapniDemoObory, poradiFronty } = bundle;
 await blok('FO', async () => {
+  // ⚠ od migrace 101: pořadí R7 = vypnutý přepínač oborů (vrstvy podle webu měří tests/hodnocenifronta.test.mjs)
+  bundle.nastavFrontuPodleWebuDemo('obor', false);
   zapniDemoObory(['autoservis', 'stavby']);
   const MIN = 60 * 1000;
   // F1: chata a architekt beze změny

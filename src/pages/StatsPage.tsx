@@ -17,6 +17,7 @@ import {
 } from '../api';
 import { useSession } from '../auth';
 import LidePicker from '../components/LidePicker';
+import HodnoceniWebuStatistiky from '../components/HodnoceniWebuStatistiky';
 import { ArrowLeftIcon, ArrowRightIcon } from '../icons';
 import { VYBER_JA, clovekZ, odkazPrehleduLidi, rozbalVyber, shrnutiVyberu, type Vyber } from '../lide';
 import { dayWord, topDaysFor } from '../pig/progress';
@@ -384,6 +385,8 @@ export default function StatsPage() {
               {volani && <Vydelano v={volani.vydelek} ja={ja} jmeno={shownName} jaSuper={isSuper} />}
               {/* migrace 069 (Albert 15. 11. 2026): klienti se zájmem po volajících, jen super admin (045) */}
               {isSuper && <ZajemVolajicich token={session.token} />}
+              {/* migrace 101 (Albert 1. 12. 2026): úspěšnost podle hodnocení webu, jen super admin (045) */}
+              {isSuper && <HodnoceniWebuStatistiky token={session.token} />}
               {isSuper && <KlientiFunnel token={session.token} />}
             </>
           ) : (

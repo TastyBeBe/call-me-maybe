@@ -46,7 +46,7 @@ let bundle;
     stdin: {
       contents: [
         "export { mockApi, poznamkaBezCizich, poznamkaZpet, jmenoKlic, hlavickaCizi, KLIC_Z, KLIC_NA, bezCislaFaktury } from './src/api/mock.ts';",
-        "export { zapniDemoObory, nastavStavNikyDemo, poradiFronty, KLICE_CIZI } from './src/api/mock.ts';",
+        "export { zapniDemoObory, nastavStavNikyDemo, poradiFronty, KLICE_CIZI, nastavFrontuPodleWebuDemo } from './src/api/mock.ts';",
         "export * as oboryModul from './src/obory.ts';",
         "export * as webFirmyModul from './src/webFirmy.ts';",
         "export * as navodyModul from './src/navody.ts';",
@@ -1560,6 +1560,9 @@ await blok('NK', async () => {
   nastavStavNikyDemo('stavby', 'priprava');
 
   // O7: zapnutý autoservis se smyšlenými firmami: fronta dává napřed priority 1 až 3 (R7)
+  // ⚠ od migrace 101: R7 = vypnutý přepínač oborů (boční hod 10 % by dal i firmu z vrstvy B a C; vrstvy měří
+  // tests/hodnocenifronta.test.mjs)
+  bundle.nastavFrontuPodleWebuDemo('obor', false);
   zapniDemoObory(['autoservis']);
   const nP3 = await api.oborNiky(petra);
   over('NK7', nP3.map((n) => `${n.klic}:${n.smi_volat}`).join() === 'autoservis:true', 'po zapnutí volající dostane jen autoservis a smí ho volat', JSON.stringify(nP3));

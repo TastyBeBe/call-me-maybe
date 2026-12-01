@@ -76,6 +76,7 @@ import type {
   VysledekDovolani,
   ZapisHovoruVysledek,
   ZajemPodleVolajicich,
+  StatistikyHodnoceniWebu,
   ZavolatJinde,
   ZavolatPolozka,
   ZavolatSeznam,
@@ -118,6 +119,9 @@ export const BEZ_068_ODPOVEDEL =
 /** Migrace 069 (Albert 15. 11. 2026): tabulka „Zájem podle volajících“ proti serveru bez 069 (PGRST202). */
 export const BEZ_069_ZAJEM =
   'Tabulku zájmu podle volajících server ještě neumí (chybí na něm migrace 069). Ostatní statistiky fungují dál.';
+/** Migrace 101 (Albert 1. 12. 2026): blok „Úspěšnost podle hodnocení webu“ proti serveru bez 101 (PGRST202). */
+export const BEZ_101_HODNOCENI =
+  'Úspěšnost podle hodnocení webu server ještě neumí (chybí na něm migrace 101). Ostatní statistiky fungují dál.';
 export const BEZ_060_RAZENI = 'Řazení podle mlčení a hvězdy server ještě neumí (chybí na něm migrace 060). Vyber jiné řazení.';
 export const BEZ_060_OZNACENE =
   'Označení k zavolání server ještě neumí (chybí na něm migrace 060). Níž jsou jen klienti s příznakem jako dřív.';
@@ -967,6 +971,16 @@ export const supabaseApi: Api = {
       return await rpc<ZajemPodleVolajicich>('zajem_podle_volajicich', { p_token: token, ...(segment ? { p_segment: segment } : {}) });
     } catch (e) {
       if (neniNaServeru(e)) throw new Error(BEZ_069_ZAJEM);
+      throw e;
+    }
+  },
+
+  async statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu> {
+    // Migrace 101 (Albert 1. 12. 2026): jen super admin (server Volajícímu odmítne); server bez 101 funkci nezná
+    try {
+      return await rpc<StatistikyHodnoceniWebu>('statistiky_hodnoceni_webu', { p_token: token });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_101_HODNOCENI);
       throw e;
     }
   },
