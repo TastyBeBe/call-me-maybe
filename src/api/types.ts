@@ -589,7 +589,9 @@ export interface SuperKlientDetail {
   faze_text?: string | null;
   oznacil?: string | null;
   oznaceno_at?: string | null;
-  /** odpovědný super admin (nadřízený volajícího, volající super admin, jinak Albert) */
+  /** odpovědný super admin = VLASTNÍK super klienta: ⚠ od migrace 099 (Albert 1. 12. 2026) podle toho, kdo klienta označil (super admin
+   *  sám, Volající svému super adminovi, jinak Albert); u neoznačeného kontaktu komu by patřil, kdyby ho přihlášený označil teď.
+   *  NAHRAZUJE „nadřízený volajícího, volající super admin, jinak Albert“ (086). */
   odpovedny?: string | null;
   odpovedny_id?: number | null;
   kontrola_zapnuta?: boolean;
@@ -601,6 +603,8 @@ export interface SuperKlientDetail {
   zadani_prilohy?: string[];
   web_url?: string | null;
   prvni_verze_at?: string | null;
+  /** migrace 099, jen super admin: kdo klientovi volal první (nejstarší hovor, bez hovoru poslední volající); server bez 099 pole nemá */
+  volal_prvni?: string | null;
   /** jen ve výsledku super_klient_nastav */
   prevzeti?: 'beze_zmeny' | 'zapnuto' | 'prevzato' | 'odlozeno_pozastaveno' | 'ponechano';
   zruseno_navrhu?: number;
@@ -618,17 +622,24 @@ export interface SuperKlientOdznak {
 }
 export interface KeSchvaleniPolozka {
   navrh: NavrhKeKontrole;
-  super_klient: { chce_nahled: boolean; faze: SuperKlientFaze; faze_text: string } | null;
+  super_klient: {
+    chce_nahled: boolean; faze: SuperKlientFaze; faze_text: string;
+    /** migrace 099: komu super klient patří (kdo ho označil, Volající svému super adminovi), kdo ho označil, kdo mu volal první */
+    vlastnik?: string | null; oznacil?: string | null; volal_prvni?: string | null;
+  } | null;
   /** migrace 097: super klient přihlášeného (označil ho on nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel);
-   *  u obyčejného klienta false; server bez 097 pole nemá (filtr „Jen moji“ se pak nekreslí) */
+   *  u obyčejného klienta false; server bez 097 pole nemá (filtr „Jen moji“ se pak nekreslí). ⚠ Od 099 = super klient a muj. */
   muj_super_klient?: boolean;
+  /** migrace 099 (Albert 1. 12. 2026): klient přihlášeného pro filtr „Jen moji klienti a mých volajících“: super klient, kterého
+   *  vlastní (kdo ho označil), nebo obyčejný klient, kterému volal on nebo jeho Volající (bez volajícího Albert); server bez 099 pole nemá */
+  muj?: boolean;
   schvalovatel: string | null;
   gmail_thread_id: string | null;
   kontakt: Kontakt;
 }
 export interface KeSchvaleni {
   pocet_ceka: number;
-  /** migrace 097: čekající návrhy výchozího filtru (obyčejní klienti a moji super klienti) */
+  /** migrace 097: čekající návrhy výchozího filtru (obyčejní klienti a moji super klienti); ⚠ od 099 návrhy s muj */
   pocet_moje?: number;
   navrhy: KeSchvaleniPolozka[];
 }

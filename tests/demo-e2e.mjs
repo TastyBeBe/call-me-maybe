@@ -25,6 +25,9 @@
 // 1280 a 390 px, snímky do E2E_SNIMKY).
 // Migrace 093 (Albert 30. 11. 2026): blok KN (odkaz „Upravit a poslat v Gmailu“ na kartě návrhu v Ke schválení, věta pod ním,
 // schválený návrh, Volající bez odkazu; 1280 a 390 px, snímky do E2E_SNIMKY).
+// Migrace 099 (Albert 1. 12. 2026: super klient patří tomu, kdo ho označil): blok SO (řádek „Super klient: … · Volal(a): …“ na kartě
+// Ke schválení a v detailu, filtr „Jen moji klienti a mých volajících“ u Mikuláše a Alberta, Volající bez „Volal(a)“, 1280 a 390 px,
+// snímky do E2E_SNIMKY); blok MK od 099 filtruje i obyčejné klienty podle Volajících.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -5763,7 +5766,7 @@ await blok050('FZ super admin', async () => {
   const kartyPavel = await page.locator('.ke-schvaleni-karta').count();
   over('KS2', kartyPavel >= 1 && (await lk.locator('button.filtr-zprav-moje[aria-pressed="true"]').count()) === 1
     && (await lk.locator('button.filtr-zprav-pavel').count()) === 0 && !/moje=0/.test(await page.evaluate(() => location.hash)),
-    'Ke schválení: výchozí „Jen moji super klienti a mých volajících“ zapnutý, Albert vidí svého super klienta; předvolba Pavel pryč', `${kartyPavel}`);
+    'Ke schválení: výchozí „Jen moji …“ zapnutý (od 099 „Jen moji klienti a mých volajících“), Albert vidí svého super klienta; předvolba Pavel pryč', `${kartyPavel}`);
   await snimek(page, 'ke-schvaleni-filtry-super-admin');
   const pred = (await volani(page)).filter((v) => v.fn === 'kontaktKarta').length;
   await page.locator('.ke-schvaleni-karta .ke-schvaleni-hlava .klient-odkaz').first().click();
@@ -6028,21 +6031,34 @@ await blok050('PL soukromé poznámky', async () => {
 // super klient jiného týmu (95, označila Petra pod Albertem) Mikulášovi zmizí, obyčejný klient (9, schvaluje Albert) zůstane;
 // vypnutí (moje=0) ukáže všechno; pilulka počítá jako výchozí filtr; na telefonu bez posouvání do strany; Albert svého super
 // klienta vidí. E2E_SNIMKY uloží snímky 1280 a 390.
-await blok050('MK jen moji super klienti', async () => {
+// ⚠ Migrace 099 (Albert 1. 12. 2026: „it should only show the clients Pavel called and, or like Pavel marked“): pilulka se jmenuje
+// „Jen moji klienti a mých volajících“ a filtruje i obyčejné klienty podle Volajících: klient 9 (volala Petra, pod Albertem) je
+// Mikulášovi schovaný stejně jako super klient 95; vidí obyčejného klienta Honzy (svého Volajícího). NAHRAZUJE „obyčejný klient
+// zůstane vidět“.
+await blok050('MK jen moji klienti', async () => {
   const m = await novaStranka('mikulas');
   await jdi(m.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 (označila Petra, schvaluje Albert)
   await m.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaObycejny?.(9));
+  const honzuv = await m.page.evaluate(() => {
+    const h = globalThis.__volackaDemoTest;
+    const kid = h.mojeKontaktId?.(3) ?? null;   // první klient Volajícího Honzy (pod Mikulášem)
+    if (kid !== null) h.kontrolaObycejny?.(kid);
+    return kid;
+  });
   await jdi(m.page, '#/zpravy', 400);
   await jdi(m.page, '#/ke-schvaleni', 900);
   const lista = m.page.locator('[data-filtry-zprav="navrhy"]');
   const moje = lista.locator('button.filtr-zprav-moje');
   over('MK1', (await moje.count()) === 1 && (await moje.getAttribute('aria-pressed')) === 'true' && (await lista.locator('button.filtr-zprav-pavel').count()) === 0
-    && /^Jen moji super klienti a mých volajících/.test(txt(await moje.innerText())),
-    'Mikuláš: „Jen moji super klienti a mých volajících“ výchozí zapnutý, předvolba Pavel pryč', txt(await lista.innerText().catch(() => '')));
+    && /^Jen moji klienti a mých volajících/.test(txt(await moje.innerText())),
+    'Mikuláš: „Jen moji klienti a mých volajících“ výchozí zapnutý (099), předvolba Pavel pryč', txt(await lista.innerText().catch(() => '')));
   const cizi = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' });
-  const obycejny = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
-  over('MK2', (await cizi.count()) === 0 && (await obycejny.count()) >= 1 && /Zobrazeno \d+ z \d+\./.test(txt(await lista.innerText())),
-    'super klient jiného týmu schovaný, obyčejný klient vidět; věta „Zobrazeno … z …“', txt(await lista.innerText().catch(() => '')));
+  const ciziObycejny = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
+  const obycejny = m.page.locator('.ke-schvaleni-karta').filter({ hasText: 'Re: Obyčejný klient' });
+  over('MK2', honzuv !== null && (await cizi.count()) === 0 && (await ciziObycejny.count()) === 0 && (await obycejny.count()) >= 1
+    && /Zobrazeno \d+ z \d+\./.test(txt(await lista.innerText())),
+    '099: super klient i obyčejný klient jiného týmu schovaní, obyčejný klient Mikulášova Volajícího vidět; věta „Zobrazeno … z …“',
+    txt(await lista.innerText().catch(() => '')));
   // pilulka se načítá při přihlášení a při návratu do záložky: návrh klienta 9 vznikl až potom, ať se načte znovu
   await m.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await klid(m.page, 400);
@@ -6052,8 +6068,9 @@ await blok050('MK jen moji super klienti', async () => {
   await snimek(m.page, 'ke-schvaleni-jen-moji-1280');
   await moje.click();
   await klid(m.page, 400);
-  over('MK4', /moje=0/.test(await m.page.evaluate(() => location.hash)) && (await cizi.count()) === 1 && (await moje.getAttribute('aria-pressed')) === 'false',
-    'vypnutý filtr (moje=0 v adrese) ukáže i super klienta jiného týmu; schválit ho smí každý super admin (097)');
+  over('MK4', /moje=0/.test(await m.page.evaluate(() => location.hash)) && (await cizi.count()) === 1 && (await ciziObycejny.count()) >= 1
+    && (await moje.getAttribute('aria-pressed')) === 'false',
+    'vypnutý filtr (moje=0 v adrese) ukáže i super klienta a obyčejného klienta jiného týmu; schválit je smí každý super admin (097)');
   over('MK5', (await cizi.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 1, 'Mikuláš u cizího super klienta Schválit a odeslat má (097)');
   await snimek(m.page, 'ke-schvaleni-vse-1280');
   await lista.getByRole('button', { name: 'Zrušit filtry' }).click().catch(() => undefined);
@@ -6071,6 +6088,89 @@ await blok050('MK jen moji super klienti', async () => {
     && (await a.page.locator('[data-filtry-zprav="navrhy"] button.filtr-zprav-moje[aria-pressed="true"]').count()) === 1,
     'Albert s výchozím filtrem svého super klienta (označila jeho Volající Petra) vidí');
   await a.ctx.close();
+});
+
+// Migrace 099 (Albert 1. 12. 2026: „if Mikuláš marks a client a super client, regardless of under whom was the client before, it
+// should be Mikuláš's client. It should still show the original color for that client … But make sure that we can still see who
+// called them in the initial call“): blok SO. Mikuláš označí klienta Albertovy Volající Petry (7, Penzion Šumava): na kartě Ke
+// schválení i v detailu řádek „Super klient: Mikuláš (označil/a Mikuláš) · Volal(a): Petra“, s výchozím filtrem ho vidí Mikuláš,
+// Albert ne (po vypnutí filtru ano); stav klienta (barva) se nemění; Volající Petra vidí, kdo schvaluje, ale řádek „Volal(a)“ ne
+// (hovory kolegů, 045); telefon 390 px bez posouvání do strany. E2E_SNIMKY uloží snímky 1280 a 390.
+await blok050('SO vlastník super klienta', async () => {
+  const RADEK = 'Super klient: Mikuláš (označil/a Mikuláš) · Volal(a): Petra';
+  const oznac = (p) => p.evaluate(() => globalThis.__volackaDemoTest.superOznacZa?.(7, 4, 'Re: Návrh webu podle vašich představ (099)') ?? null);
+  const m = await novaStranka('mikulas');
+  await jdi(m.page, '#/ke-schvaleni', 600);
+  const idN = await oznac(m.page);
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  const karta = m.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  await karta.first().waitFor({ timeout: 5000 }).catch(() => undefined);
+  const radek = txt(await karta.locator('[data-super-vlastnik]').innerText().catch(() => ''));
+  over('SO1', idN !== null && (await karta.count()) === 1 && radek === RADEK
+    && (await m.page.locator('[data-filtry-zprav="navrhy"] button.filtr-zprav-moje[aria-pressed="true"]').count()) === 1,
+    'Mikuláš: s výchozím filtrem vidí super klienta, kterého označil (volala mu Petra), a řádek vlastníka', radek);
+  const meta = txt(await karta.locator('.ke-schvaleni-meta').innerText().catch(() => ''));
+  over('SO2', /schvaluje Mikuláš/.test(meta), 'schvaluje vlastník Mikuláš (kdo označil), ne Albert (nadřízený Petry)', meta);
+  await karta.scrollIntoViewIfNeeded();
+  await klid(m.page, 200);
+  await snimek(m.page, 'super-oznacil-ke-schvaleni-1280');
+  if (SNIMKY) await karta.screenshot({ path: join(SNIMKY, 'super-oznacil-karta-1280.png') });
+  await karta.getByRole('button', { name: 'Profil klienta' }).click();
+  await klid(m.page, 600);
+  const dr = m.page.locator('.drawer .web-na-miru-prepinac');
+  await dr.waitFor({ timeout: 5000 }).catch(() => undefined);
+  const dRadek = txt(await dr.locator('[data-super-vlastnik]').innerText().catch(() => ''));
+  // barva klienta = jeho stav (StatusBadge); označení ho nemění: Penzion Šumava zůstává „zaplaceno“
+  const stav = await m.page.evaluate(() => globalThis.__volackaDemoTest.stav?.()?.kontakty?.find((c) => c.id === 7)?.status ?? null);
+  over('SO3', dRadek === RADEK && stav === 'zaplaceno', 'detail klienta: stejný řádek vlastníka u přepínače Web na míru; stav klienta (barva) zůstal', `${dRadek} | ${stav}`);
+  await dr.scrollIntoViewIfNeeded();
+  await klid(m.page, 200);
+  await snimek(m.page, 'super-oznacil-detail-1280');
+  await m.page.locator('.drawer-close').first().click().catch(() => undefined);
+  await klid(m.page, 300);
+  await m.page.setViewportSize({ width: 390, height: 844 });
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 800);
+  const w = await m.page.evaluate(() => document.documentElement.scrollWidth);
+  const k390 = m.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  over('SO4', w <= 390 && txt(await k390.locator('[data-super-vlastnik]').innerText().catch(() => '')) === RADEK,
+    'telefon 390 px: řádek vlastníka na kartě, bez posouvání do strany', `scrollWidth ${w}`);
+  await k390.scrollIntoViewIfNeeded().catch(() => undefined);
+  await klid(m.page, 200);
+  await snimek(m.page, 'super-oznacil-ke-schvaleni-390');
+  if (SNIMKY) await k390.screenshot({ path: join(SNIMKY, 'super-oznacil-karta-390.png') }).catch(() => undefined);
+  await m.ctx.close();
+  // Albert (nadřízený Petry): s výchozím filtrem karta není, po vypnutí je a nese stejný řádek
+  const a = await novaStranka('admin');
+  await jdi(a.page, '#/ke-schvaleni', 600);
+  await oznac(a.page);
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni', 900);
+  const ka = a.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  over('SO5', (await ka.count()) === 0 && (await a.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' }).count()) === 1,
+    'Albert: s výchozím filtrem Mikulášova super klienta nevidí (i když mu volala jeho Petra), svého (95) ano');
+  await snimek(a.page, 'super-oznacil-albert-jen-moji-1280');
+  await a.page.locator('[data-filtry-zprav="navrhy"] button.filtr-zprav-moje').click();
+  await klid(a.page, 400);
+  over('SO6', (await ka.count()) === 1 && txt(await ka.locator('[data-super-vlastnik]').innerText().catch(() => '')) === RADEK
+    && (await ka.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 1,
+    'Albert po vypnutí filtru kartu vidí s řádkem vlastníka a smí ji schválit (097)');
+  await a.ctx.close();
+  // Volající Petra (její klient): přepínač ukáže, kdo schvaluje, řádek „Volal(a)“ ne
+  const v = await novaStranka('petra');
+  await jdi(v.page, '#/moji', 600);
+  await oznac(v.page);
+  await jdi(v.page, '#/zpravy', 300);
+  await jdi(v.page, '#/moji', 800);
+  await v.page.locator('table tbody tr', { hasText: 'Penzion Šumava' }).first().click(KRATKE).catch(() => undefined);
+  await klid(v.page, 600);
+  const vp = v.page.locator('.drawer .web-na-miru-prepinac');
+  await vp.waitFor({ timeout: 5000 }).catch(() => undefined);
+  const vt = txt(await vp.innerText().catch(() => ''));
+  over('SO7', /schvaluje Mikuláš/.test(vt) && (await vp.locator('[data-super-vlastnik]').count()) === 0 && !/Volal\(a\)/.test(vt),
+    'Volající: vidí, že e-maily schvaluje Mikuláš, ale ne, kdo klientovi volal první (hovory kolegů, 045)', vt);
+  await v.ctx.close();
 });
 
 // Migrace 093 (Albert 30. 11. 2026: „…in the for approval section … there should be the link for the draft for the email the

@@ -1788,8 +1788,9 @@ function ulozDemoNavrh(kid: number, predmet: string, telo: string): number | nul
 
 /* ---- super klienti, web na míru (migrace 086, Albert 27. 11. 2026) ----
    Stejná pravidla jako db/migration_086_super_klienti.sql: označí Volající svého klienta nebo kartu, kterou právě volá, a super
-   admin kohokoli; kontrola odpovědí se zapne se schvalovatelem = odpovědný super admin (nadřízený volajícího, volající super
-   admin, jinak Albert) a odškrtnout ji nejde, dokud je klient označený; Ke schválení vidí jen super admin. DEMO má jednoho
+   admin kohokoli; kontrola odpovědí se zapne se schvalovatelem = odpovědný super admin (⚠ od migrace 099 VLASTNÍK = kdo klienta
+   označil: super admin sám, Volající svému super adminovi, jinak Albert; NAHRAZUJE „nadřízený volajícího, volající super admin,
+   jinak Albert“) a odškrtnout ji nejde, dokud je klient označený; Ke schválení vidí jen super admin. DEMO má jednoho
    super klienta (Petřin kontakt 95, „nechce náš náhled“, zadání přijato) s čekajícím návrhem e-mailu. */
 interface MockSuperKlient {
   chce_nahled: boolean;
@@ -1814,26 +1815,52 @@ function superSmiOznacit(u: MockUser, kid: number): boolean {
   const c = kontakty.find((x) => x.id === kid);
   return canEdit(u, kid) || (!!c && c.lock_by !== null && c.lock_by === u.id);
 }
-function superOdpovedny(kid: number, volajici: MockUser | null): MockUser {
-  const c = kontakty.find((x) => x.id === kid);
-  const jm = volajici?.display_name ?? c?.last_caller ?? null;
-  const v = jm ? users.find((x) => x.display_name === jm) : undefined;
-  if (v && v.role === 'super_admin' && v.active) return v;
-  const m = v && v.manager_id !== null ? users.find((x) => x.id === v.manager_id) : undefined;
-  if (m && m.role === 'super_admin' && m.active) return m;
-  return users.find((x) => x.id === 1) as MockUser;
+/** super_klient_vlastnik_z (migrace 099): super admin sám, Volající svému super adminovi (první aktivní nahoru po manager_id), jinak Albert. */
+function superVlastnikZ(u: MockUser | undefined): MockUser {
+  let x = u;
+  const videno = new Set<number>();
+  while (x && !videno.has(x.id) && videno.size < 50) {
+    if (x.role === 'super_admin' && x.active) return x;
+    videno.add(x.id);
+    const mid = x.manager_id;
+    x = mid !== null ? users.find((y) => y.id === mid) : undefined;
+  }
+  return users.find((y) => y.id === 1) as MockUser;
 }
 /**
- * ke_schvaleni_muj (migrace 097, Albert 30. 11. 2026 noc, balíček N1): super klient přihlášeného super admina = označil ho on nebo
- * jeho Volající (manager_id), je jeho odpovědný super admin (superOdpovedny) nebo schvalovatel (kontrola odpovědí zapnul on).
+ * super_klient_odpovedny: ⚠ od migrace 099 (Albert 1. 12. 2026: „if Mikuláš marks a client a super client, regardless of under whom
+ * was the client before, it should be Mikuláš's client“) vlastník = podle toho, kdo klienta označil; u neoznačeného kontaktu náhled
+ * pro `volajici` (přihlášený: super admin on sám, Volající jeho super admin). NAHRAZUJE „nadřízený posledního volajícího“ (086).
+ */
+function superOdpovedny(kid: number, volajici: MockUser | null): MockUser {
+  const s = superKlienti.get(kid);
+  if (s) return superVlastnikZ(users.find((x) => x.display_name === s.oznacil));
+  return superVlastnikZ(volajici ?? undefined);
+}
+/** super_klient_volal_prvni (migrace 099): kdo klientovi volal první (nejstarší hovor), bez hovoru poslední volající. */
+function superVolalPrvni(kid: number): string | null {
+  const prvni = callLog.filter((r) => r.kontakt_id === kid).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)[0];
+  const u = prvni ? users.find((x) => x.id === prvni.user_id) : undefined;
+  return u?.display_name ?? kontakty.find((x) => x.id === kid)?.last_caller ?? null;
+}
+/**
+ * ke_schvaleni_muj: ⚠ od migrace 099 (Albert 1. 12. 2026: „it should only show the clients Pavel called and, or like Pavel
+ * marked“) super klient jen vlastníkovi (kdo ho označil, superOdpovedny), obyčejný klient super adminovi svého Volajícího
+ * (last_caller nebo hovor, superVlastnikZ), bez volajícího Albertovi. NAHRAZUJE 097 (označil on nebo jeho Volající, odpovědný,
+ * schvalovatel; obyčejný klient false = vidět všem).
  */
 function keSchvaleniMuj(user: MockUser, kid: number): boolean {
   if (user.role !== 'super_admin') return false;
   const s = superKlienti.get(kid);
-  if (!s) return false;
-  const o = users.find((u) => u.display_name === s.oznacil);
-  if (o && (o.id === user.id || o.manager_id === user.id)) return true;
-  if (kontrolaZapnuta.get(kid)?.zapnul_id === user.id) return true;
+  if (!s) {
+    const c = kontakty.find((x) => x.id === kid);
+    const volajici = new Set<number>();
+    const lc = c?.last_caller ? users.find((x) => x.display_name === c.last_caller) : undefined;
+    if (lc) volajici.add(lc.id);
+    for (const r of callLog) if (r.kontakt_id === kid) volajici.add(r.user_id);
+    if (volajici.size === 0) return user.id === 1;
+    return [...volajici].some((id) => superVlastnikZ(users.find((x) => x.id === id)).id === user.id);
+  }
   return superOdpovedny(kid, null).id === user.id;
 }
 /** Ukázka pro DEMO: jeden super klient s čekajícím návrhem (založí se při prvním dotazu na Web na míru nebo kontrolu). */
@@ -1865,7 +1892,7 @@ function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
   if (!sa && !smi) return { kontakt_id: kid, viditelne: false, smi_menit: false };
   const s = superKlienti.get(kid);
   const ko = kontrolaZapnuta.get(kid) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
-  const odp = superOdpovedny(kid, u.role === 'admin' ? u : null);
+  const odp = superOdpovedny(kid, u);   // 099: označeného vlastní, kdo ho označil; neoznačený = náhled pro přihlášeného
   const d: SuperKlientDetail = {
     kontakt_id: kid, viditelne: true, smi_menit: smi, oznacen: !!s, chce_nahled: s ? s.chce_nahled : null,
     faze: s ? s.faze : null, faze_text: s ? SUPER_FAZE_TEXT[s.faze] : null, oznacil: s ? oznacilPro(u, s.oznacil) : null,
@@ -1874,7 +1901,7 @@ function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
   };
   if (sa) {
     Object.assign(d, { zadani_shrnuti: s ? s.zadani_shrnuti : null, zadani_at: s ? s.zadani_at : null, zadani_prilohy: [],
-                       web_url: s ? s.web_url : null, prvni_verze_at: null });
+                       web_url: s ? s.web_url : null, prvni_verze_at: null, volal_prvni: superVolalPrvni(kid) });   // 099
   }
   return d;
 }
@@ -9062,7 +9089,7 @@ const mockApiZaklad: Api = {
       s.chce_nahled = chceNahled;
       if (!chceNahled) zrusSablonu();
     }
-    const odp = superOdpovedny(kontaktId, user.role === 'admin' ? user : null);
+    const odp = superOdpovedny(kontaktId, user);   // 099: vlastník = kdo klienta označil (uložení znovu ho nemění)
     const ko = kontrolaZapnuta.get(kontaktId) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
     if (!ko) {
       kontrolaZapnuta.set(kontaktId, { zapnul_id: odp.id, zapnul_jmeno: odp.display_name, zapnuto_at: now(),
@@ -9086,10 +9113,15 @@ const mockApiZaklad: Api = {
       const c = kontakty.find((x) => x.id === n.kontakt_id);
       if (!c) continue;
       const s = superKlienti.get(n.kontakt_id);
+      const muj = keSchvaleniMuj(user, n.kontakt_id);
       navrhy.push({
         navrh: navrhVen(n, true),
-        super_klient: s ? { chce_nahled: s.chce_nahled, faze: s.faze, faze_text: SUPER_FAZE_TEXT[s.faze] } : null,
-        muj_super_klient: !!s && keSchvaleniMuj(user, n.kontakt_id),   // 097
+        super_klient: s ? { chce_nahled: s.chce_nahled, faze: s.faze, faze_text: SUPER_FAZE_TEXT[s.faze],
+                            // 099: komu patří (kdo ho označil), kdo ho označil a kdo mu volal první
+                            vlastnik: superOdpovedny(n.kontakt_id, null).display_name, oznacil: s.oznacil,
+                            volal_prvni: superVolalPrvni(n.kontakt_id) } : null,
+        muj_super_klient: !!s && muj,   // 097 (od 099 super klient a muj)
+        muj,                            // 099: filtr „Jen moji klienti a mých volajících“ u každé položky
         schvalovatel: kontrolaZapnuta.get(n.kontakt_id)?.zapnul_jmeno ?? null,
         gmail_thread_id: null,
         kontakt: forList(user, c),
@@ -9099,10 +9131,10 @@ const mockApiZaklad: Api = {
       || Number(b.navrh.stav === 'ceka') - Number(a.navrh.stav === 'ceka')
       || String(a.navrh.vytvoreno).localeCompare(String(b.navrh.vytvoreno)) || a.navrh.id - b.navrh.id);
     const ceka = moje.filter((n) => n.stav === 'ceka');
-    // 097: pocet_moje = čekající návrhy výchozího filtru „Jen moji super klienti a mých volajících“
+    // 097: pocet_moje = čekající návrhy výchozího filtru; ⚠ od 099 „Jen moji klienti a mých volajících“ = návrhy s muj
     return {
       pocet_ceka: ceka.length,
-      pocet_moje: ceka.filter((n) => !superKlienti.has(n.kontakt_id) || keSchvaleniMuj(user, n.kontakt_id)).length,
+      pocet_moje: ceka.filter((n) => keSchvaleniMuj(user, n.kontakt_id)).length,
       navrhy,
     };
   },
@@ -9113,10 +9145,10 @@ const mockApiZaklad: Api = {
     superUkazkaZaloz();
     if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
     const ceka = navrhyKeKontrole.filter((n) => n.stav === 'ceka' && kontrolaSmiRozhodnout(user, n.kontakt_id));
-    // 097: pilulka bere pocet_moje (obyčejní klienti a moji super klienti)
+    // 097: pilulka bere pocet_moje; ⚠ od 099 návrhy s muj (obyčejní klienti mých Volajících a super klienti, které vlastním)
     return {
       pocet_ceka: ceka.length,
-      pocet_moje: ceka.filter((n) => !superKlienti.has(n.kontakt_id) || keSchvaleniMuj(user, n.kontakt_id)).length,
+      pocet_moje: ceka.filter((n) => keSchvaleniMuj(user, n.kontakt_id)).length,
     };
   },
 
@@ -9861,6 +9893,11 @@ interface DemoTestHacek {
   superAdminNavic?: () => { username: string; heslo: string };
   /** 097 (e2e blok MK): obyčejnému klientovi zapne kontrolu odpovědí (schvaluje Albert) a uloží mu návrh ke schválení */
   kontrolaObycejny?: (kid: number) => number | null;
+  /**
+   * 099 (e2e blok SO): super admin `userId` označí kontakt Web na míru jako tlačítkem v appce (vlastník = on, kontrola odpovědí
+   * s ním jako schvalovatelem) a uloží mu návrh ke schválení; vrátí id návrhu, null = kontakt nebo člověk není
+   */
+  superOznacZa?: (kid: number, userId: number, predmet: string) => number | null;
   volani?: { fn: string; args: unknown[]; ok?: boolean; id?: number | null; chyba?: string; zacatek?: number; konec?: number }[];
   stav?: () => unknown;
   /** migrace 063: služební cesty serveru (worker, tick), appka je nevolá; test jimi ověřuje pravidla mocku */
@@ -9972,6 +10009,19 @@ function sDemoTestem(api: Api): Api {
   hacek.kontrolaObycejny = (kid: number) => {
     if (!kontrolaZapnuta.has(kid)) kontrolaZapnuta.set(kid, { zapnul_id: 1, zapnul_jmeno: 'Albert', zapnuto_at: now(), duvod: 'e2e 097' });
     return ulozDemoNavrh(kid, 'Re: Obyčejný klient', 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda');
+  };
+  hacek.superOznacZa = (kid: number, userId: number, predmet: string) => {
+    const u = users.find((x) => x.id === userId);
+    if (!u || !kontakty.some((c) => c.id === kid)) return null;
+    if (!superKlienti.has(kid)) {
+      superKlienti.set(kid, { chce_nahled: true, faze: 'ceka_na_zadani', oznacil: u.display_name, oznaceno_at: now(),
+                              zadani_shrnuti: null, zadani_at: null, web_url: null });
+    }
+    const odp = superOdpovedny(kid, u);
+    if (!kontrolaZapnuta.has(kid)) {
+      kontrolaZapnuta.set(kid, { zapnul_id: odp.id, zapnul_jmeno: odp.display_name, zapnuto_at: now(), duvod: `Web na míru (označil/a ${u.display_name})` });
+    }
+    return ulozDemoNavrh(kid, predmet, 'Dobrý den,\n\nposílám návrh webu podle vašich představ.\n\nS pozdravem\nAlbert Brunda');
   };
   hacek.superAdminNavic = () => {
     const username = 'pavel095';
