@@ -21,8 +21,14 @@
 // kteréhokoli) a „Bez vlastníka“ (super klienti, které označil Albert nebo jeho Volající, dokud Albert neřekne, pod koho patří).
 // Výběr vlastníka „Jen moji“ vypne (jinak by Pavel u Mikulášových super klientů neviděl nic) a zapnutí „Jen moji“ výběr zruší;
 // adresa ho nese jako sv=<vlastník> (sv=- bez vlastníka). Server bez klíče vlastnik (bez 099) tyhle filtry nemá.
+// ⚠ Albert 1. 12. 2026 ~20:45 (předal koordinátor S52, otázka 1): „Yes, by default for me the filter should be off. I should see all
+// the super clients by default.“ Výchozí stav „Jen moji“ je podle přihlášeného (mojeVychoziPro): Albertovi (users.id 1) VYPNUTÝ,
+// každému jinému super adminovi (Mikuláš, PavelB) dál zapnutý. Adresa nese jen odchylku od výchozího stavu přihlášeného (Albert
+// zapnutý moje=1, ostatní vypnutý moje=0); moje=1 a moje=0 platí pro každého stejně. NAHRAZUJE „výchozí zapnutý pro každého super
+// admina, i Alberta“ (097). Pilulka „ke schválení“ Albertovi počítá všechny čekající návrhy (pocet_ceka, superKlient.ts pocetCeka).
 
 import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, ZpravyPriznaky } from './api/types';
+import { OWNER_USER_ID } from './roles';
 
 /** Nové = vlákno nebo návrh, ve kterém automatizace nic neposílala znovu; Znovu poslané = opak; Vše = bez filtru. */
 export type NoveZnovu = 'vse' | 'nove' | 'znovu';
@@ -49,8 +55,17 @@ export const FILTR_VYCHOZI: FiltrZprav = { superKlienti: false, moje: false, vla
 export const VLASTNIK_ZADNY = '-';
 /** Nejdelší jméno vlastníka z adresy (ručně pokažená adresa nic nerozbije). */
 const VLASTNIK_MAX = 100;
-/** Výchozí filtr stránky Ke schválení (097): „Jen moji super klienti a mých volajících“ zapnutý, ostatní vypnuté. */
+/** Výchozí filtr stránky Ke schválení (097): „Jen moji super klienti a mých volajících“ zapnutý, ostatní vypnuté. ⚠ Od 1. 12. 2026
+ *  večer jen pro super adminy kromě Alberta; Albertův výchozí filtr je FILTR_VYCHOZI (vše vypnuté, mojeVychoziPro). */
 export const FILTR_VYCHOZI_NAVRHY: FiltrZprav = { ...FILTR_VYCHOZI, moje: true };
+
+/**
+ * Je filtr „Jen moji klienti a mých volajících“ výchozí zapnutý pro přihlášeného? ⚠ Albert 1. 12. 2026 ~20:45: „by default for me
+ * the filter should be off. I should see all the super clients by default.“ Albert (users.id 1) ne, každý jiný super admin ano (097).
+ */
+export function mojeVychoziPro(userId: number | null | undefined): boolean {
+  return userId !== OWNER_USER_ID;
+}
 
 /** Nejkratší hledaný text, se kterým se ptá server (jedno písmeno by našlo skoro všechno). */
 export const HLEDAT_MIN = 2;
@@ -62,17 +77,18 @@ const KLICE = ['sk', 'moje', 'sv', 'ceka', 'email', 'nz', 'q'] as const;
 
 /**
  * Filtr z adresy; neznámá nebo pokažená hodnota = výchozí. `email` jen kde stránka filtr E-mail má; `moje` jen Ke schválení se
- * serverem 097 (výchozí zapnutý, vypnutý jen s moje=0); `vlastnik` jen Ke schválení se serverem 099 večer (sv=<jméno>, sv=-).
+ * serverem 097: moje=1 zapnutý, moje=0 vypnutý, bez hodnoty (nebo pokažená) výchozí stav přihlášeného `mojeVychozi`
+ * (mojeVychoziPro: Albert vypnutý, ostatní super admini zapnutý); `vlastnik` jen Ke schválení se serverem 099 večer (sv=<jméno>, sv=-).
  */
 export function filtrZAdresy(
   p: URLSearchParams,
-  { email = true, moje = false, vlastnik = false }: { email?: boolean; moje?: boolean; vlastnik?: boolean } = {}
+  { email = true, moje = false, mojeVychozi = true, vlastnik = false }: { email?: boolean; moje?: boolean; mojeVychozi?: boolean; vlastnik?: boolean } = {}
 ): FiltrZprav {
   const nz = p.get('nz');
   const sv = vlastnik ? (p.get('sv') ?? '').trim().slice(0, VLASTNIK_MAX) : '';
   const f: FiltrZprav = {
     superKlienti: p.get('sk') === '1',
-    moje: moje && p.get('moje') !== '0',
+    moje: moje && (p.get('moje') === '1' || (mojeVychozi && p.get('moje') !== '0')),
     vlastnik: sv === '' ? null : sv,
     ceka: p.get('ceka') === '1',
     email: email && p.get('email') === '1',
@@ -84,12 +100,19 @@ export function filtrZAdresy(
   return f;
 }
 
-/** Nové parametry adresy s filtrem; výchozí hodnoty se nepíšou (u `moje` výchozí = zapnutý), cizí parametry zůstávají. */
-export function filtrDoAdresy(f: FiltrZprav, puvodni: URLSearchParams, { moje = false }: { moje?: boolean } = {}): URLSearchParams {
+/**
+ * Nové parametry adresy s filtrem; výchozí hodnoty se nepíšou (u `moje` výchozí stav přihlášeného `mojeVychozi`: ostatním super
+ * adminům se píše jen vypnutý moje=0, Albertovi jen zapnutý moje=1), cizí parametry zůstávají.
+ */
+export function filtrDoAdresy(
+  f: FiltrZprav,
+  puvodni: URLSearchParams,
+  { moje = false, mojeVychozi = true }: { moje?: boolean; mojeVychozi?: boolean } = {}
+): URLSearchParams {
   const p = new URLSearchParams(puvodni);
   for (const k of KLICE) p.delete(k);
   if (f.superKlienti) p.set('sk', '1');
-  if (moje && !f.moje) p.set('moje', '0');
+  if (moje && f.moje !== mojeVychozi) p.set('moje', f.moje ? '1' : '0');
   const sv = vybranyVlastnik(f);
   if (sv !== null) p.set('sv', sv.slice(0, VLASTNIK_MAX));
   if (f.ceka) p.set('ceka', '1');

@@ -121,6 +121,21 @@ const ids = (r) => r.map((x) => x.id ?? x.navrh?.id).join(',');
     && F.filtrDoAdresy({ ...F.FILTR_VYCHOZI, moje: true }, new URLSearchParams('moje=0')).toString() === ''
     && F.PREDVOLBA_PAVEL === undefined && F.predvolbaPavel === undefined && F.jePredvolbaPavel === undefined,
     'zápis „Jen moji“ do adresy (výchozí se nepíše, vypnutý moje=0); předvolba Pavel je pryč');
+  // ⚠ Albert 1. 12. 2026 ~20:45 (otázka 1: „by default for me the filter should be off. I should see all the super clients by
+  // default.“): Albertovi (users.id 1) výchozí vypnutý, zapne ho moje=1; ostatním super adminům dál výchozí zapnutý
+  const albert = (q) => F.filtrZAdresy(new URLSearchParams(q), { email: false, moje: true, mojeVychozi: false });
+  over('FZ2c', F.mojeVychoziPro(1) === false && F.mojeVychoziPro(2) === true && F.mojeVychoziPro(4) === true && F.mojeVychoziPro(2211) === true
+    && albert('').moje === false && albert('moje=1').moje === true && albert('moje=0').moje === false && albert('moje=ano').moje === false
+    && navrhy('moje=ano').moje === true
+    && F.filtrZAdresy(new URLSearchParams('moje=1'), { email: false, moje: false, mojeVychozi: false }).moje === false,
+    'Ke schválení: Albertovi „Jen moji“ výchozí vypnutý (zapne ho moje=1), ostatním super adminům výchozí zapnutý; server bez 097 filtr nemá');
+  const albertDo = (f, q = '') => F.filtrDoAdresy(f, new URLSearchParams(q), { moje: true, mojeVychozi: false }).toString();
+  const svA = F.filtrDoAdresy({ ...F.FILTR_VYCHOZI, vlastnik: 'Mikuláš' }, new URLSearchParams(''), { moje: true, mojeVychozi: false });
+  over('FZ2d', albertDo(F.FILTR_VYCHOZI, 'vlakno=3') === 'vlakno=3' && albertDo({ ...F.FILTR_VYCHOZI, moje: true }) === 'moje=1'
+    && albertDo(F.FILTR_VYCHOZI, 'moje=1') === '' && albert(albertDo({ ...F.FILTR_VYCHOZI, moje: true, ceka: true })).moje === true
+    && svA.get('sv') === 'Mikuláš' && svA.get('moje') === null
+    && F.filtrZAdresy(svA, { email: false, moje: true, mojeVychozi: false, vlastnik: true }).vlastnik === 'Mikuláš',
+    'zápis do adresy pro Alberta: výchozí (vypnutý) se nepíše, zapnutý moje=1 jde přečíst zpátky; výběr vlastníka bez moje', svA.toString());
   over('FZ3', F.hledanyText({ hledat: ' a ' }) === null && F.hledanyText({ hledat: '  ab ' }) === 'ab' && F.pocetZapnutych({ ...F.FILTR_VYCHOZI, hledat: 'a' }) === 0
     && F.potrebujePriznaky({ ...F.FILTR_VYCHOZI, superKlienti: true }) === false && F.potrebujePriznaky({ ...F.FILTR_VYCHOZI, hledat: 'ab' }) === true,
     'hledá se až od dvou znaků; super klienti nepotřebují server');
@@ -180,6 +195,11 @@ const ids = (r) => r.map((x) => x.id ?? x.navrh?.id).join(',');
   // 097: pilulka bere pocet_moje (výchozí filtr stránky), server bez 097 pocet_ceka
   over('FZ8b', pocetCeka({ pocet_ceka: 7, pocet_moje: 4 }) === 4 && pocetCeka({ pocet_ceka: 7 }) === 7 && pocetCeka({ pocet_ceka: 3, pocet_moje: 0 }) === 0,
     'pilulka „ke schválení“: pocet_moje, bez 097 pocet_ceka');
+  // ⚠ Albert 1. 12. 2026 ~20:45: pilulka počítá jako výchozí filtr přihlášeného; Albertovi (výchozí vypnutý) všechny čekající
+  over('FZ8c', pocetCeka({ pocet_ceka: 7, pocet_moje: 4 }, false) === 7 && pocetCeka({ pocet_ceka: 7, pocet_moje: 4 }, true) === 4
+    && pocetCeka({ pocet_ceka: 3 }, false) === 3 && pocetCeka(null, false) === 0 && pocetCeka({ pocet_ceka: 7, pocet_moje: 4 }, F.mojeVychoziPro(1)) === 7
+    && pocetCeka({ pocet_ceka: 7, pocet_moje: 4 }, F.mojeVychoziPro(4)) === 4,
+    'pilulka „ke schválení“ Albertovi pocet_ceka (filtr výchozí vypnutý), ostatním super adminům pocet_moje');
 }
 
 /* ---------- FZ9: vzory mocku na větách testu 091 (parita se serverem) ---------- */
@@ -312,6 +332,12 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   over('FZ14c', /aria-pressed="true"[^>]*>Jen moji klienti a mých volajících 2</.test(bez) && bez.indexOf('filtr-zprav-moje') < bez.indexOf('filtr-zprav-superKlienti')
     && m.includes('Zrušit filtry') && m.includes('Zobrazeno 2 z 4.') && !mz.includes('Jen moji'),
     '„Jen moji“ první a stisknutá, Zrušit filtry a „Zobrazeno 2 z 4“ ukážou cestu ke všemu; Zprávy ho nekreslí', bez.slice(0, 400));
+  // ⚠ Albert 1. 12. 2026 ~20:45: Albertova výchozí řada (FILTR_VYCHOZI): „Jen moji“ první, nestisknutá s počtem, bez Zrušit filtry
+  const ma = renderToStaticMarkup(createElement(FiltryZprav, { filtr: F.FILTR_VYCHOZI, onFiltr: () => {}, pocty: { ...pocty, moje: 2 }, stranka: 'navrhy',
+    zobrazeno: 4, celkem: 4, mojeDostupne: true })).replace(/title="[^"]*"/g, '');
+  over('FZ14d', /aria-pressed="false"[^>]*>Jen moji klienti a mých volajících 2</.test(ma) && ma.indexOf('filtr-zprav-moje') < ma.indexOf('filtr-zprav-superKlienti')
+    && !ma.includes('Zrušit filtry') && !ma.includes('Zobrazeno'),
+    'Albertova výchozí řada: „Jen moji“ první a nestisknutá (zapne ji klik), bez Zrušit filtry a věty „Zobrazeno“', ma.slice(0, 400));
 }
 
 /* ---------- FZ16: DEMO mock „Jen moji“ (097) ---------- */
@@ -382,6 +408,24 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   // neoznačený klient: náhled vlastníka pro přihlášeného (super admin on sám, Volající jeho super admin)
   over('FZ17f', (await mockApi.superKlientDetail('demo-4-test', 9)).odpovedny === 'Mikuláš' && (await mockApi.superKlientDetail('demo-1-test', 9)).odpovedny === 'Albert'
     && (await mockApi.superKlientDetail('demo-2-test', 9)).odpovedny === 'Albert', 'DEMO: u neoznačeného klienta vlastník = kdo by ho teď označil');
+  // ⚠ Albert 1. 12. 2026 ~20:45 („by default for me the filter should be off. I should see all the super clients by default.“):
+  // Albertova výchozí stránka (bez „Jen moji“) ukáže i Mikulášova super klienta 7 a pilulka počítá všechny čekající (pocet_ceka),
+  // tolik čekajících karet stránka ukáže; Mikuláš dál výchozí „Jen moji“ a pocet_moje
+  const a2 = await mockApi.keSchvaleni('demo-1-test');
+  const m2 = await mockApi.keSchvaleni('demo-4-test');
+  const pa2 = await mockApi.keSchvaleniPocet('demo-1-test');
+  const pm2 = await mockApi.keSchvaleniPocet('demo-4-test');
+  const vychoziStranka = (ks, uid) => F.filtrujNavrhy(ks.navrhy, F.filtrZAdresy(new URLSearchParams(''),
+    { email: false, moje: F.mojeDostupne(ks.navrhy), mojeVychozi: F.mojeVychoziPro(uid), vlastnik: F.vlastniciNavrhu(ks.navrhy).dostupne }));
+  const cekaV = (r) => r.filter((x) => x.navrh.stav === 'ceka').length;
+  const va = vychoziStranka(a2, 1);
+  const vm = vychoziStranka(m2, 4);
+  over('FZ17g', va.length === a2.navrhy.length && va.some((x) => x.navrh.id === idN) && pa2.pocet_moje < pa2.pocet_ceka
+    && SK.pocetCeka(pa2, F.mojeVychoziPro(1)) === pa2.pocet_ceka && cekaV(va) === pa2.pocet_ceka
+    && vm.length < m2.navrhy.length && !vm.some((x) => x.kontakt.id === 95) && SK.pocetCeka(pm2, F.mojeVychoziPro(4)) === pm2.pocet_moje
+    && cekaV(vm) === pm2.pocet_moje,
+    'DEMO: Albertova výchozí stránka bez „Jen moji“ ukáže všechno (i Mikulášova super klienta) a pilulka počítá všechny čekající; Mikuláš dál jen svoje a pocet_moje',
+    JSON.stringify({ pa2, pm2, va: va.length, a: a2.navrhy.length, vm: vm.length, m: m2.navrhy.length }));
 }
 
 /* ---------- FZ18: filtry podle vlastníka super klienta (migrace 099 večer, Albert 1. 12. 2026: „make sure that each Pavel and
@@ -464,10 +508,17 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   const polozka = zp.slice(zp.indexOf('className="thread-item-open"'), zp.indexOf('</button>', zp.indexOf('className="thread-item-open"')));
   over('FZ15b', polozka.length > 0 && !polozka.includes('KlientJmeno') && (zp.match(/<KlientJmeno/g) ?? []).length === 2,
     'Zprávy: jméno klienta v seznamu i hlavičce, v seznamu mimo tlačítko vlákna (ne tlačítko v tlačítku)');
-  over('FZ15c', ks.includes('stranka="navrhy"') && ks.includes('mojeDostupne={moje}') && ks.includes('filtrZAdresy(searchParams, { email: false, moje, vlastnik: vlastnici.dostupne })')
+  over('FZ15c', ks.includes('stranka="navrhy"') && ks.includes('mojeDostupne={moje}')
+    && ks.includes('filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne })')
     && ks.includes('vlastnici={vlastnici}') && ks.includes('vlastniciNavrhu(vsechny)')
     && /<KlientJmeno kontaktId=\{p\.kontakt\.id\} kontakt=\{p\.kontakt\}[^>]*onOtevri=\{onProfil\}/.test(ks)
     && ks.includes('          onSaved={(k) => setProfil(k)}\n'), 'Ke schválení: filtry, jméno otevře profil stránky, detail s onSaved (088)');
+  // ⚠ Albert 1. 12. 2026 ~20:45: výchozí „Jen moji“ podle přihlášeného na stránce i v pilulce horní lišty
+  over('FZ15h', ks.includes('const mojeVychozi = mojeVychoziPro(session.user_id);')
+    && ks.includes('filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi })')
+    && app.includes('useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id))')
+    && app.includes('setPocet(pocetCeka(k, mojeVychozi))'),
+    'Ke schválení a pilulka: výchozí „Jen moji“ podle přihlášeného (Albertovi vypnutý, pilulka pocet_ceka)');
   over('FZ15d', app.includes('<KartaKlientaHost />') && host.includes('onSaved={(k) => setKarta(k)}') && host.includes("getApi()\n        .kontaktKarta(token, p.kontaktId)"),
     'jeden hostitel detailu v appce, s onSaved, řádek podle čísla (kontakt_karta)');
   for (const [f, n] of [['src/components/prehled/ProklikPanel.tsx', 1], ['src/pages/prehled/ZalozkaVedeni.tsx', 1], ['src/pages/prehled/ObnovyHostingu.tsx', 1],

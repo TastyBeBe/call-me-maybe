@@ -3,12 +3,13 @@
 // call. And how many people approved us via email, and how many people approved us via call?“; zdroj pravdy
 // db/migration_096_prehled_kanaly.sql v repu webdomov, app_prehled_navrhy, app_prehled_po_navrhu a app_prehled_trychtyr).
 //
-// Měří (vlastní kohorta: devět klientů s prvním návrhem 60 dní před pevným dneškem testu, kdy demo jiný návrh nemá):
+// Měří (vlastní kohorta: třináct klientů s prvním návrhem 60 dní před pevným dneškem testu, kdy demo jiný návrh nemá):
 //  K1  prehled_trychtyr: po_navrhu.kanaly = tři řádky (Odpověděli, Odmítli, Přijali) s pravidly a buňkami; Odpověděli bez buňky
 //      Kanál nezjištěn; součet buněk = řádek; Odpověděli = krok Odpověděl,
-//  K2  pravidla: odmítnutí při dovolání je odpověď telefonem (Mluvili jsme ne); rozhoduje první odpověď; odmítnutí telefonem má
-//      přednost; e-mail až po zápisu odmítnutí = nezjištěno; „Chce web“ = přijetí telefonem, prodej po e-mailu = e-mailem, prodej bez
-//      e-mailu = nezjištěno,
+//  K2  pravidla: odmítnutí při dovolání je odpověď telefonem; ⚠ od 1. 12. 2026 večer i „Mluvili jsme“ a „Nic z toho výše“ (Albert:
+//      „that means that the client picked up“), ne odmítnutí ani přijetí, poznámka se nečte; „Nedovolal/a jsem se“ a dovolání před
+//      návrhem ne; rozhoduje první odpověď; odmítnutí telefonem má přednost; e-mail až po zápisu odmítnutí = nezjištěno; „Chce web“
+//      = přijetí telefonem, prodej po e-mailu = e-mailem, prodej bez e-mailu = nezjištěno,
 //  K3  řádky prokliku každé buňky a řádku = přesně její klienti (celkem = číslo); neplatné výběry „Neplatný filtr: vyber.kanal“,
 //  K4  k datu: Odpověděli nedostupné s větou 073, před začátkem historie i Odmítli a Přijali nedostupné, bez čísel a prokliků,
 //  K5  Volající prehled_trychtyr nedostane („Přehled vidí jen super admin.“),
@@ -142,12 +143,22 @@ if (API && typeof hacek?.prehledDemo === 'function') {
   mail(kom, 1);
   duvod(kom, 'worker', 2);
   dov(novy('KML', {}), 'mluvili', 1);
+  // ⚠ od 1. 12. 2026 večer (Albert: „Mluvili jsme“ a „Nic z toho výše“ = klient to zvedl): Nic z toho výše dřív než e-mail = telefon,
+  // po e-mailu = e-mail (rozhoduje první odpověď); Nedovolal/a jsem se ani Mluvili jsme před návrhem odpověď nejsou
+  const kjn = novy('KJN', {});
+  dov(kjn, 'jine', 1);
+  mail(kjn, 2);
+  const kje = novy('KJE', {});
+  mail(kje, 1);
+  dov(kje, 'jine', 2);
+  dov(novy('KND', {}), 'nedovolano', 1);
+  dov(novy('KMP', {}), 'mluvili', -1);
 }
 // očekávání: odpovedel / odmitl / prijal kanál (null = ne)
 const OCEK = {
   KM: ['email', null, null], KT: ['telefon', null, 'telefon'], KNE: ['telefon', 'telefon', null], KMT: ['email', 'telefon', null],
   KPM: ['email', null, 'email'], KPX: [null, null, 'nezjisteno'], KOP: ['email', 'nezjisteno', null], KOM: ['email', 'email', null],
-  KML: [null, null, null],
+  KML: ['telefon', null, null], KJN: ['telefon', null, null], KJE: ['email', null, null], KND: [null, null, null], KMP: [null, null, null],
 };
 const RADKY = ['odpovedel', 'odmitl', 'prijal'];
 const ocekKlienti = (krok, kanal) => Object.entries(OCEK).filter(([, v]) => { const x = v[RADKY.indexOf(krok)]; return x !== null && (kanal === null || x === kanal); })
@@ -156,12 +167,12 @@ const ocekKlienti = (krok, kanal) => Object.entries(OCEK).filter(([, v]) => { co
 let kanaly = null;
 await blok('K1', async () => {
   if (!API) return;
-  over('K0', zakladni && Object.keys(K).length === 9, 'kohorta testu: v den 60 dní zpět demo jiný návrh nemá (jinak by test počítal cizí klienty)', OD);
+  over('K0', zakladni && Object.keys(K).length === 13, 'kohorta testu: v den 60 dní zpět demo jiný návrh nemá (jinak by test počítal cizí klienty)', OD);
   const o = await API.mockApi.prehledTrychtyr(T, F);
   const p = o.data.po_navrhu;
   kanaly = p.kanaly;
-  over('K1a', p.kohorta.n === 9 && !!kanaly && stejne(kanaly.radky.map((r) => [r.klic, r.nazev]), [['odpovedel', 'Odpověděli'], ['odmitl', 'Odmítli'], ['prijal', 'Přijali']]),
-    'po_navrhu.kanaly: kohorta 9, řádky Odpověděli, Odmítli, Přijali v tomhle pořadí', JSON.stringify({ n: p.kohorta.n, radky: kanaly?.radky.map((r) => r.klic) }));
+  over('K1a', p.kohorta.n === 13 && !!kanaly && stejne(kanaly.radky.map((r) => [r.klic, r.nazev]), [['odpovedel', 'Odpověděli'], ['odmitl', 'Odmítli'], ['prijal', 'Přijali']]),
+    'po_navrhu.kanaly: kohorta 13, řádky Odpověděli, Odmítli, Přijali v tomhle pořadí', JSON.stringify({ n: p.kohorta.n, radky: kanaly?.radky.map((r) => r.klic) }));
   if (!kanaly) return;
   over('K1b', kanaly.popis === API.KANALY_POPIS && kanaly.radky.every((r, i) => r.pravidlo === API.RADKY_KANALU[i].pravidlo && r.pravidlo.length > 40),
     'popis a pravidla řádků jsou věty serveru (konstanty mocku, kontrola 332 je srovná s migrací 096)');
@@ -177,8 +188,9 @@ await blok('K1', async () => {
     JSON.stringify(kanaly.radky.map((r) => [r.klic, r.kvalita, r.duvod])));
   // K2: čísla a pravidla
   const cisla = Object.fromEntries(kanaly.radky.map((r) => [r.klic, [r.n, ...r.kanaly.map((b) => b.n)]]));
-  over('K2a', stejne(cisla, { odpovedel: [7, 5, 2], odmitl: [4, 1, 2, 1], prijal: [3, 1, 1, 1] }),
-    'kanály kohorty: odpovědělo 7 (e-mail 5, telefon 2), odmítli 4 (1, 2, nezjištěno 1), přijali 3 (1, 1, 1)', JSON.stringify(cisla));
+  // ⚠ od 1. 12. 2026 večer: odpověděli i KML (Mluvili jsme) a KJN (Nic z toho výše dřív než e-mail) telefonem, KJE e-mailem
+  over('K2a', stejne(cisla, { odpovedel: [10, 6, 4], odmitl: [4, 1, 2, 1], prijal: [3, 1, 1, 1] }),
+    'kanály kohorty: odpovědělo 10 (e-mail 6, telefon 4), odmítli 4 (1, 2, nezjištěno 1), přijali 3 (1, 1, 1)', JSON.stringify(cisla));
 });
 
 await blok('K3', async () => {
@@ -191,10 +203,18 @@ await blok('K3', async () => {
         `řádky prokliku ${r.klic} / ${b.kanal ?? 'celkem'} = klienti buňky (celkem = číslo)`, `${o.data.celkem} vs ${b.n}: ${ids.join(',')}`);
     }
   }
-  // KNE: odmítnutí při dovolání je odpověď telefonem; KML (Mluvili jsme) ne
+  // KNE: odmítnutí při dovolání je odpověď telefonem; ⚠ od 1. 12. 2026 večer i KML (Mluvili jsme) a KJN (Nic z toho výše), ne KND
+  // (Nedovolal/a jsem se), KMP (Mluvili jsme před návrhem) ani KJE (Nic z toho výše až po e-mailu: první odpověď e-mailem)
   const odpTel = await API.mockApi.prehledRadky(T, 'kontakty', { ...F, vyber: { metrika: 'po_navrhu', krok: 'odpovedel', kanal: 'telefon' } }, null, 200);
-  over('K2b', odpTel.data.radky.some((x) => x.kontakt_id === K.KNE) && !odpTel.data.radky.some((x) => x.kontakt_id === K.KML),
-    'odmítnutí při dovolání (Nechce web) je odpověď telefonem, Mluvili jsme ne');
+  const tel = new Set(odpTel.data.radky.map((x) => x.kontakt_id));
+  over('K2b', tel.has(K.KNE) && tel.has(K.KML) && tel.has(K.KJN) && !tel.has(K.KND) && !tel.has(K.KMP) && !tel.has(K.KJE),
+    'odpověď telefonem: Nechce web, Mluvili jsme a Nic z toho výše (klient to zvedl); Nedovolal/a jsem se, dovolání před návrhem a pozdější hovor po e-mailu ne',
+    [...tel].join(','));
+  // Mluvili jsme a Nic z toho výše nejsou odmítnutí ani přijetí
+  const odm = await API.mockApi.prehledRadky(T, 'kontakty', { ...F, vyber: { metrika: 'po_navrhu', krok: 'odmitl' } }, null, 200);
+  const pri = await API.mockApi.prehledRadky(T, 'kontakty', { ...F, vyber: { metrika: 'po_navrhu', krok: 'prijal' } }, null, 200);
+  over('K2c', ![K.KML, K.KJN, K.KJE].some((k) => odm.data.radky.some((x) => x.kontakt_id === k) || pri.data.radky.some((x) => x.kontakt_id === k)),
+    '„Mluvili jsme“ a „Nic z toho výše“ nejsou odmítnutí ani přijetí');
   for (const [vyber, popis] of [
     [{ metrika: 'po_navrhu', kanal: 'email' }, 'kanál bez kroku'],
     [{ metrika: 'po_navrhu', krok: 'nabidka', kanal: 'email' }, 'kanál u kroku bez kanálů'],
