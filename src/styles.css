@@ -5986,6 +5986,42 @@ table.kontakty.kompakt .mlceni-bunka > * {
   line-height: 1.35;
 }
 
+/* pravidla kanálů pod tabulkou kanálů po návrhu (migrace 096) */
+.prehled-kanaly-pravidla {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-tlumena);
+  max-width: 75ch;
+}
+
+.prehled-kanaly-pravidla li + li {
+  margin-top: 4px;
+}
+
+.prehled-kanaly-pravidla strong {
+  color: var(--ink);
+}
+
+/* tabulka kanálů se na telefonu vejde celá (čtyři sloupce, menší písmo a užší okraje buněk, „Kanál nezjištěn“ smí zalomit;
+   změřeno 390 px: 299 → pod 286 px rámečku; kontrola e2e PK5) */
+@media (max-width: 480px) {
+  .prehled-tabulka[data-tabulka="kanaly"] {
+    font-size: 12.5px;
+  }
+
+  .prehled-tabulka[data-tabulka="kanaly"] th,
+  .prehled-tabulka[data-tabulka="kanaly"] td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+
+  .prehled-tabulka[data-tabulka="kanaly"] tbody th {
+    white-space: normal;
+  }
+}
+
 .prehled-radek-neprirazeno th,
 .prehled-radek-neprirazeno td {
   border-top: 2px dashed var(--ink-soft);
