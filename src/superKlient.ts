@@ -74,8 +74,13 @@ export function poradiKaret<T extends Pick<KeSchvaleniPolozka, 'navrh' | 'super_
     || a.navrh.id - b.navrh.id);
 }
 
-/** Počet čekajících návrhů na pilulce „ke schválení“. */
-export function pocetCeka(k: Pick<KeSchvaleni, 'pocet_ceka'> | null | undefined): number {
+/**
+ * Počet čekajících návrhů na pilulce „ke schválení“. ⚠ Od migrace 097 (balíček N1) bere pocet_moje: tolik karet ukáže stránka
+ * s výchozím filtrem „Jen moji super klienti a mých volajících“ (obyčejní klienti a moji super klienti); server bez 097 posílá
+ * jen pocet_ceka (všechny, o kterých smí rozhodnout).
+ */
+export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & { pocet_moje?: number }) | null | undefined): number {
+  if (k && typeof k.pocet_moje === 'number' && Number.isFinite(k.pocet_moje)) return k.pocet_moje;
   return k && Number.isFinite(k.pocet_ceka) ? k.pocet_ceka : 0;
 }
 

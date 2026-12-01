@@ -1,7 +1,8 @@
-// ŘADA FILTRŮ ZPRÁV A KE SCHVÁLENÍ (migrace 091, Albert 29. 11. 2026 večer: filtry pro super adminy, předvolba pro Pavla). Jen
-// super admin (stránka ji Volajícímu nekreslí). Vzhled jako panel filtrů seznamů (FiltrPanel): přepínací pilulky s počtem, Vše /
-// Nové / Znovu poslané, hledání a „Zrušit filtry“; předvolba „Pavel: super klienti“ jedním klikem. Co znamená který filtr, říká
-// bublina (title) a src/zpravyFiltr.ts; stav filtru drží stránka v adrese.
+// ŘADA FILTRŮ ZPRÁV A KE SCHVÁLENÍ (migrace 091, Albert 29. 11. 2026 večer: filtry pro super adminy). Jen super admin (stránka ji
+// Volajícímu nekreslí). Vzhled jako panel filtrů seznamů (FiltrPanel): přepínací pilulky s počtem, Vše / Nové / Znovu poslané,
+// hledání a „Zrušit filtry“. Co znamená který filtr, říká bublina (title) a src/zpravyFiltr.ts; stav filtru drží stránka v adrese.
+// ⚠ Od migrace 097 (Albert 30. 11. 2026 noc, balíček N1) na stránce Ke schválení první pilulka „Jen moji super klienti a mých
+// volajících“ (výchozí zapnutá); NAHRAZUJE předvolbu „Pavel: super klienti“ (na obou stránkách pryč).
 
 import { useId } from 'react';
 import {
@@ -9,10 +10,7 @@ import {
   FILTR_VYCHOZI,
   FILTR_VYSVETLENI,
   HLEDAT_MAX,
-  PREDVOLBA_PAVEL,
   filtrZapnuty,
-  jePredvolbaPavel,
-  predvolbaPavel,
   type FiltrZprav,
   type NoveZnovu,
   type PoctyFiltru,
@@ -26,6 +24,7 @@ export default function FiltryZprav({
   zobrazeno,
   celkem,
   stav,
+  mojeDostupne = false,
 }: {
   filtr: FiltrZprav;
   onFiltr: (f: FiltrZprav) => void;
@@ -37,12 +36,14 @@ export default function FiltryZprav({
   celkem: number;
   /** věta o příznacích ze serveru (načítání, chyba), jinak prázdné */
   stav?: string;
+  /** Ke schválení se serverem 097: pilulka „Jen moji super klienti a mých volajících“ */
+  mojeDostupne?: boolean;
 }) {
   const idHledat = useId();
   const zpravy = stranka === 'zpravy';
   const zmen = (castecne: Partial<FiltrZprav>) => onFiltr({ ...filtr, ...castecne });
   const sPoctem = (text: string, n: number | null | undefined) => (typeof n === 'number' ? `${text} ${n}` : text);
-  const prepinac = (klic: 'superKlienti' | 'ceka' | 'email', text: string, vysvetleni: string, n: number | null | undefined) => (
+  const prepinac = (klic: 'superKlienti' | 'moje' | 'ceka' | 'email', text: string, vysvetleni: string, n: number | null | undefined) => (
     <button
       type="button"
       className={`pill-btn sm filtr-zprav-${klic}${filtr[klic] ? ' go' : ''}`}
@@ -60,20 +61,10 @@ export default function FiltryZprav({
     { klic: 'znovu', text: FILTR_TEXTY.znovu, vysvetleni: zpravy ? FILTR_VYSVETLENI.znovuZpravy : FILTR_VYSVETLENI.znovuNavrhy, n: pocty?.znovu },
   ];
   const zapnuto = filtrZapnuty(filtr);
-  const pavel = jePredvolbaPavel(filtr);
   return (
     <div className="card filtry-zprav" role="group" aria-label={zpravy ? 'Filtry zpráv' : 'Filtry návrhů ke schválení'} data-filtry-zprav={stranka}>
       <div className="filtry-zprav-rada">
-        <button
-          type="button"
-          className={`pill-btn sm filtr-zprav-pavel${pavel ? ' go' : ''}`}
-          aria-pressed={pavel}
-          title={FILTR_VYSVETLENI.pavel}
-          data-sfx="none"
-          onClick={() => onFiltr(pavel ? FILTR_VYCHOZI : predvolbaPavel())}
-        >
-          {PREDVOLBA_PAVEL}
-        </button>
+        {!zpravy && mojeDostupne && prepinac('moje', FILTR_TEXTY.moje, FILTR_VYSVETLENI.moje, pocty?.moje)}
         {prepinac('superKlienti', FILTR_TEXTY.superKlienti, FILTR_VYSVETLENI.superKlienti, pocty?.superKlienti)}
         {prepinac('ceka', FILTR_TEXTY.ceka, zpravy ? FILTR_VYSVETLENI.cekaZpravy : FILTR_VYSVETLENI.cekaNavrhy, pocty?.ceka)}
         {zpravy && prepinac('email', FILTR_TEXTY.email, FILTR_VYSVETLENI.email, pocty?.email)}

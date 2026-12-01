@@ -1130,7 +1130,8 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
   (`ulozWebNaMiru`); přepnutí volby schvalování nepřevezme (jen nové označení).
 - **Odznak** „Web na míru“ (a „bez našeho náhledu“) v hlavičce detailu a na kartě hovoru, v seznamech kompaktní „na míru“
   a u „nechce“ ještě „bez náhledu“ vidět i na telefonu (`super_klienti_odznaky`, načtené jednou za přihlášení a po každé změně).
-- **Stránka „ke schválení“** (pilulka s počtem, jen super admin, `#/ke-schvaleni`): návrhy e-mailů, o kterých smí rozhodnout,
+- **Stránka „ke schválení“** (pilulka s počtem, jen super admin, `#/ke-schvaleni`): návrhy e-mailů, o kterých smí rozhodnout (⚠ od
+  migrace 097 všechny, s filtrem „Jen moji super klienti a mých volajících“),
   super klienti nahoře; u karty přehled klienta, „Profil klienta“, „Vlákno v appce“ (`#/zpravy?vlakno=<id>`) a „Celá
   konverzace v Gmailu“; schválení a vrácení stejnou kartou jako ve vlákně (`ke_schvaleni_seznam`). Počet na pilulce bere
   jen `ke_schvaleni_pocet` a jen když je stránka vidět.
@@ -1140,7 +1141,8 @@ webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
 
 - **Filtry Zpráv** (jen super admin, řada nad seznamem vláken; `src/zpravyFiltr.ts`, `src/components/FiltryZprav.tsx`): Super klienti
   (odznaky Web na míru), Čeká na vstup, E-mail, Vše / Nové / Znovu poslané, hledání v předmětu a ve všech zprávách vlákna, předvolba
-  „Pavel: super klienti“ (super klienti + Čeká na vstup) a Zrušit filtry; u tlačítek počet, kolik vláken by s ním zůstalo. Filtry se
+  „Pavel: super klienti“ (super klienti + Čeká na vstup; ⚠ od migrace 097 pryč, nahradil ji filtr „Jen moji super klienti a mých
+  volajících“ na stránce Ke schválení, oddíl 097 níž) a Zrušit filtry; u tlačítek počet, kolik vláken by s ním zůstalo. Filtry se
   kombinují a drží v adrese (`#/zpravy?sk=1&ceka=1&email=1&nz=nove|znovu&q=…`, jako Přehled vedení). Co znamená Čeká na vstup, E-mail
   a Znovu poslané, určuje server na jednom místě (`zpravy_priznaky`, hlavička `db/migration_091_filtry_zprav_karta_klienta.sql`);
   appka příznaky načte při změně seznamu a nejpozději po 5 minutách, hledání se zpožděním 300 ms od dvou znaků (do odpovědi serveru
@@ -1462,3 +1464,19 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   schválit a vrátit smí každý super admin. Mock: `kontrolaSmiRozhodnout` (každý aktivní super admin), `kontrolaSmiVypnout`,
   `kontrolaTrojice` (PavelB jen, když je v DEMO). Testy: `tests/kontrola.test.mjs` k11, `tests/konceptnavrhu.test.mjs` KN27 a KN28
   (obrácené), e2e KN8 (super admin, který kontrolu nezapnul, má Schválit a Vrátit).
+
+## Ke schválení: „Jen moji super klienti a mých volajících“ (migrace 097, Albert 30. 11. 2026 noc, balíček N1)
+
+- Albert: „So Pavel can only view his super client messages to approve, and Mikolas can view only his … there's this strange filter
+  called Pavel super clients, but it seems to select all the filters … make sure that all the super admins can select only their super
+  clients and the super clients which are under their callers.“
+- **Filtr** (první pilulka řady filtrů Ke schválení, `src/zpravyFiltr.ts` `navrhMuj`, `src/components/FiltryZprav.tsx`): super klient
+  zůstane, když ho server označí `muj_super_klient` (označil ho přihlášený nebo jeho Volající podle `users.manager_id`, je jeho
+  odpovědný super admin nebo schvalovatel; `ke_schvaleni_muj`); návrhy obyčejných klientů zůstávají vidět (od 097 je smí schválit
+  každý super admin). **Výchozí zapnutý** pro každého super admina, i Alberta; v adrese je jen vypnutý (`#/ke-schvaleni?moje=0`).
+  Všechno ukáže klik na pilulku nebo „Zrušit filtry“ (věta „Zobrazeno X z Y.“ to připomíná). Server bez 097 pole nemá: filtr se
+  nekreslí (`mojeDostupne`).
+- **Pilulka** „ke schválení (N)“ bere `pocet_moje` (tolik karet ukáže stránka s výchozím filtrem), server bez 097 `pocet_ceka`.
+- ⚠ NAHRAZUJE předvolbu „Pavel: super klienti“ (091) na Ke schválení i ve Zprávách; Zprávy mají dál Super klienti a Čeká na vstup.
+- Mock: `keSchvaleniMuj`, `pocet_moje`, háček `kontrolaObycejny`. Testy: `tests/filtryzprav.test.mjs` FZ2a, FZ2b, FZ7d, FZ8, FZ8b,
+  FZ14a, FZ14c, FZ15c, FZ16a, FZ16b; e2e FZ4 a KS2 (místo předvolby), blok MK (Mikuláš, Albert, 1280 a 390 px, snímky do E2E_SNIMKY).

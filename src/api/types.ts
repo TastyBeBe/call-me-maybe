@@ -619,17 +619,23 @@ export interface SuperKlientOdznak {
 export interface KeSchvaleniPolozka {
   navrh: NavrhKeKontrole;
   super_klient: { chce_nahled: boolean; faze: SuperKlientFaze; faze_text: string } | null;
+  /** migrace 097: super klient přihlášeného (označil ho on nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel);
+   *  u obyčejného klienta false; server bez 097 pole nemá (filtr „Jen moji“ se pak nekreslí) */
+  muj_super_klient?: boolean;
   schvalovatel: string | null;
   gmail_thread_id: string | null;
   kontakt: Kontakt;
 }
 export interface KeSchvaleni {
   pocet_ceka: number;
+  /** migrace 097: čekající návrhy výchozího filtru (obyčejní klienti a moji super klienti) */
+  pocet_moje?: number;
   navrhy: KeSchvaleniPolozka[];
 }
-/** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026). */
+/** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026; od 097 i pocet_moje, pilulka bere ten). */
 export interface KeSchvaleniPocet {
   pocet_ceka: number;
+  pocet_moje?: number;
 }
 
 /**

@@ -1,11 +1,15 @@
 /**
  * Ke schválení (migrace 086, Albert 27. 11. 2026): „any email before it's sent needs to be shown in the app to the super admin
  * who's responsible … the super admin can see all the context, the profile of the client, the conversation“. Jen super admin;
- * návrhy e-mailů, o kterých smí rozhodnout (schvalovatel, Mikuláš, Albert), super klienti (Web na míru) napřed. Schválit
- * a vrátit jde tou samou kartou jako ve vlákně (NavrhKarta, migrace 083).
+ * návrhy e-mailů, o kterých smí rozhodnout (⚠ od migrace 097 všechny: schválit smí každý super admin), super klienti (Web na
+ * míru) napřed. Schválit a vrátit jde tou samou kartou jako ve vlákně (NavrhKarta, migrace 083).
  * Migrace 091 (Albert 29. 11. 2026 večer): stejné filtry jako ve Zprávách (super klienti, čeká na vstup, nové a znovu poslané,
- * hledání, předvolba „Pavel: super klienti“; E-mail tu není, e-mail je každá karta), filtruje appka nad daty stránky
- * (src/zpravyFiltr.ts), stav v adrese; jméno klienta otevře profil jako tlačítko „Profil klienta“.
+ * hledání; E-mail tu není, e-mail je každá karta), filtruje appka nad daty stránky (src/zpravyFiltr.ts), stav v adrese; jméno
+ * klienta otevře profil jako tlačítko „Profil klienta“.
+ * ⚠ Migrace 097 (Albert 30. 11. 2026 noc, balíček N1: „So Pavel can only view his super client messages to approve, and Mikolas
+ * can view only his … all the super admins can select only their super clients and the super clients which are under their
+ * callers“): filtr „Jen moji super klienti a mých volajících“, výchozí zapnutý (moje=0 v adrese = vypnutý), „Zrušit filtry“
+ * ukáže všechno; NAHRAZUJE předvolbu „Pavel: super klienti“.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -21,7 +25,7 @@ import { poradiKaret } from '../superKlient';
 import { ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
-import { filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, poctyNavrhu, type FiltrZprav } from '../zpravyFiltr';
+import { filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, poctyNavrhu, type FiltrZprav } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
   const session = useSession();
@@ -41,8 +45,10 @@ export default function KeSchvaleniPage() {
   }, [nacti]);
   const vsechny = data ? poradiKaret(data.navrhy) : [];
   const [searchParams, setSearchParams] = useSearchParams();
-  const filtr = useMemo(() => filtrZAdresy(searchParams, { email: false }), [searchParams]);
-  const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams), { replace: true });
+  // 097: filtr „Jen moji super klienti a mých volajících“ jen se serverem, který posílá muj_super_klient (výchozí zapnutý)
+  const moje = mojeDostupne(vsechny);
+  const filtr = useMemo(() => filtrZAdresy(searchParams, { email: false, moje }), [searchParams, moje]);
+  const zmenFiltr = (f: FiltrZprav) => setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje }), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
   return (
     <div className="page ke-schvaleni">
@@ -59,6 +65,7 @@ export default function KeSchvaleniPage() {
           stranka="navrhy"
           zobrazeno={karty.length}
           celkem={vsechny.length}
+          mojeDostupne={moje}
         />
       )}
       <ErrorBox>{chyba}</ErrorBox>
