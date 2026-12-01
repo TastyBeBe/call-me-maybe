@@ -5,6 +5,9 @@
 // sloupce se vejdou i na telefon), každé číslo s řádky (proklik ze serveru); pod ní pravidla ze serveru (co se počítá a jak se určí
 // kanál). Bez migrace 096 server kanaly nepošle a tabulka se nevykreslí. Žádná nová stránka ani položka menu; data jen
 // z prehled_trychtyr (super admin).
+// ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10: odmítnutí s neznámým kanálem se počítá jako odmítnutí telefonem) nemá Odmítli buňku
+// Kanál nezjištěn (server ji nepošle): v řádku Kanál nezjištěn pomlčka jako u Odpověděli, jen s jiným vysvětlením. Řádek zůstává kvůli
+// Přijali. NAHRAZUJE číslo Odmítli, kanál nezjištěn (096).
 
 import type { BunkaKanalu, KanalPoNavrhu, KanalyPoNavrhu, PrehledProklik, RadekKanalu } from '../../api';
 import { Blok, CisloTlacitko, TabulkaObal } from '../../components/prehled/Tabulka';
@@ -59,7 +62,9 @@ export default function TabulkaKanalu({ kanaly, onProklik }: {
                   const b = bunka(r, s.kanal);
                   return (
                     <td key={r.klic} className="cislo-sloupec" data-krok={r.klic}>
-                      {b ? <Cislo n={b.n} proklik={b.proklik} nazev={nazevBunky(r, s.kanal)} onProklik={onProklik} /> : <span className="prehled-cislo" title="Odpověď má kanál vždy">—</span>}
+                      {b ? <Cislo n={b.n} proklik={b.proklik} nazev={nazevBunky(r, s.kanal)} onProklik={onProklik} />
+                        : r.klic === 'odmitl' ? <span className="prehled-cislo" title="Odmítnutí bez e-mailu se počítá jako telefonem">—</span>
+                        : <span className="prehled-cislo" title="Odpověď má kanál vždy">—</span>}
                     </td>
                   );
                 })}

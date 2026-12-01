@@ -4377,9 +4377,10 @@ function vyberFiltru(v: unknown): Record<string, unknown> {
     if (o[k] !== undefined && typeof o[k] !== 'string') fail(`Neplatný filtr: vyber.${k}`);
   }
   if (o.mena !== undefined && o.mena !== 'CZK' && o.mena !== 'EUR') fail('Neplatný filtr: vyber.mena');
-  // migrace 096 (app_prehled_vyber): kanál jen u trychtýře po návrhu s krokem odpovedel, odmitl nebo prijal, odpověď bez nezjisteno
+  // migrace 096 (app_prehled_vyber): kanál jen u trychtýře po návrhu s krokem odpovedel, odmitl nebo prijal, odpověď bez nezjisteno;
+  // ⚠ od migrace 102 (Albert 1. 12. 2026 ~22:10) ani odmítnutí (bez e-mailu je telefonem): nezjisteno jen s krokem prijal
   if (o.kanal !== undefined && (o.metrika !== 'po_navrhu' || !['email', 'telefon', 'nezjisteno'].includes(String(o.kanal))
-      || !['odpovedel', 'odmitl', 'prijal'].includes(String(o.krok ?? '')) || (o.krok === 'odpovedel' && o.kanal === 'nezjisteno'))) {
+      || !['odpovedel', 'odmitl', 'prijal'].includes(String(o.krok ?? '')) || (o.krok !== 'prijal' && o.kanal === 'nezjisteno'))) {
     fail('Neplatný filtr: vyber.kanal');
   }
   return { ...o };
@@ -5908,11 +5909,13 @@ function duvodyRadky(): { id: number; kontakt_id: number; faze: FazeOdmitnuti; d
    many people refused us via email and how many people refused us via call. And how many people approved us via email, and how many
    people approved us via call?“): odmítnutí při dovolání je odpověď a kanály odpovědi, odmítnutí a přijetí po návrhu jako server
    (db/migration_096_prehled_kanaly.sql: app_prehled_navrhy, app_prehled_po_navrhu, app_prehled_trychtyr); věty doslova jako server
-   (kontrola 332) ---- */
+   (kontrola 332). ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10: odmítnutí s neznámým kanálem se počítá jako odmítnutí telefonem;
+   db/migration_102_odmitnuti_telefon.sql): odmítnutí bez e-mailu je telefonem, řádek Odmítli bez buňky Kanál nezjištěn, nové pravidlo
+   Odmítli doslova jako server; NAHRAZUJE nezjisteno u odmítnutí z 096 ---- */
 export const KANALY_POPIS = 'Kohorta trychtýře po návrhu (první návrh v období). V řádku je každý klient jednou; v různých řádcích může být víckrát (třeba odpověděl a potom odmítl).';
 export const RADKY_KANALU: { klic: RadekKanalu['klic']; nazev: string; pravidlo: string }[] = [
   { klic: 'odpovedel', nazev: 'Odpověděli', pravidlo: 'Rozhoduje první odpověď po návrhu: e-mail od klienta, nebo hovor, při kterém to klient zvedl (výsledek „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“, „Mluvili jsme“ nebo „Nic z toho výše“), podle toho, co bylo dřív. „Nedovolal/a jsem se“ odpověď není.' },
-  { klic: 'odmitl', nazev: 'Odmítli', pravidlo: 'Klient sám odmítl (hovor, důvod, stav Odmítnuto nebo Nekontaktovat; samotná nabídka za polovinu ne). Telefonem = řekl to volajícímu („Nechce web“, „Nechce, abychom ho kontaktovali“). E-mailem = jinak, když nám napsal dřív, než se odmítnutí zapsalo. Jinak kanál nezjištěn.' },
+  { klic: 'odmitl', nazev: 'Odmítli', pravidlo: 'Klient sám odmítl (hovor, důvod, stav Odmítnuto nebo Nekontaktovat; samotná nabídka za polovinu ne). E-mailem = volajícímu to neřekl a e-mailem nám napsal dřív, než se odmítnutí zapsalo. Telefonem = každé jiné odmítnutí: řekl to volajícímu („Nechce web“, „Nechce, abychom ho kontaktovali“), nebo odmítl bez takového e-mailu.' },
   { klic: 'prijal', nazev: 'Přijali', pravidlo: 'Při hovoru řekl „Chce web“, nebo web schválil (prodej). Telefonem = „Chce web“ dřív, než web schválil. E-mailem = schválil a předtím nám po návrhu napsal. Jinak kanál nezjištěn.' },
 ];
 export const BUNKY_KANALU: { kanal: KanalPoNavrhu; nazev: string }[] = [
@@ -5950,7 +5953,8 @@ function casyPoNavrhu(x: KontextPrehledu, c: Kontakt): { telefon: string | null;
 /**
  * Kanály klienta po návrhu (app_prehled_po_navrhu od 096; null = klient neodpověděl, neodmítl, nepřijal): odpověď podle PRVNÍ
  * odpovědi; odmítnutí telefonem má přednost, e-mailem jen napsaným nejpozději v čase zápisu odmítnutí (nejdřívější z důvodu
- * zapsaného živě, ztráty a změny na nekontaktovat po návrhu, jinak k_datu; zpětný důvod čas neurčí), jinak nezjištěno; přijetí
+ * zapsaného živě, ztráty a změny na nekontaktovat po návrhu, jinak k_datu; zpětný důvod čas neurčí), jinak (⚠ od migrace 102, Albert
+ * 1. 12. 2026) telefonem, dřív nezjištěno; přijetí
  * telefonem, když „Chce web“ bylo nejpozději v čase prodeje, e-mailem, když prodej byl první a klient napsal nejpozději v jeho čase.
  */
 function kanalyKlienta(x: KontextPrehledu, c: Kontakt, duvody: ReturnType<typeof duvodyRadky>): Record<RadekKanalu['klic'], KanalPoNavrhu | null> {
@@ -5963,7 +5967,7 @@ function kanalyKlienta(x: KontextPrehledu, c: Kontakt, duvody: ReturnType<typeof
   const nk = c.status === 'nekontaktovat' ? c.status_changed_at ?? null : null;
   const odmitlVse = !!t.odmitlTelefon || d.length > 0 || !!ztrata || c.status === 'nekontaktovat';
   const zapsano = nejdriv([...d.filter((r) => r.zdroj !== 'zpetne').map((r) => r.at), ztrata, nk && nk > n ? nk : null]) ?? new Date(x.kMs).toISOString();
-  const odmitl = !odmitlVse ? null : t.odmitlTelefon ? 'telefon' : t.email && t.email <= zapsano ? 'email' : 'nezjisteno';
+  const odmitl = !odmitlVse ? null : t.odmitlTelefon ? 'telefon' : t.email && t.email <= zapsano ? 'email' : 'telefon';
   const p = PRODANO_STAVY.includes(c.status) && x.doKDatu(datumProdeje(c)) && datumProdeje(c) > n ? datumProdeje(c) : null;
   const prijal = !t.prijalTelefon && !p ? null : t.prijalTelefon && (!p || t.prijalTelefon <= p) ? 'telefon' : t.email && p && t.email <= p ? 'email' : 'nezjisteno';
   return { odpovedel, odmitl, prijal };
@@ -5993,7 +5997,7 @@ function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu
 const kohortaPoNavrhu = (x: KontextPrehledu): Kontakt[] => kontakty.filter((c) => x.vObdobi(navrhAt(c)) && x.sedi(c) && x.lidi(x.osoba(c)));
 /**
  * po_navrhu.kanaly (app_prehled_trychtyr od 096): řádky Odpověděli, Odmítli, Přijali s počtem, pravidlem, kvalitou a buňkami E-mailem,
- * Telefonem a (u Odmítli a Přijali) Kanál nezjištěn, každá s proklikem po_navrhu krok a kanal. Kvalita: Odpověděli jako krok
+ * Telefonem a (⚠ od migrace 102 jen u Přijali) Kanál nezjištěn, každá s proklikem po_navrhu krok a kanal. Kvalita: Odpověděli jako krok
  * Odpověděl (se zadaným k_datu nedostupne); Odmítli a Přijali potřebují stav k datu (před začátkem historie nedostupne).
  */
 function kanalyPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], proklik: (vyber: Record<string, unknown>) => PrehledProklik, dim: string | null): KanalyPoNavrhu {
@@ -6006,7 +6010,8 @@ function kanalyPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], proklik: (vyber:
       const nedostupne = r.klic === 'odpovedel' ? !!x.f.k_datu : stavNeznamy(x);
       const castecne = !nedostupne && r.klic === 'odpovedel';
       const duvod = castecne ? ODPOVED_CASTECNE : !nedostupne ? null : r.klic === 'odpovedel' ? ODPOVED_JEN_DNES : historieText();
-      const bunky = BUNKY_KANALU.filter((b) => b.kanal !== 'nezjisteno' || r.klic !== 'odpovedel');
+      // ⚠ migrace 102: Kanál nezjištěn jen u Přijali (odpověď ho nemá nikdy, odmítnutí bez e-mailu je telefonem)
+      const bunky = BUNKY_KANALU.filter((b) => b.kanal !== 'nezjisteno' || r.klic === 'prijal');
       return sDalsimDuvodem({
         klic: r.klic, nazev: r.nazev, pravidlo: r.pravidlo,
         n: nedostupne ? null : kanaly.filter((k) => k[r.klic] !== null).length,

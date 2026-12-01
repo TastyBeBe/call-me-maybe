@@ -1559,14 +1559,15 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   and how many people refused us via call. And how many people approved us via email, and how many people approved us via call?“
 - **Kde:** záložka Komunikace a ztráty, pod grafem „Co se stalo po návrhu“ tabulka „Odpovědi po návrhu: e-mailem, nebo telefonem“
   (`src/pages/prehled/KanalyPoNavrhu.tsx`): sloupce Odpověděli, Odmítli, Přijali; řádky E-mailem, Telefonem, Kanál nezjištěn (u odpovědi
-  pomlčka, odpověď má kanál vždy) a v patičce Celkem (čtyři sloupce se vejdou i na telefon 390 px); každé číslo otevře řádky (proklik
+  pomlčka, odpověď má kanál vždy; ⚠ od migrace 102 pomlčka i u Odmítli) a v patičce Celkem (čtyři sloupce se vejdou i na telefon 390 px); každé číslo otevře řádky (proklik
   `po_navrhu` s krokem `odpovedel`, `odmitl` nebo `prijal` a `kanal`); pod tabulkou pravidla ze serveru. Stejná kohorta a filtry jako graf (první návrh v období, lidé podle atribuce, segment,
   obor, kraj). Data z `prehled_trychtyr` (`po_navrhu.kanaly`, jen super admin); server bez 096 je nepošle a tabulka není.
 - **Pravidla (server, `app_prehled_po_navrhu`):** Odpověděli = kanál PRVNÍ odpovědi (e-mail od klienta, nebo hovor, při kterém to
   klient zvedl: „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“ a ⚠ od 1. 12. 2026 večer i „Mluvili jsme“ a „Nic z toho
   výše“, Albert: „if the person who was calling the client uses any of these two options … that means that the client picked up“;
   „Nedovolal/a jsem se“ odpověď není; NAHRAZUJE „Mluvili jsme a Nic z toho výše odpověď nejsou“); Odmítli = telefonem, když
-  to řekl volajícímu (má přednost), e-mailem, když jinak napsal dřív, než se odmítnutí zapsalo, jinak nezjištěno; Přijali = telefonem,
+  to řekl volajícímu (má přednost), e-mailem, když jinak napsal dřív, než se odmítnutí zapsalo, jinak ⚠ od migrace 102 telefonem
+  (dřív nezjištěno; oddíl níž); Přijali = telefonem,
   když řekl „Chce web“ dřív, než web schválil, e-mailem, když web schválil (prodej) a předtím napsal, jinak nezjištěno. Každý klient
   je v řádku jednou, ve víc řádcích být může.
 - **Mock:** `kanalyKlienta`, `casyPoNavrhu` (odpověď telefonem z `DOVOLANI_ODPOVED`: chce_web, nechce, nekontaktovat, od 1. 12. 2026
@@ -1578,3 +1579,18 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
   `lide`, `prehledkanaly`) a e2e (i appka v prohlížeči) běží v čase `TEST_NOW` (výchozí středa 18. 11. 2026 10:00), takže prvního
   v měsíci, o přechodu času ani o svátku nepadají (do 1. 12. 2026 padaly Q2a, Z5e, P7f a 4 až 11 kroků e2e v blocích PV a PZ).
   `TEST_NOW=<ISO>` vybere jiný okamžik, `TEST_NOW=skutecny` hodiny nepřepíše.
+
+### ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10): odmítnutí s neznámým kanálem je odmítnutí telefonem
+
+- Albert na otázku „odmítnutí s neznámým kanálem: zvláštní řádek, nebo telefon?“ (předal koordinátor S52): počítají se jako odmítnutí
+  telefonem. Každé odmítnutí, které není odmítnutí e-mailem, je proto telefonem (server `db/migration_102_odmitnuti_telefon.sql`
+  v repu webdomov: `app_prehled_po_navrhu`, `app_prehled_trychtyr`, `app_prehled_vyber`). NAHRAZUJE „jinak nezjištěno“ u Odmítli
+  a buňku Odmítli, kanál nezjištěn (096).
+- **Tabulka:** řádek Kanál nezjištěn zůstává kvůli Přijali; u Odmítli je v něm pomlčka s vysvětlením „Odmítnutí bez e-mailu se počítá
+  jako telefonem“ (server buňku nepošle). Pravidlo Odmítli pod tabulkou je nová věta serveru doslova (`RADKY_KANALU`, kontrola 332).
+  Odpověděli a Přijali beze změny.
+- **Mock:** `kanalyKlienta` (odmítnutí bez e-mailu napsaného do zápisu = telefon), buňky `kanalyPoNavrhu` (Kanál nezjištěn jen
+  Přijali), výběr kanálu (`nezjisteno` jen s krokem `prijal`, jinak „Neplatný filtr: vyber.kanal“ jako server). Test
+  `tests/prehledkanaly.test.mjs` (KOP a nový KOR telefonem, K1c, K2a, K3b, K6h), e2e PK2 (pomlčka u Odmítli).
+- **Pořadí nasazení:** jedno na druhém nezávisí. Appka před 102 ukáže číslo Odmítli, kanál nezjištěn ze serveru 096; stará appka nad
+  102 ukáže pomlčku s vysvětlením „Odpověď má kanál vždy“ (jen titulek, nic se nerozbije).

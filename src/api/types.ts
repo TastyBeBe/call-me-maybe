@@ -1505,7 +1505,8 @@ export interface KrokPoNavrhu {
 /**
  * Kanál odpovědi, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026: „… how many people answered with email and how many
  * people we had to call, and how many people refused us via email and how many people refused us via call. And how many people
- * approved us via email, and how many people approved us via call?“). nezjisteno jen u odmítnutí a přijetí.
+ * approved us via email, and how many people approved us via call?“). nezjisteno jen u přijetí: ⚠ od migrace 102 (Albert 1. 12. 2026
+ * ~22:10) se odmítnutí s neznámým kanálem počítá jako odmítnutí telefonem (NAHRAZUJE „nezjisteno u odmítnutí a přijetí“ z 096).
  */
 export type KanalPoNavrhu = 'email' | 'telefon' | 'nezjisteno';
 export interface BunkaKanalu {
@@ -1526,7 +1527,7 @@ export interface RadekKanalu {
   kvalita: KvalitaMetriky;
   duvod: string | null;
   proklik: PrehledProklik | null;
-  /** E-mailem, Telefonem a (u odmitl a prijal) Kanál nezjištěn */
+  /** E-mailem, Telefonem a (u prijal; ⚠ u odmitl jen do migrace 102) Kanál nezjištěn */
   kanaly: BunkaKanalu[];
 }
 export interface KanalyPoNavrhu {

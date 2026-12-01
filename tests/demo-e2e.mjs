@@ -6413,6 +6413,8 @@ await blok050('KN koncept návrhu v Gmailu', async () => {
 // Odpověděli, Odmítli, Přijali; řádky E-mailem, Telefonem, Kanál nezjištěn, Celkem; pravidla pod ní). Období 31 dní zpět ukáže
 // ukázky dema: „Nechce web“ u odmítnutého klienta 4 (odmítli telefonem) a „Chce web“ u architekta 303 (přijali telefonem). Klik
 // na buňku otevře řádky, kolik řádků, tolik jako číslo; telefon 390 px bez posunu stránky i tabulky do strany; Volající nic.
+// ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10: odmítnutí s neznámým kanálem se počítá jako odmítnutí telefonem) má Odmítli v řádku
+// Kanál nezjištěn pomlčku jako Odpověděli (PK2); Přijali tam číslo dál.
 await blok050('PK kanály po návrhu', async () => {
   const a = await novaStranka('admin');
   const od = posunPV(dnesPV(), -31);
@@ -6430,8 +6432,9 @@ await blok050('PK kanály po návrhu', async () => {
     'tabulka kanálů: sloupce Odpověděli, Odmítli, Přijali a řádky E-mailem, Telefonem, Kanál nezjištěn, Celkem', JSON.stringify({ radky, hlavicky }));
   const cislo = (krok, kanal) => Number((radky.find((r) => r.kanal === kanal)?.bunky.find((b) => b.krok === krok)?.t ?? 'x').replace(/\s/g, ''));
   over('PK2', cislo('odmitl', 'telefon') >= 1 && cislo('prijal', 'telefon') >= 1 && radky.find((r) => r.kanal === 'nezjisteno')?.bunky.find((b) => b.krok === 'odpovedel')?.t === '—'
+    && radky.find((r) => r.kanal === 'nezjisteno')?.bunky.find((b) => b.krok === 'odmitl')?.t === '—' && Number.isFinite(cislo('prijal', 'nezjisteno'))
     && ['odpovedel', 'odmitl', 'prijal'].every((k) => cislo(k, 'celkem') === ['email', 'telefon', 'nezjisteno'].reduce((s, kk) => s + (Number.isFinite(cislo(k, kk)) ? cislo(k, kk) : 0), 0)),
-    'odmítli telefonem i přijali telefonem aspoň 1 (ukázky dema), odpověď bez „Kanál nezjištěn“ (pomlčka), Celkem = součet buněk', JSON.stringify(radky));
+    'odmítli telefonem i přijali telefonem aspoň 1 (ukázky dema), odpověď a od migrace 102 i odmítnutí bez „Kanál nezjištěn“ (pomlčka), Přijali s ním, Celkem = součet buněk', JSON.stringify(radky));
   const pravidla = (await a.page.locator('.prehled-kanaly-pravidla li').allInnerTexts().catch(() => [])).map(txt);
   // věty serveru = konstanty mocku RADKY_KANALU (kontrola 332 je srovná s migrací 096)
   const ocekPravidla = [...readFileSync(join(ROOT, 'src/api/mock.ts'), 'utf8').matchAll(/\{ klic: '(?:odpovedel|odmitl|prijal)', nazev: '([^']+)', pravidlo: '([^']+)' \}/g)]
