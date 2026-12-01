@@ -25,7 +25,11 @@
 // 1280 a 390 px, snímky do E2E_SNIMKY).
 // Migrace 093 (Albert 30. 11. 2026): blok KN (odkaz „Upravit a poslat v Gmailu“ na kartě návrhu v Ke schválení, věta pod ním,
 // schválený návrh, Volající bez odkazu; 1280 a 390 px, snímky do E2E_SNIMKY).
+// Pevné hodiny (1. 12. 2026, balíček D S51): test i appka v prohlížeči běží v čase TEST_NOW z tests/hodiny.mjs (výchozí středa
+// 18. 11. 2026 10:00), takže kroky Přehledu (bloky PV a PZ: „Tento měsíc“, dnešek) nezávisí na kalendáři; prvního v měsíci jich
+// do 1. 12. 2026 padalo 4 až 11.
 
+import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -118,7 +122,9 @@ async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = f
   const ctx = await browser.newContext({ viewport: { width: sirka, height: vyska } });
   // hodiny: falešné hodiny prohlížeče (Playwright clock) PŘED načtením appky; čas běží dál sám, test ho posune clock.runFor
   // (Přehled vedení úkol 12: tep časovače práce každých 60 s, blok T12)
-  if (hodiny) await ctx.clock.install();
+  // pevné hodiny testu (tests/hodiny.mjs): falešné hodiny Playwright začnou v TEST_NOW, jinak stejný posun skriptem před appkou
+  if (hodiny) await ctx.clock.install({ time: Date.now() });
+  else await ctx.addInitScript(hodinyProStranku(POSUN_MS));
   // ls: další klíče localStorage před načtením appky (migrace 064: volacka_demo_obory zapne ukázkové niky, blok OB)
   await ctx.addInitScript((dalsi) => {
     localStorage.setItem('volacka_supabase_url', ' ');
@@ -3105,6 +3111,7 @@ await blok050('HO', async () => {
   // Albert 9. 11. 2026: oko u pole hesla (přihlášení, nový člověk a nové heslo v Lidech). Klepnutí heslo ukáže, druhé ho
   // skryje, formulář se tím neodešle a na telefonu oko leží uvnitř pole.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(hodinyProStranku(POSUN_MS));
   await ctx.addInitScript(() => {
     localStorage.setItem('volacka_supabase_url', ' ');
     localStorage.setItem('volacka_sfx_enabled', '0');
