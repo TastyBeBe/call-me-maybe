@@ -70,16 +70,18 @@ export function filtrZAdresy(
 ): FiltrZprav {
   const nz = p.get('nz');
   const sv = vlastnik ? (p.get('sv') ?? '').trim().slice(0, VLASTNIK_MAX) : '';
-  return {
+  const f: FiltrZprav = {
     superKlienti: p.get('sk') === '1',
-    // výběr vlastníka „Jen moji“ vypíná (adresa ho nese i s moje=0, ručně pokažená bez něj se čte stejně)
-    moje: moje && p.get('moje') !== '0' && sv === '',
+    moje: moje && p.get('moje') !== '0',
     vlastnik: sv === '' ? null : sv,
     ceka: p.get('ceka') === '1',
     email: email && p.get('email') === '1',
     noveZnovu: nz === 'nove' || nz === 'znovu' ? nz : 'vse',
     hledat: (p.get('q') ?? '').slice(0, HLEDAT_MAX),
   };
+  // 099 večer: výběr vlastníka „Jen moji“ vypíná (adresa ho nese i s moje=0, ručně pokažená bez něj se čte stejně)
+  if (f.vlastnik !== null) f.moje = false;
+  return f;
 }
 
 /** Nové parametry adresy s filtrem; výchozí hodnoty se nepíšou (u `moje` výchozí = zapnutý), cizí parametry zůstávají. */
