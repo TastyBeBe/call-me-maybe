@@ -573,7 +573,7 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     && SK.pocetBezni({ pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, false) === 6 && SK.pocetBezni({ pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, true) === 4
     && SK.pocetBezni({ pocet_ceka: 9 }, true) === null && SK.pocetBezni(null) === null
     && SK.pilulkaTitulek(3, 6) === 'Čeká ke schválení: 3 (super klienti); běžní klienti: 6 (filtr „Běžní klienti“)'
-    && SK.pilulkaTitulek(0, 0) === 'Čeká ke schválení: 0 (super klienti)' && SK.pilulkaTitulek(2, null) === 'Čeká ke schválení: 2 (super klienti)',
+    && SK.pilulkaTitulek(0, 0) === 'Čeká ke schválení: 0 (super klienti)' && SK.pilulkaTitulek(2, null) === 'Čeká ke schválení: 2',
     'pilulka „ke schválení“ (103): jen super klienti (Albert pocet_super_ceka, ostatní pocet_super_moje), server bez 103 po staru; bublina s běžnými klienty');
   // DEMO mock jako server: počty super a běžných klientů zvlášť, součty, seznam i pilulka stejně, sedí s kartami
   const kontrolaPocty = (k, ks) => {

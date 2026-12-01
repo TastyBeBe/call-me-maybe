@@ -129,10 +129,12 @@ export function pocetBezni(k: PoctySuperBezni | null | undefined, mojeVychozi = 
   if (!k || !cislo(k.pocet_bezni_ceka)) return null;
   return mojeVychozi && cislo(k.pocet_bezni_moje) ? k.pocet_bezni_moje : k.pocet_bezni_ceka;
 }
-/** Bublina pilulky „ke schválení“ (103): kolik e-mailů super klientů čeká a kolik běžných klientů je mimo výchozí stránku. */
+/** Bublina pilulky „ke schválení“ (103): kolik e-mailů super klientů čeká a kolik běžných klientů je mimo výchozí stránku. Server
+ *  bez 103 (bezniN null): pilulka počítá všechno, bublina pak jen „Čeká ke schválení: N“. */
 export function pilulkaTitulek(superN: number, bezniN: number | null): string {
+  if (bezniN === null) return `Čeká ke schválení: ${superN}`;
   const zaklad = `Čeká ke schválení: ${superN} (super klienti)`;
-  return bezniN && bezniN > 0 ? `${zaklad}; běžní klienti: ${bezniN} (filtr „Běžní klienti“)` : zaklad;
+  return bezniN > 0 ? `${zaklad}; běžní klienti: ${bezniN} (filtr „Běžní klienti“)` : zaklad;
 }
 
 /* Odznaky do seznamů: načtou se jednou za sezení (jako zobrazeni.ts) a znovu po každé změně přepínače. */
