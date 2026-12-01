@@ -9,6 +9,10 @@
 // a „Bez vlastníka“ (je-li takový super klient); výběr vlastníka vypne „Jen moji“, zapnutí „Jen moji“ výběr zruší.
 // ⚠ Albert 1. 12. 2026 ~20:45: „by default for me the filter should be off“: výchozí stav pilulky „Jen moji“ určuje stránka podle
 // přihlášeného (zpravyFiltr.ts mojeVychoziPro: Albertovi vypnutá, ostatním super adminům zapnutá); řada filtrů kreslí jen `filtr`.
+// ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out, and only if you turn on like the normal client filter,
+// you should be able to see the normal clients“): na stránce Ke schválení za pilulkou „Super klienti“ pilulka „Běžní klienti“
+// (výchozí nestisknutá: stránka ukazuje jen super klienty, filtr.jenSuper); stisknutá ukáže i e-maily běžných klientů. Dokud jsou
+// skryté, řada pod sebou řekne kolik („Skryto N e-mailů běžných klientů“, data-skryto-bezni).
 
 import { useId } from 'react';
 import {
@@ -18,6 +22,7 @@ import {
   HLEDAT_MAX,
   VLASTNIK_ZADNY,
   filtrZapnuty,
+  skrytoBeznichText,
   type FiltrZprav,
   type NoveZnovu,
   type PoctyFiltru,
@@ -33,6 +38,7 @@ export default function FiltryZprav({
   stav,
   mojeDostupne = false,
   vlastnici,
+  bezniDostupne = false,
 }: {
   filtr: FiltrZprav;
   onFiltr: (f: FiltrZprav) => void;
@@ -48,6 +54,8 @@ export default function FiltryZprav({
   mojeDostupne?: boolean;
   /** Ke schválení se serverem 099 večer: vlastníci super klientů z karet (vlastniciNavrhu) pro pilulky „Super klienti: …“ */
   vlastnici?: { jmena: string[]; bez: boolean; dostupne: boolean };
+  /** Ke schválení (103): pilulka „Běžní klienti“ a věta o skrytých e-mailech běžných klientů */
+  bezniDostupne?: boolean;
 }) {
   const idHledat = useId();
   const zpravy = stranka === 'zpravy';
@@ -90,6 +98,8 @@ export default function FiltryZprav({
     { klic: 'znovu', text: FILTR_TEXTY.znovu, vysvetleni: zpravy ? FILTR_VYSVETLENI.znovuZpravy : FILTR_VYSVETLENI.znovuNavrhy, n: pocty?.znovu },
   ];
   const zapnuto = filtrZapnuty(filtr);
+  // 103: kolik e-mailů běžných klientů je skrytých (pilulka „Běžní klienti“ je přidá k ostatním zapnutým filtrům)
+  const skryto = !zpravy && bezniDostupne && filtr.jenSuper ? skrytoBeznichText(pocty?.bezni) : '';
   return (
     <div className="card filtry-zprav" role="group" aria-label={zpravy ? 'Filtry zpráv' : 'Filtry návrhů ke schválení'} data-filtry-zprav={stranka}>
       <div className="filtry-zprav-rada">
@@ -97,6 +107,18 @@ export default function FiltryZprav({
         {vlJmena.map((j) => vlastnikPilulka(j, `${FILTR_TEXTY.vlastnik}: ${j}`, FILTR_VYSVETLENI.vlastnik))}
         {vlBez && vlastnikPilulka(VLASTNIK_ZADNY, FILTR_TEXTY.bezVlastnika, FILTR_VYSVETLENI.bezVlastnika)}
         {prepinac('superKlienti', FILTR_TEXTY.superKlienti, FILTR_VYSVETLENI.superKlienti, pocty?.superKlienti)}
+        {!zpravy && bezniDostupne && (
+          <button
+            type="button"
+            className={`pill-btn sm filtr-zprav-bezni${!filtr.jenSuper ? ' go' : ''}`}
+            aria-pressed={!filtr.jenSuper}
+            title={FILTR_VYSVETLENI.bezni}
+            data-sfx="none"
+            onClick={() => zmen({ jenSuper: !filtr.jenSuper })}
+          >
+            {sPoctem(FILTR_TEXTY.bezni, pocty?.bezni)}
+          </button>
+        )}
         {prepinac('ceka', FILTR_TEXTY.ceka, zpravy ? FILTR_VYSVETLENI.cekaZpravy : FILTR_VYSVETLENI.cekaNavrhy, pocty?.ceka)}
         {zpravy && prepinac('email', FILTR_TEXTY.email, FILTR_VYSVETLENI.email, pocty?.email)}
         <div className="segmented chat-filter filtr-zprav-nove" role="group" aria-label="Nové nebo znovu poslané">
@@ -142,6 +164,11 @@ export default function FiltryZprav({
         <p className="muted filtry-zprav-veta" aria-live="polite">
           {zapnuto ? `Zobrazeno ${zobrazeno} z ${celkem}.` : ''}
           {stav ? `${zapnuto ? ' ' : ''}${stav}` : ''}
+        </p>
+      )}
+      {skryto && (
+        <p className="muted filtry-zprav-skryto" data-skryto-bezni aria-live="polite">
+          {skryto}
         </p>
       )}
     </div>

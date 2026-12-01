@@ -1911,6 +1911,22 @@ function keSchvaleniMuj(user: MockUser, kid: number): boolean {
   }
   return superOdpovedny(kid, null).id === user.id;
 }
+/**
+ * Počty čekajících návrhů pro pilulku a stránku Ke schválení jako server (ke_schvaleni_pocet a ke_schvaleni_seznam): pocet_ceka
+ * a pocet_moje (097/099) a ⚠ od migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“) super klienti a běžní
+ * klienti zvlášť: pocet_super_ceka, pocet_super_moje, pocet_bezni_ceka, pocet_bezni_moje.
+ */
+function keSchvaleniPocty(user: MockUser, ceka: { kontakt_id: number }[]): KeSchvaleniPocet {
+  const muj = ceka.map((n) => ({ muj: keSchvaleniMuj(user, n.kontakt_id), sup: superKlienti.has(n.kontakt_id) }));
+  return {
+    pocet_ceka: muj.length,
+    pocet_moje: muj.filter((x) => x.muj).length,
+    pocet_super_ceka: muj.filter((x) => x.sup).length,
+    pocet_super_moje: muj.filter((x) => x.sup && x.muj).length,
+    pocet_bezni_ceka: muj.filter((x) => !x.sup).length,
+    pocet_bezni_moje: muj.filter((x) => !x.sup && x.muj).length,
+  };
+}
 /** Ukázka pro DEMO: jeden super klient s čekajícím návrhem (založí se při prvním dotazu na Web na míru nebo kontrolu). */
 function superUkazkaZaloz(): void {
   if (superUkazka) return;
@@ -9381,11 +9397,8 @@ const mockApiZaklad: Api = {
       || String(a.navrh.vytvoreno).localeCompare(String(b.navrh.vytvoreno)) || a.navrh.id - b.navrh.id);
     const ceka = moje.filter((n) => n.stav === 'ceka');
     // 097: pocet_moje = čekající návrhy výchozího filtru; ⚠ od 099 „Jen moji klienti a mých volajících“ = návrhy s muj
-    return {
-      pocet_ceka: ceka.length,
-      pocet_moje: ceka.filter((n) => keSchvaleniMuj(user, n.kontakt_id)).length,
-      navrhy,
-    };
+    // ⚠ 103: počty super klientů a běžných klientů zvlášť jako server (keSchvaleniPocty)
+    return { ...keSchvaleniPocty(user, ceka), navrhy };
   },
 
   async keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet> {
@@ -9394,11 +9407,9 @@ const mockApiZaklad: Api = {
     superUkazkaZaloz();
     if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
     const ceka = navrhyKeKontrole.filter((n) => n.stav === 'ceka' && kontrolaSmiRozhodnout(user, n.kontakt_id));
-    // 097: pilulka bere pocet_moje; ⚠ od 099 návrhy s muj (obyčejní klienti mých Volajících a super klienti, které vlastním)
-    return {
-      pocet_ceka: ceka.length,
-      pocet_moje: ceka.filter((n) => keSchvaleniMuj(user, n.kontakt_id)).length,
-    };
+    // 097: pilulka bere pocet_moje; ⚠ od 099 návrhy s muj (obyčejní klienti mých Volajících a super klienti, které vlastním);
+    // ⚠ 103: pilulka bere jen super klienty (pocet_super_ceka / pocet_super_moje), staré klíče zůstávají
+    return keSchvaleniPocty(user, ceka);
   },
 
   async superKlientiOdznaky(token: string): Promise<SuperKlientOdznak[]> {

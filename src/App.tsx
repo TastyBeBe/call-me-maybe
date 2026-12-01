@@ -39,7 +39,7 @@ import KeSchvaleniPage from './pages/KeSchvaleniPage';
 import { LegendaTlacitko } from './components/Legenda';
 import { KartaKlientaHost } from './components/KartaKlienta';
 import { obnovOdznaky } from './components/WebNaMiru';
-import { nastavOdznaky, pocetCeka } from './superKlient';
+import { nastavOdznaky, pilulkaTitulek, pocetBezni, pocetCeka } from './superKlient';
 import { mojeVychoziPro } from './zpravyFiltr';
 import PigLayer from './pig/PigLayer';
 import SoundMenu from './SoundMenu';
@@ -172,25 +172,34 @@ function ZobrazeniNacitani() {
  * (ke_schvaleni_pocet) a jen když je stránka vidět; při návratu do záložky hned znovu.
  * ⚠ Albert 1. 12. 2026 ~20:45: počet jako výchozí filtr přihlášeného (`mojeVychozi`): Albertovi všechny čekající (pocet_ceka),
  * ostatním super adminům „Jen moji klienti a mých volajících“ (pocet_moje).
+ * ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): stránka ukazuje napřed jen super klienty, pilulka
+ * proto počítá jen je (pocetCeka: pocet_super_ceka nebo pocet_super_moje); kolik e-mailů běžných klientů čeká mimo výchozí stránku,
+ * řekne bublina (pocetBezni, pilulkaTitulek). Server bez 103 po staru.
  */
-function useKeSchvaleniPocet(token: string | null, jeSuper: boolean, mojeVychozi: boolean): number {
+function useKeSchvaleniPocet(token: string | null, jeSuper: boolean, mojeVychozi: boolean): { pocet: number; bezni: number | null } {
   const [pocet, setPocet] = useState(0);
+  const [bezni, setBezni] = useState<number | null>(null);
   useEffect(() => {
     if (!token || !jeSuper) {
       setPocet(0);
+      setBezni(null);
       return;
     }
     let zivy = true;
     const nacti = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void getApi().keSchvaleniPocet(token).then((k) => { if (zivy) setPocet(pocetCeka(k, mojeVychozi)); }).catch(() => undefined);
+      void getApi().keSchvaleniPocet(token).then((k) => {
+        if (!zivy) return;
+        setPocet(pocetCeka(k, mojeVychozi));
+        setBezni(pocetBezni(k, mojeVychozi));
+      }).catch(() => undefined);
     };
     nacti();
     const t = setInterval(nacti, 60000);
     document.addEventListener('visibilitychange', nacti);
     return () => { zivy = false; clearInterval(t); document.removeEventListener('visibilitychange', nacti); };
   }, [token, jeSuper, mojeVychozi]);
-  return pocet;
+  return { pocet, bezni };
 }
 
 /**
@@ -219,7 +228,7 @@ function TopBar() {
   // Stránka „Jak volat“ (Albert 9. 11. 2026): Albertovy návody (skript a slovníček) z registru; odkaz v menu, jen když
   // nějaké návody v registru jsou. NAHRAZUJE odkaz jen při zvolené nice z kroku B9 (stránka s pokyny od agenta odstraněná).
   const maNavody = useMaNavody();
-  const keSchvaleni = useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id));
+  const { pocet: keSchvaleni, bezni: keSchvaleniBezni } = useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id));
   if (!session) return null;
   const isAdmin = isAdminRole(session.role);
   const isSuper = isSuperAdmin(session.role);
@@ -337,6 +346,8 @@ function TopBar() {
               <NavLink
                 to="/ke-schvaleni"
                 data-sfx="none"
+                title={pilulkaTitulek(keSchvaleni, keSchvaleniBezni)}
+                data-bezni={keSchvaleniBezni ?? undefined}
                 className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
               >
                 ke schválení{keSchvaleni > 0 ? ` (${keSchvaleni})` : ''}

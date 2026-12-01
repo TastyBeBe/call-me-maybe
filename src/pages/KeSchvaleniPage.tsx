@@ -19,6 +19,10 @@
  * ⚠ Albert 1. 12. 2026 ~20:45 (otázka 1): „Yes, by default for me the filter should be off. I should see all the super clients by
  * default.“ Výchozí stav „Jen moji“ podle přihlášeného (mojeVychoziPro): Albertovi vypnutý (zapne ho klikem, v adrese moje=1),
  * ostatním super adminům dál zapnutý (moje=0 = vypnutý). NAHRAZUJE „výchozí zapnutý“ pro Alberta (097).
+ * ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „All the architects should get the approval, but make sure that by default they are filtered
+ * out, and only if you turn on like the normal client filter, you should be able to see the normal clients.“): stránka ukazuje napřed
+ * jen super klienty (filtr.jenSuper, výchozí pro každého super admina); pilulka „Běžní klienti“ (bezni=1 v adrese) ukáže i e-maily
+ * běžných klientů, věta „Skryto N e-mailů běžných klientů“ řekne, kolik jich je skrytých. NAHRAZUJE „stránka ukazuje všechny návrhy“.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -63,18 +67,18 @@ export default function KeSchvaleniPage() {
   // 099 večer (Albert 1. 12. 2026: Pavel i Mikuláš si vyfiltrují svoje super klienty i ty druhého): vlastníci z karet
   const vlastnici = useMemo(() => vlastniciNavrhu(vsechny), [vsechny]);
   const filtr = useMemo(
-    () => filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne }),
+    () => filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true }),
     [searchParams, moje, mojeVychozi, vlastnici.dostupne]
   );
   const zmenFiltr = (f: FiltrZprav) =>
-    setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi }), { replace: true });
+    setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true }), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
   return (
     <div className="page ke-schvaleni">
       <h1>Ke schválení</h1>
       <p className="muted">
-        E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Klienti s označením Web na míru
-        jsou nahoře.
+        E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Napřed jen klienti s označením Web
+        na míru (super klienti); e-maily ostatních klientů ukáže filtr „Běžní klienti“.
       </p>
       {data && vsechny.length > 0 && (
         <FiltryZprav
@@ -86,6 +90,7 @@ export default function KeSchvaleniPage() {
           celkem={vsechny.length}
           mojeDostupne={moje}
           vlastnici={vlastnici}
+          bezniDostupne
         />
       )}
       <ErrorBox>{chyba}</ErrorBox>
