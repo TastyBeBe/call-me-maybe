@@ -37,6 +37,11 @@
 // Pevné hodiny (1. 12. 2026, balíček D S51): test i appka v prohlížeči běží v čase TEST_NOW z tests/hodiny.mjs (výchozí středa
 // 18. 11. 2026 10:00), takže kroky Přehledu (bloky PV a PZ: „Tento měsíc“, dnešek) nezávisí na kalendáři; prvního v měsíci jich
 // do 1. 12. 2026 padalo 4 až 11.
+// Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out, and only if you turn on like the normal client filter,
+// you should be able to see the normal clients“): blok BK (Ke schválení napřed jen super klienti, pilulka „Běžní klienti“ s počtem,
+// věta „Skryto N e-mailů běžných klientů“, bezni=1 v adrese, „Zrušit filtry“ ukáže všechno, pilulka v horní liště jen super klienti
+// s bublinou o běžných klientech, Albert i Mikuláš, 1280 a 390 px, snímky do E2E_SNIMKY); blok MK měří „Jen moji“ u obyčejných
+// klientů se stisknutým „Běžní klienti“.
 // Migrace 100 (Albert 1. 12. 2026): blok WA (hodnocení webu architekta na kartě hovoru, v detailu a v seznamu Kontakty; Volající
 // u cizího architekta hodnocení ano, stav ne; 1280 a 390 px, snímky do E2E_SNIMKY).
 
@@ -6058,6 +6063,9 @@ await blok050('PL soukromé poznámky', async () => {
 // zůstane vidět“.
 // ⚠ Albert 1. 12. 2026 ~20:45 (otázka 1: „by default for me the filter should be off“): MK7 až MK9 měří Alberta s výchozím
 // vypnutým filtrem (vidí všechno, pilulka pocet_ceka, klik zapne moje=1). NAHRAZUJE „Albert s výchozím filtrem“ (zapnutým).
+// ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): výchozí stránka ukazuje jen super klienty, takže MK2,
+// MK4, MK5, MK7b a MK9 měří obyčejné klienty se stisknutým „Běžní klienti“ (bezni=1); MK1b a MK7 výchozí stránku bez nich, MK3 a MK8
+// pilulku jen se super klienty (pocet_super_moje, pocet_super_ceka). NAHRAZUJE „výchozí stránka ukáže obyčejné klienty“.
 await blok050('MK jen moji klienti', async () => {
   const m = await novaStranka('mikulas');
   await jdi(m.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 (označila Petra, schvaluje Albert)
@@ -6078,22 +6086,32 @@ await blok050('MK jen moji klienti', async () => {
   const cizi = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' });
   const ciziObycejny = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
   const obycejny = m.page.locator('.ke-schvaleni-karta').filter({ hasText: 'Re: Obyčejný klient' });
-  over('MK2', honzuv !== null && (await cizi.count()) === 0 && (await ciziObycejny.count()) === 0 && (await obycejny.count()) >= 1
-    && /Zobrazeno \d+ z \d+\./.test(txt(await lista.innerText())),
-    '099: super klient i obyčejný klient jiného týmu schovaní, obyčejný klient Mikulášova Volajícího vidět; věta „Zobrazeno … z …“',
-    txt(await lista.innerText().catch(() => '')));
+  // ⚠ 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): s výchozí stránkou (jen super klienti) obyčejný klient
+  // Mikulášova Volajícího není vidět a pilulka v horní liště počítá jen čekající návrhy výchozí stránky (super klienti a „Jen moji“)
+  const cekaVychozi = await m.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
+  const bezniM = lista.locator('button.filtr-zprav-bezni');
+  over('MK1b', (await obycejny.count()) === 0 && (await bezniM.getAttribute('aria-pressed')) === 'false'
+    && txt(await lista.locator('[data-skryto-bezni]').innerText().catch(() => '')) === 'Skryt 1 e-mail běžného klienta. Ukáže ho filtr „Běžní klienti“.',
+    '103: výchozí stránka bez obyčejného klienta Mikulášova Volajícího, věta „Skryt 1 e-mail běžného klienta“', txt(await lista.innerText().catch(() => '')));
   // pilulka se načítá při přihlášení a při návratu do záložky: návrh klienta 9 vznikl až potom, ať se načte znovu
   await m.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await klid(m.page, 400);
   const pilulka = txt(await m.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => ''));
   const pocet = await m.page.evaluate(() => globalThis.__volackaDemoTest.volani.filter((v) => v.fn === 'keSchvaleniPocet').length);
-  over('MK3', pilulka === `ke schválení (${await obycejny.count()})` && pocet >= 1, 'pilulka počítá jako výchozí filtr (pocet_moje)', pilulka);
+  over('MK3', pilulka === (cekaVychozi > 0 ? `ke schválení (${cekaVychozi})` : 'ke schválení') && pocet >= 1,
+    'pilulka počítá jako výchozí stránka (103: jen super klienti s „Jen moji“, pocet_super_moje)', `${pilulka} / ${cekaVychozi}`);
+  await bezniM.click();
+  await klid(m.page, 400);
+  over('MK2', honzuv !== null && (await cizi.count()) === 0 && (await ciziObycejny.count()) === 0 && (await obycejny.count()) >= 1
+    && /Zobrazeno \d+ z \d+\./.test(txt(await lista.innerText())) && /bezni=1/.test(await m.page.evaluate(() => location.hash)),
+    '099 s „Běžní klienti“ (103): super klient i obyčejný klient jiného týmu schovaní, obyčejný klient Mikulášova Volajícího vidět; věta „Zobrazeno … z …“',
+    txt(await lista.innerText().catch(() => '')));
   await snimek(m.page, 'ke-schvaleni-jen-moji-1280');
   await moje.click();
   await klid(m.page, 400);
   over('MK4', /moje=0/.test(await m.page.evaluate(() => location.hash)) && (await cizi.count()) === 1 && (await ciziObycejny.count()) >= 1
-    && (await moje.getAttribute('aria-pressed')) === 'false',
-    'vypnutý filtr (moje=0 v adrese) ukáže i super klienta a obyčejného klienta jiného týmu; schválit je smí každý super admin (097)');
+    && (await moje.getAttribute('aria-pressed')) === 'false' && /bezni=1/.test(await m.page.evaluate(() => location.hash)),
+    'vypnutý filtr (moje=0 v adrese, „Běžní klienti“ stisknuté) ukáže i super klienta a obyčejného klienta jiného týmu; schválit je smí každý super admin (097)');
   over('MK5', (await cizi.getByRole('button', { name: 'Schválit a odeslat' }).count()) === 1, 'Mikuláš u cizího super klienta Schválit a odeslat má (097)');
   await snimek(m.page, 'ke-schvaleni-vse-1280');
   await lista.getByRole('button', { name: 'Zrušit filtry' }).click().catch(() => undefined);
@@ -6131,27 +6149,138 @@ await blok050('MK jen moji klienti', async () => {
   const honzuvKartaA = honzuvA === null ? a.page.locator('.ke-schvaleni-karta[data-nic]')
     : a.page.locator(`.ke-schvaleni-karta:has(.klient-odkaz[data-klient="${honzuvA}"])`);
   const k7A = a.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
-  const vsechnyA = await kartyA.count();
+  // ⚠ 103: Albertova výchozí stránka ukáže jen super klienty (95 a Mikulášova 7) a větu o skrytých; „Běžní klienti“ přidá ostatní
+  const cekaSuperA = await a.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
   over('MK7', honzuvA !== null && prA.n7 !== null && (await mojeA.count()) === 1 && (await mojeA.getAttribute('aria-pressed')) === 'false'
-    && !/moje=/.test(await a.page.evaluate(() => location.hash)) && (await k95A.count()) === 1 && (await k9A.count()) >= 1
-    && (await honzuvKartaA.count()) >= 1 && (await k7A.count()) === 1 && !/Zobrazeno \d+ z \d+\./.test(txt(await listaA.innerText().catch(() => ''))),
-    'Albert: „Jen moji“ výchozí vypnutý, vidí všechno (super klienty 95 a Mikulášova 7, klienta 9 i obyčejného klienta Mikulášova Volajícího)',
-    `${vsechnyA} | ${txt(await listaA.innerText().catch(() => ''))}`);
+    && !/moje=|bezni=/.test(await a.page.evaluate(() => location.hash)) && (await k95A.count()) === 1 && (await k9A.count()) === 0
+    && (await honzuvKartaA.count()) === 0 && (await k7A.count()) === 1 && /Zobrazeno \d+ z \d+\./.test(txt(await listaA.innerText().catch(() => '')))
+    && /^Skryty? \d+ e-mail/.test(txt(await listaA.locator('[data-skryto-bezni]').innerText().catch(() => ''))),
+    'Albert (103): „Jen moji“ výchozí vypnutý, vidí všechny super klienty (95 a Mikulášova 7), obyčejné klienty skryté s větou „Skryt…“',
+    `${await kartyA.count()} | ${txt(await listaA.innerText().catch(() => ''))}`);
   await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await klid(a.page, 400);
   const pilulkaA = txt(await a.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => ''));
-  const cekaA = await a.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
-  over('MK8', pilulkaA === `ke schválení (${cekaA})` && cekaA >= 4, 'Albertova pilulka počítá všechny čekající návrhy (pocet_ceka), jako jeho výchozí stránka', `${pilulkaA} / ${cekaA}`);
+  over('MK8', pilulkaA === `ke schválení (${cekaSuperA})` && cekaSuperA >= 2,
+    'Albertova pilulka počítá čekající návrhy super klientů (103: pocet_super_ceka), jako jeho výchozí stránka', `${pilulkaA} / ${cekaSuperA}`);
   await snimek(a.page, 'ke-schvaleni-albert-vychozi-1280');
+  await listaA.locator('button.filtr-zprav-bezni').click();
+  await klid(a.page, 400);
+  const vsechnyA = await kartyA.count();
+  over('MK7b', /bezni=1/.test(await a.page.evaluate(() => location.hash)) && (await k9A.count()) >= 1 && (await honzuvKartaA.count()) >= 1
+    && (await k95A.count()) === 1 && (await k7A.count()) === 1 && (await listaA.locator('[data-skryto-bezni]').count()) === 0
+    && !/Zobrazeno \d+ z \d+\./.test(txt(await listaA.innerText().catch(() => ''))),
+    'Albert s „Běžní klienti“: vidí všechno (super klienty, klienta 9 i obyčejného klienta Mikulášova Volajícího), věta o skrytých zmizí', `${vsechnyA}`);
   await mojeA.click();
   await klid(a.page, 400);
   over('MK9', (await mojeA.getAttribute('aria-pressed')) === 'true' && /moje=1/.test(await a.page.evaluate(() => location.hash))
+    && /bezni=1/.test(await a.page.evaluate(() => location.hash))
     && (await k7A.count()) === 0 && (await k95A.count()) === 1 && (await k9A.count()) >= 1 && (await kartyA.count()) < vsechnyA
     && /Zobrazeno \d+ z \d+\./.test(txt(await listaA.innerText().catch(() => ''))),
     'Albert si „Jen moji“ zapne (moje=1): Mikulášův super klient 7 zmizí, super klient 95 (bez vlastníka) a klient Petry zůstanou',
     `${await kartyA.count()} z ${vsechnyA} | ${txt(await listaA.innerText().catch(() => ''))}`);
   await snimek(a.page, 'ke-schvaleni-albert-jen-moji-1280');
   await a.ctx.close();
+});
+
+// Migrace 103 (Albert 1. 12. 2026 ~23:45, živá session S53: „All the architects should get the approval, but make sure that by default
+// they are filtered out, and only if you turn on like the normal client filter, you should be able to see the normal clients.“): blok
+// BK. Albert: výchozí Ke schválení jen super klienti (95 bez vlastníka, Mikulášova 7), pilulka „Běžní klienti N“ nestisknutá za „Super
+// klienti“, věta „Skryty N e-maily běžných klientů“, „Zobrazeno … z …“, horní lišta „ke schválení (super klienti)“ s bublinou o běžných;
+// klik ukáže i běžné klienty (bezni=1 v adrese, věta zmizí), adresa stav drží i po návratu na stránku, „Zrušit filtry“ ukáže všechno;
+// Mikuláš: výchozí „Jen moji“ a jen super klienti, „Běžní klienti“ přidá jen jeho obyčejného klienta (Honzova); telefon 390 px bez
+// posouvání do strany. E2E_SNIMKY uloží snímky 1280 (výchozí a s „Běžní klienti“) a 390.
+await blok050('BK běžní klienti', async () => {
+  const pripravit = (p) => p.evaluate(() => {
+    const h = globalThis.__volackaDemoTest;
+    h.kontrolaObycejny?.(9);
+    const kid = h.mojeKontaktId?.(3) ?? null;   // první klient Volajícího Honzy (pod Mikulášem)
+    if (kid !== null) h.kontrolaObycejny?.(kid);
+    const n7 = h.superOznacZa?.(7, 4, 'Re: Návrh webu podle vašich představ (BK, Mikuláš)') ?? null;
+    return { kid, n7 };
+  });
+  const a = await novaStranka('admin');
+  await jdi(a.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 (označila Petra, bez vlastníka)
+  const pr = await pripravit(a.page);
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni', 900);
+  await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await klid(a.page, 400);
+  const lista = a.page.locator('[data-filtry-zprav="navrhy"]');
+  const bezni = lista.locator('button.filtr-zprav-bezni');
+  const karty = a.page.locator('.ke-schvaleni-karta');
+  const k9 = a.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
+  const k95 = a.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' });
+  const k7 = a.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  const honzuv = pr.kid === null ? a.page.locator('.ke-schvaleni-karta[data-nic]') : a.page.locator(`.ke-schvaleni-karta:has(.klient-odkaz[data-klient="${pr.kid}"])`);
+  const nSuper = await karty.count();
+  const cekaSuper = await a.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
+  const skryto = txt(await lista.locator('[data-skryto-bezni]').innerText().catch(() => ''));
+  const bTxt = txt(await bezni.innerText().catch(() => ''));
+  const nBezni = Number((/^Běžní klienti (\d+)$/.exec(bTxt) ?? [])[1] ?? -1);
+  const poradi = await lista.evaluate((el) => [...el.querySelectorAll('button.pill-btn')].map((b) => b.className.match(/filtr-zprav-(\w+)/)?.[1] ?? '?').join(','));
+  over('BK1', pr.n7 !== null && pr.kid !== null && (await bezni.count()) === 1 && (await bezni.getAttribute('aria-pressed')) === 'false' && nBezni === 2
+    && (await k95.count()) === 1 && (await k7.count()) === 1 && (await k9.count()) === 0 && (await honzuv.count()) === 0
+    && skryto === `Skryty ${nBezni} e-maily běžných klientů. Ukáže je filtr „Běžní klienti“.`
+    && /Zobrazeno \d+ z \d+\./.test(txt(await lista.innerText())) && !/bezni=/.test(await a.page.evaluate(() => location.hash))
+    && poradi.indexOf('superKlienti') >= 0 && poradi.indexOf('bezni') === poradi.indexOf('superKlienti') + 'superKlienti,'.length,
+    'Albert: výchozí Ke schválení jen super klienti, „Běžní klienti N“ nestisknutá hned za „Super klienti“, věta o skrytých, „Zobrazeno … z …“',
+    `${bTxt} | ${skryto} | ${poradi}`);
+  const pil = a.page.locator('a.nav-pill', { hasText: 'ke schválení' });
+  const pilTxt = txt(await pil.innerText().catch(() => ''));
+  const pilTitle = (await pil.getAttribute('title').catch(() => '')) ?? '';
+  over('BK2', pilTxt === `ke schválení (${cekaSuper})` && cekaSuper >= 2
+    && pilTitle === `Čeká ke schválení: ${cekaSuper} (super klienti); běžní klienti: ${nBezni} (filtr „Běžní klienti“)`
+    && (await pil.getAttribute('data-bezni')) === String(nBezni),
+    'horní lišta: „ke schválení (N)“ jen se super klienty (pocet_super_ceka), bublina řekne počet běžných klientů', `${pilTxt} | ${pilTitle}`);
+  await snimek(a.page, 'ke-schvaleni-bezni-albert-vychozi-1280');
+  await bezni.click();
+  await klid(a.page, 400);
+  over('BK3', (await bezni.getAttribute('aria-pressed')) === 'true' && /bezni=1/.test(await a.page.evaluate(() => location.hash))
+    && (await k9.count()) >= 1 && (await honzuv.count()) >= 1 && (await k95.count()) === 1 && (await k7.count()) === 1
+    && (await karty.count()) === nSuper + nBezni && (await lista.locator('[data-skryto-bezni]').count()) === 0,
+    '„Běžní klienti“ ukáže i e-maily běžných klientů (bezni=1 v adrese), věta o skrytých zmizí', `${await karty.count()} = ${nSuper} + ${nBezni}`);
+  await snimek(a.page, 'ke-schvaleni-bezni-albert-zapnuto-1280');
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni?bezni=1', 800);
+  over('BK4', (await bezni.getAttribute('aria-pressed').catch(() => '')) === 'true' && (await k9.count()) >= 1,
+    'adresa s bezni=1 drží „Běžní klienti“ i po návratu na stránku');
+  await jdi(a.page, '#/ke-schvaleni', 800);
+  await lista.getByRole('button', { name: 'Zrušit filtry' }).click();
+  await klid(a.page, 400);
+  over('BK5', (await karty.count()) === nSuper + nBezni && /bezni=1/.test(await a.page.evaluate(() => location.hash))
+    && (await bezni.getAttribute('aria-pressed')) === 'true',
+    '„Zrušit filtry“ ukáže všechno, i e-maily běžných klientů (bezni=1)');
+  await a.page.setViewportSize({ width: 390, height: 844 });
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni', 800);
+  const w = await a.page.evaluate(() => document.documentElement.scrollWidth);
+  over('BK6', w <= 390 && (await bezni.getAttribute('aria-pressed')) === 'false' && (await lista.locator('[data-skryto-bezni]').count()) === 1,
+    'telefon 390 px: „Běžní klienti“ a věta o skrytých bez posouvání do strany', `scrollWidth ${w}`);
+  await lista.scrollIntoViewIfNeeded().catch(() => undefined);
+  await snimek(a.page, 'ke-schvaleni-bezni-albert-390');
+  await a.ctx.close();
+  // Mikuláš: výchozí „Jen moji“ a jen super klienti (svého nemá: 95 je bez vlastníka, 7 označil sám Mikuláš ve stejném mocku až níž)
+  const m = await novaStranka('mikulas');
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  const prM = await pripravit(m.page);
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  const listaM = m.page.locator('[data-filtry-zprav="navrhy"]');
+  const bezniM = listaM.locator('button.filtr-zprav-bezni');
+  const honzuvM = prM.kid === null ? m.page.locator('.ke-schvaleni-karta[data-nic]') : m.page.locator(`.ke-schvaleni-karta:has(.klient-odkaz[data-klient="${prM.kid}"])`);
+  const k9M = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
+  const k7M = m.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  over('BK7', (await listaM.locator('button.filtr-zprav-moje[aria-pressed="true"]').count()) === 1 && (await bezniM.getAttribute('aria-pressed')) === 'false'
+    && (await k7M.count()) === 1 && (await honzuvM.count()) === 0 && (await k9M.count()) === 0
+    && txt(await listaM.locator('[data-skryto-bezni]').innerText().catch(() => '')) === 'Skryt 1 e-mail běžného klienta. Ukáže ho filtr „Běžní klienti“.',
+    'Mikuláš: výchozí „Jen moji“ a jen super klienti (jeho 7), skrytý jeden e-mail jeho běžného klienta (Honzova)',
+    txt(await listaM.innerText().catch(() => '')));
+  await bezniM.click();
+  await klid(m.page, 400);
+  over('BK8', (await honzuvM.count()) >= 1 && (await k9M.count()) === 0 && (await k7M.count()) === 1 && /bezni=1/.test(await m.page.evaluate(() => location.hash))
+    && !/moje=/.test(await m.page.evaluate(() => location.hash)),
+    'Mikuláš s „Běžní klienti“: přibude jen jeho běžný klient (Honzova), klient Albertovy Volající zůstane schovaný „Jen moji“');
+  await m.ctx.close();
 });
 
 // Migrace 099 (Albert 1. 12. 2026: „if Mikuláš marks a client a super client, regardless of under whom was the client before, it

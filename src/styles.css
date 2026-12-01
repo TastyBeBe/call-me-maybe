@@ -6979,6 +6979,13 @@ table.kontakty.kompakt .mlceni-bunka > * {
   margin: 0;
   font-size: 13px;
 }
+/* migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): věta o skrytých e-mailech běžných klientů hned pod
+   větou „Zobrazeno …“, výraznější, ať nic nezmizí potichu */
+.filtry-zprav-skryto {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
 @media (max-width: 480px) {
   .filtry-zprav .pill-btn.sm {
     flex: 1 1 auto;

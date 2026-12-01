@@ -415,17 +415,30 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   const m2 = await mockApi.keSchvaleni('demo-4-test');
   const pa2 = await mockApi.keSchvaleniPocet('demo-1-test');
   const pm2 = await mockApi.keSchvaleniPocet('demo-4-test');
-  const vychoziStranka = (ks, uid) => F.filtrujNavrhy(ks.navrhy, F.filtrZAdresy(new URLSearchParams(''),
-    { email: false, moje: F.mojeDostupne(ks.navrhy), mojeVychozi: F.mojeVychoziPro(uid), vlastnik: F.vlastniciNavrhu(ks.navrhy).dostupne }));
+  // ⚠ 103: FZ17g měří stránku a pilulku bez filtru „Jen super klienti“ (server bez 103, staré klíče pilulky); s 103 FZ17h
+  const vychoziStranka = (ks, uid, bezni = false) => F.filtrujNavrhy(ks.navrhy, F.filtrZAdresy(new URLSearchParams(''),
+    { email: false, moje: F.mojeDostupne(ks.navrhy), mojeVychozi: F.mojeVychoziPro(uid), vlastnik: F.vlastniciNavrhu(ks.navrhy).dostupne, bezni }));
   const cekaV = (r) => r.filter((x) => x.navrh.stav === 'ceka').length;
+  const stare = (k) => ({ pocet_ceka: k.pocet_ceka, pocet_moje: k.pocet_moje });
   const va = vychoziStranka(a2, 1);
   const vm = vychoziStranka(m2, 4);
   over('FZ17g', va.length === a2.navrhy.length && va.some((x) => x.navrh.id === idN) && pa2.pocet_moje < pa2.pocet_ceka
-    && SK.pocetCeka(pa2, F.mojeVychoziPro(1)) === pa2.pocet_ceka && cekaV(va) === pa2.pocet_ceka
-    && vm.length < m2.navrhy.length && !vm.some((x) => x.kontakt.id === 95) && SK.pocetCeka(pm2, F.mojeVychoziPro(4)) === pm2.pocet_moje
+    && SK.pocetCeka(stare(pa2), F.mojeVychoziPro(1)) === pa2.pocet_ceka && cekaV(va) === pa2.pocet_ceka
+    && vm.length < m2.navrhy.length && !vm.some((x) => x.kontakt.id === 95) && SK.pocetCeka(stare(pm2), F.mojeVychoziPro(4)) === pm2.pocet_moje
     && cekaV(vm) === pm2.pocet_moje,
     'DEMO: Albertova výchozí stránka bez „Jen moji“ ukáže všechno (i Mikulášova super klienta) a pilulka počítá všechny čekající; Mikuláš dál jen svoje a pocet_moje',
     JSON.stringify({ pa2, pm2, va: va.length, a: a2.navrhy.length, vm: vm.length, m: m2.navrhy.length }));
+  // ⚠ 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): výchozí stránka jen super klienti (i Mikulášův 7 pro
+  // Alberta), pilulka pocet_super_ceka (Albert) a pocet_super_moje (Mikuláš), tolik čekajících karet stránka ukáže
+  const va3 = vychoziStranka(a2, 1, true);
+  const vm3 = vychoziStranka(m2, 4, true);
+  over('FZ17h', va3.length > 0 && va3.every((x) => x.super_klient !== null) && va3.some((x) => x.navrh.id === idN)
+    && va3.length === a2.navrhy.filter((x) => x.super_klient !== null).length
+    && SK.pocetCeka(pa2, F.mojeVychoziPro(1)) === pa2.pocet_super_ceka && cekaV(va3) === pa2.pocet_super_ceka
+    && vm3.every((x) => x.super_klient !== null && x.muj) && SK.pocetCeka(pm2, F.mojeVychoziPro(4)) === pm2.pocet_super_moje
+    && cekaV(vm3) === pm2.pocet_super_moje,
+    'DEMO 103: výchozí stránka jen super klienti (Albert všechny, Mikuláš svoje), pilulka počítá totéž (pocet_super_ceka, pocet_super_moje)',
+    JSON.stringify({ pa2, pm2, va3: va3.length, vm3: vm3.length }));
 }
 
 /* ---------- FZ18: filtry podle vlastníka super klienta (migrace 099 večer, Albert 1. 12. 2026: „make sure that each Pavel and
@@ -497,6 +510,94 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     'DEMO detail: super klient bez vlastníka (schvaluje Albert); u neoznačeného klienta Albert vlastníkem není, Mikuláš ano', JSON.stringify({ d95, d9 }));
 }
 
+/* ---------- FZ19: Ke schválení napřed jen super klienti, filtr „Běžní klienti“ (migrace 103, Albert 1. 12. 2026 ~23:45: „All the
+   architects should get the approval, but make sure that by default they are filtered out, and only if you turn on like the normal
+   client filter, you should be able to see the normal clients.“) ---------- */
+{
+  const bk = (q, o = {}) => F.filtrZAdresy(new URLSearchParams(q), { email: false, moje: true, bezni: true, ...o });
+  over('FZ19a', bk('').jenSuper === true && bk('', { mojeVychozi: false }).jenSuper === true && bk('bezni=1').jenSuper === false
+    && bk('bezni=0').jenSuper === true && bk('bezni=ano').jenSuper === true && bk('bezni=1&moje=0').moje === false
+    && F.filtrZAdresy(new URLSearchParams('bezni=1')).jenSuper === false && F.filtrZAdresy(new URLSearchParams('')).jenSuper === false
+    && F.FILTR_VYCHOZI.jenSuper === false,
+    'adresa: „Jen super klienti“ výchozí zapnutý pro každého super admina, bezni=1 ho vypne; Zprávy ho nemají (vždy vypnutý)');
+  const doA = (f, o = {}) => F.filtrDoAdresy(f, new URLSearchParams('vlakno=3'), { moje: true, bezni: true, ...o }).toString();
+  over('FZ19b', doA({ ...F.FILTR_VYCHOZI_NAVRHY, jenSuper: true }) === 'vlakno=3' && doA({ ...F.FILTR_VYCHOZI_NAVRHY, jenSuper: false }) === 'vlakno=3&bezni=1'
+    && doA({ ...F.FILTR_VYCHOZI, jenSuper: true }, { mojeVychozi: false }) === 'vlakno=3'
+    && doA(F.FILTR_VYCHOZI) === 'vlakno=3&bezni=1&moje=0' && doA(F.FILTR_VYCHOZI, { mojeVychozi: false }) === 'vlakno=3&bezni=1'
+    && bk(doA({ ...F.FILTR_VYCHOZI_NAVRHY, jenSuper: false, ceka: true })).jenSuper === false
+    && F.filtrDoAdresy({ ...F.FILTR_VYCHOZI, jenSuper: false }, new URLSearchParams('bezni=1')).toString() === '',
+    'zápis do adresy: výchozí se nepíše, stisknuté „Běžní klienti“ bezni=1 (i po „Zrušit filtry“), jde přečíst zpátky; Zprávy bezni nepíšou');
+  const n = (o) => ({ pripominek: 0, nahrazuje_id: null, predmet: 'Návrh', telo: 'Dobrý den.', komu: 'a@example.cz', ...o });
+  const sk = (v) => ({ chce_nahled: true, faze: 'zadani_prijato', faze_text: 'x', vlastnik: v, oznacil: v, volal_prvni: null });
+  const P = [
+    { navrh: n({ id: 1, stav: 'ceka' }), super_klient: sk('PavelB'), muj: true, muj_super_klient: true, kontakt: { id: 101, name: 'S1' } },
+    { navrh: n({ id: 2, stav: 'ceka' }), super_klient: sk('Mikuláš'), muj: false, muj_super_klient: false, kontakt: { id: 102, name: 'S2' } },
+    { navrh: n({ id: 3, stav: 'ceka' }), super_klient: null, muj: true, muj_super_klient: false, kontakt: { id: 103, name: 'B1' } },
+    { navrh: n({ id: 4, stav: 'schvaleno' }), super_klient: null, muj: false, muj_super_klient: false, kontakt: { id: 104, name: 'B2' } },
+  ];
+  const fz = (o) => ({ ...F.FILTR_VYCHOZI, ...o });
+  const fi = (o) => ids(F.filtrujNavrhy(P, fz(o)));
+  over('FZ19c', fi({ jenSuper: true }) === '1,2' && fi({}) === '1,2,3,4' && fi({ jenSuper: true, moje: true }) === '1' && fi({ moje: true }) === '1,3'
+    && fi({ superKlienti: true }) === '1,2' && fi({ jenSuper: true, ceka: true }) === '1,2' && fi({ ceka: true }) === '1,2,3'
+    && fi({ jenSuper: true, vlastnik: 'Mikuláš' }) === '2' && fi({ vlastnik: 'Mikuláš' }) === '2',
+    'filtr: výchozí jen super klienti, „Běžní klienti“ ukáže i ostatní; „Jen moji“, Super klienti, Čeká na vstup a vlastník mají svůj význam dál');
+  const pc = (o) => F.poctyNavrhu(P, fz(o));
+  over('FZ19d', pc({ jenSuper: true }).bezni === 2 && pc({ jenSuper: true, moje: true }).bezni === 1 && pc({ jenSuper: true, superKlienti: true }).bezni === 0
+    && pc({ jenSuper: true, vlastnik: 'PavelB' }).bezni === 0 && pc({ jenSuper: true, ceka: true }).bezni === 1 && pc({}).bezni === 2
+    && pc({ jenSuper: true }).superKlienti === 2 && pc({ jenSuper: true }).ceka === 2 && pc({ jenSuper: true }).moje === 1
+    && F.pocetZapnutych(fz({ jenSuper: true })) === 1 && F.filtrZapnuty(fz({ jenSuper: true })) && !F.filtrZapnuty(F.FILTR_VYCHOZI),
+    'počty: „Běžní klienti“ = kolik e-mailů běžných klientů přidá k ostatním filtrům; „Jen super klienti“ se počítá jako zapnutý filtr',
+    JSON.stringify(pc({ jenSuper: true })));
+  over('FZ19e', F.skrytoBeznichText(0) === '' && F.skrytoBeznichText(null) === '' && F.skrytoBeznichText(undefined) === ''
+    && F.skrytoBeznichText(1) === 'Skryt 1 e-mail běžného klienta. Ukáže ho filtr „Běžní klienti“.'
+    && F.skrytoBeznichText(3) === 'Skryty 3 e-maily běžných klientů. Ukáže je filtr „Běžní klienti“.'
+    && F.skrytoBeznichText(5) === 'Skryto 5 e-mailů běžných klientů. Ukáže je filtr „Běžní klienti“.'
+    && F.skrytoBeznichText(22) === 'Skryto 22 e-mailů běžných klientů. Ukáže je filtr „Běžní klienti“.',
+    'věta o skrytých e-mailech běžných klientů (1, 2 až 4, 5 a víc; 0 = žádná)');
+  const r = (filtr, o = {}) => renderToStaticMarkup(createElement(FiltryZprav, { filtr, onFiltr: () => {}, pocty: F.poctyNavrhu(P, filtr),
+    stranka: 'navrhy', zobrazeno: F.filtrujNavrhy(P, filtr).length, celkem: P.length, mojeDostupne: true, bezniDostupne: true, ...o }));
+  const h1 = r(fz({ jenSuper: true }));
+  const h2 = r(fz({}));
+  const h3 = r(fz({ jenSuper: true }), { stranka: 'zpravy' });
+  const h4 = r(fz({ jenSuper: true }), { bezniDostupne: false });
+  over('FZ19f', /aria-pressed="false"[^>]*>Běžní klienti 2</.test(h1) && h1.indexOf('filtr-zprav-superKlienti') < h1.indexOf('filtr-zprav-bezni')
+    && h1.indexOf('filtr-zprav-bezni') < h1.indexOf('filtr-zprav-ceka') && /data-skryto-bezni[^>]*>Skryty 2 e-maily běžných klientů\. Ukáže je filtr „Běžní klienti“\.</.test(h1)
+    && h1.includes('Zobrazeno 2 z 4.') && h1.includes('Zrušit filtry')
+    && /aria-pressed="true"[^>]*>Běžní klienti 2</.test(h2) && !h2.includes('data-skryto-bezni')
+    && !h3.includes('filtr-zprav-bezni') && !h3.includes('data-skryto-bezni') && !h4.includes('filtr-zprav-bezni') && !h4.includes('data-skryto-bezni'),
+    'řada filtrů: „Běžní klienti“ za Super klienti, výchozí nestisknutá s počtem a větou o skrytých; stisknutá bez věty; Zprávy ji nemají', h1.slice(0, 600));
+  over('FZ19g', pocetCeka({ pocet_ceka: 9, pocet_moje: 5, pocet_super_ceka: 3, pocet_super_moje: 1, pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, false) === 3
+    && pocetCeka({ pocet_ceka: 9, pocet_moje: 5, pocet_super_ceka: 3, pocet_super_moje: 1, pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, true) === 1
+    && pocetCeka({ pocet_ceka: 9, pocet_moje: 5, pocet_super_ceka: 3 }, true) === 3 && pocetCeka({ pocet_ceka: 9, pocet_moje: 5 }, true) === 5
+    && pocetCeka({ pocet_ceka: 9, pocet_moje: 5 }, false) === 9 && pocetCeka({ pocet_ceka: 9, pocet_super_ceka: 0, pocet_super_moje: 0 }, false) === 0
+    && SK.pocetBezni({ pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, false) === 6 && SK.pocetBezni({ pocet_bezni_ceka: 6, pocet_bezni_moje: 4 }, true) === 4
+    && SK.pocetBezni({ pocet_ceka: 9 }, true) === null && SK.pocetBezni(null) === null
+    && SK.pilulkaTitulek(3, 6) === 'Čeká ke schválení: 3 (super klienti); běžní klienti: 6 (filtr „Běžní klienti“)'
+    && SK.pilulkaTitulek(0, 0) === 'Čeká ke schválení: 0 (super klienti)' && SK.pilulkaTitulek(2, null) === 'Čeká ke schválení: 2 (super klienti)',
+    'pilulka „ke schválení“ (103): jen super klienti (Albert pocet_super_ceka, ostatní pocet_super_moje), server bez 103 po staru; bublina s běžnými klienty');
+  // DEMO mock jako server: počty super a běžných klientů zvlášť, součty, seznam i pilulka stejně, sedí s kartami
+  const kontrolaPocty = (k, ks) => {
+    const ceka = ks.navrhy.filter((x) => x.navrh.stav === 'ceka');
+    return k.pocet_ceka === k.pocet_super_ceka + k.pocet_bezni_ceka && k.pocet_moje === k.pocet_super_moje + k.pocet_bezni_moje
+      && k.pocet_super_ceka === ceka.filter((x) => x.super_klient !== null).length && k.pocet_bezni_ceka === ceka.filter((x) => x.super_klient === null).length
+      && k.pocet_super_moje === ceka.filter((x) => x.super_klient !== null && x.muj).length && k.pocet_bezni_moje === ceka.filter((x) => x.super_klient === null && x.muj).length
+      && ['pocet_ceka', 'pocet_moje', 'pocet_super_ceka', 'pocet_super_moje', 'pocet_bezni_ceka', 'pocet_bezni_moje'].every((c) => ks[c] === k[c]);
+  };
+  const a3 = await mockApi.keSchvaleni('demo-1-test');
+  const m3 = await mockApi.keSchvaleni('demo-4-test');
+  const pa3 = await mockApi.keSchvaleniPocet('demo-1-test');
+  const pm3 = await mockApi.keSchvaleniPocet('demo-4-test');
+  over('FZ19h', kontrolaPocty(pa3, a3) && kontrolaPocty(pm3, m3) && pa3.pocet_bezni_ceka >= 1 && pa3.pocet_super_ceka >= 1,
+    'DEMO mock jako server 103: počty super a běžných klientů zvlášť, součty, seznam i pilulka stejně a sedí s kartami', JSON.stringify({ pa3, pm3 }));
+  const ks = cti('src/pages/KeSchvaleniPage.tsx');
+  const app = cti('src/App.tsx');
+  const fzz = cti('src/components/FiltryZprav.tsx');
+  over('FZ19i', ks.includes('vlastnik: vlastnici.dostupne, bezni: true })') && ks.includes('{ moje, mojeVychozi, bezni: true })') && /\n\s*bezniDostupne\n/.test(ks)
+    && app.includes('title={pilulkaTitulek(keSchvaleni, keSchvaleniBezni)}') && app.includes('setBezni(pocetBezni(k, mojeVychozi));')
+    && fzz.includes("const skryto = !zpravy && bezniDostupne && filtr.jenSuper ? skrytoBeznichText(pocty?.bezni) : '';"),
+    'zapojení: stránka Ke schválení s filtrem „Běžní klienti“ (čte i zapisuje bezni), řada filtrů s větou o skrytých, pilulka s bublinou');
+}
+
 /* ---------- FZ15: zapojení ve stránkách ---------- */
 {
   const zp = cti('src/pages/ZpravyPage.tsx');
@@ -509,13 +610,13 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   over('FZ15b', polozka.length > 0 && !polozka.includes('KlientJmeno') && (zp.match(/<KlientJmeno/g) ?? []).length === 2,
     'Zprávy: jméno klienta v seznamu i hlavičce, v seznamu mimo tlačítko vlákna (ne tlačítko v tlačítku)');
   over('FZ15c', ks.includes('stranka="navrhy"') && ks.includes('mojeDostupne={moje}')
-    && ks.includes('filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne })')
+    && ks.includes('filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true })')
     && ks.includes('vlastnici={vlastnici}') && ks.includes('vlastniciNavrhu(vsechny)')
     && /<KlientJmeno kontaktId=\{p\.kontakt\.id\} kontakt=\{p\.kontakt\}[^>]*onOtevri=\{onProfil\}/.test(ks)
     && ks.includes('          onSaved={(k) => setProfil(k)}\n'), 'Ke schválení: filtry, jméno otevře profil stránky, detail s onSaved (088)');
   // ⚠ Albert 1. 12. 2026 ~20:45: výchozí „Jen moji“ podle přihlášeného na stránce i v pilulce horní lišty
   over('FZ15h', ks.includes('const mojeVychozi = mojeVychoziPro(session.user_id);')
-    && ks.includes('filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi })')
+    && ks.includes('filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true })')
     && app.includes('useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id))')
     && app.includes('setPocet(pocetCeka(k, mojeVychozi))'),
     'Ke schválení a pilulka: výchozí „Jen moji“ podle přihlášeného (Albertovi vypnutý, pilulka pocet_ceka)');

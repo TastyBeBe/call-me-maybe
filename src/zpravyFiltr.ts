@@ -26,6 +26,14 @@
 // každému jinému super adminovi (Mikuláš, PavelB) dál zapnutý. Adresa nese jen odchylku od výchozího stavu přihlášeného (Albert
 // zapnutý moje=1, ostatní vypnutý moje=0); moje=1 a moje=0 platí pro každého stejně. NAHRAZUJE „výchozí zapnutý pro každého super
 // admina, i Alberta“ (097). Pilulka „ke schválení“ Albertovi počítá všechny čekající návrhy (pocet_ceka, superKlient.ts pocetCeka).
+// ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45, živá session S53: „All the architects should get the approval, but make sure that by
+// default they are filtered out, and only if you turn on like the normal client filter, you should be able to see the normal
+// clients.“): stránka Ke schválení ukazuje napřed JEN super klienty (jenSuper, výchozí zapnutý pro každého super admina); pilulka
+// „Běžní klienti“ (výchozí nestisknutá) ukáže i e-maily běžných klientů (architekti pod brzdou kontrola-vzdy, ručně zaškrtnutá
+// kontrola odpovědí). Adresa ji nese jen stisknutou: bezni=1. Ostatní filtry se nemění a kombinují se s ní („Jen moji“, vlastníci,
+// Super klienti, Čeká na vstup …); skryté e-maily běžných klientů stránka vždy řekne větou „Skryto N e-mailů běžných klientů“
+// (skrytoBeznichText). „Zrušit filtry“ dál ukáže všechno (i běžné klienty). Pilulka v horní liště počítá jen super klienty
+// (superKlient.ts pocetCeka, migrace 103: pocet_super_ceka / pocet_super_moje). NAHRAZUJE „Ke schválení ukazuje všechny návrhy“.
 
 import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, ZpravyPriznaky } from './api/types';
 import { OWNER_USER_ID } from './roles';
@@ -36,6 +44,9 @@ export type NoveZnovu = 'vse' | 'nove' | 'znovu';
 export interface FiltrZprav {
   /** jen klienti s označením Web na míru (super klienti, migrace 086) */
   superKlienti: boolean;
+  /** Ke schválení (103): jen super klienti, výchozí zapnutý; vypnutý = stisknutá pilulka „Běžní klienti“ (bezni=1 v adrese).
+   *  Zprávy ho nemají (vždy false). */
+  jenSuper: boolean;
   /** Ke schválení (097): super klienti jen moji a mých Volajících (muj_super_klient), obyčejní klienti zůstávají; Zprávy ho nemají */
   moje: boolean;
   /** Ke schválení (099 večer): jen super klienti tohoto vlastníka (jeho jméno), VLASTNIK_ZADNY = bez vlastníka, null = vypnuto */
@@ -50,13 +61,14 @@ export interface FiltrZprav {
 }
 
 /** Všechno vypnuté: Zprávy bez filtru; na Ke schválení „Zrušit filtry“ = vidět všechno (i „Jen moji“ vypnuté). */
-export const FILTR_VYCHOZI: FiltrZprav = { superKlienti: false, moje: false, vlastnik: null, ceka: false, email: false, noveZnovu: 'vse', hledat: '' };
+export const FILTR_VYCHOZI: FiltrZprav = { superKlienti: false, jenSuper: false, moje: false, vlastnik: null, ceka: false, email: false, noveZnovu: 'vse', hledat: '' };
 /** Hodnota filtru vlastníka (a adresy sv=-) pro super klienty bez vlastníka (099 večer). */
 export const VLASTNIK_ZADNY = '-';
 /** Nejdelší jméno vlastníka z adresy (ručně pokažená adresa nic nerozbije). */
 const VLASTNIK_MAX = 100;
 /** Výchozí filtr stránky Ke schválení (097): „Jen moji super klienti a mých volajících“ zapnutý, ostatní vypnuté. ⚠ Od 1. 12. 2026
- *  večer jen pro super adminy kromě Alberta; Albertův výchozí filtr je FILTR_VYCHOZI (vše vypnuté, mojeVychoziPro). */
+ *  večer jen pro super adminy kromě Alberta; Albertův výchozí filtr je FILTR_VYCHOZI (vše vypnuté, mojeVychoziPro). ⚠ Od migrace 103
+ *  stránka ke každému výchozímu filtru přidá jenSuper (filtrZAdresy s bezni: true); tahle konstanta je tvar 097 bez něj. */
 export const FILTR_VYCHOZI_NAVRHY: FiltrZprav = { ...FILTR_VYCHOZI, moje: true };
 
 /**
@@ -73,21 +85,23 @@ export const HLEDAT_MIN = 2;
 export const HLEDAT_MAX = 200;
 
 /** Parametry adresy, které filtr používá (ostatní, třeba ?vlakno=, zůstávají). */
-const KLICE = ['sk', 'moje', 'sv', 'ceka', 'email', 'nz', 'q'] as const;
+const KLICE = ['sk', 'bezni', 'moje', 'sv', 'ceka', 'email', 'nz', 'q'] as const;
 
 /**
  * Filtr z adresy; neznámá nebo pokažená hodnota = výchozí. `email` jen kde stránka filtr E-mail má; `moje` jen Ke schválení se
  * serverem 097: moje=1 zapnutý, moje=0 vypnutý, bez hodnoty (nebo pokažená) výchozí stav přihlášeného `mojeVychozi`
- * (mojeVychoziPro: Albert vypnutý, ostatní super admini zapnutý); `vlastnik` jen Ke schválení se serverem 099 večer (sv=<jméno>, sv=-).
+ * (mojeVychoziPro: Albert vypnutý, ostatní super admini zapnutý); `vlastnik` jen Ke schválení se serverem 099 večer (sv=<jméno>, sv=-);
+ * `bezni` jen Ke schválení (103): jenSuper výchozí zapnutý pro každého, bezni=1 ho vypne (ukáže i běžné klienty), jiná hodnota nic.
  */
 export function filtrZAdresy(
   p: URLSearchParams,
-  { email = true, moje = false, mojeVychozi = true, vlastnik = false }: { email?: boolean; moje?: boolean; mojeVychozi?: boolean; vlastnik?: boolean } = {}
+  { email = true, moje = false, mojeVychozi = true, vlastnik = false, bezni = false }: { email?: boolean; moje?: boolean; mojeVychozi?: boolean; vlastnik?: boolean; bezni?: boolean } = {}
 ): FiltrZprav {
   const nz = p.get('nz');
   const sv = vlastnik ? (p.get('sv') ?? '').trim().slice(0, VLASTNIK_MAX) : '';
   const f: FiltrZprav = {
     superKlienti: p.get('sk') === '1',
+    jenSuper: bezni && p.get('bezni') !== '1',
     moje: moje && (p.get('moje') === '1' || (mojeVychozi && p.get('moje') !== '0')),
     vlastnik: sv === '' ? null : sv,
     ceka: p.get('ceka') === '1',
@@ -102,16 +116,18 @@ export function filtrZAdresy(
 
 /**
  * Nové parametry adresy s filtrem; výchozí hodnoty se nepíšou (u `moje` výchozí stav přihlášeného `mojeVychozi`: ostatním super
- * adminům se píše jen vypnutý moje=0, Albertovi jen zapnutý moje=1), cizí parametry zůstávají.
+ * adminům se píše jen vypnutý moje=0, Albertovi jen zapnutý moje=1; u `bezni` (103, jen Ke schválení) jen stisknutá pilulka
+ * „Běžní klienti“ bezni=1), cizí parametry zůstávají.
  */
 export function filtrDoAdresy(
   f: FiltrZprav,
   puvodni: URLSearchParams,
-  { moje = false, mojeVychozi = true }: { moje?: boolean; mojeVychozi?: boolean } = {}
+  { moje = false, mojeVychozi = true, bezni = false }: { moje?: boolean; mojeVychozi?: boolean; bezni?: boolean } = {}
 ): URLSearchParams {
   const p = new URLSearchParams(puvodni);
   for (const k of KLICE) p.delete(k);
   if (f.superKlienti) p.set('sk', '1');
+  if (bezni && f.jenSuper !== true) p.set('bezni', '1');
   if (moje && f.moje !== mojeVychozi) p.set('moje', f.moje ? '1' : '0');
   const sv = vybranyVlastnik(f);
   if (sv !== null) p.set('sv', sv.slice(0, VLASTNIK_MAX));
@@ -129,7 +145,7 @@ export function vybranyVlastnik(f: Pick<FiltrZprav, 'vlastnik'>): string | null 
 
 /** Kolik filtrů je zapnutých (hledání se počítá, jen když má aspoň HLEDAT_MIN znaků). */
 export function pocetZapnutych(f: FiltrZprav): number {
-  return [f.superKlienti, f.moje, vybranyVlastnik(f) !== null, f.ceka, f.email, f.noveZnovu !== 'vse', hledanyText(f) !== null].filter(Boolean).length;
+  return [f.superKlienti, f.jenSuper === true, f.moje, vybranyVlastnik(f) !== null, f.ceka, f.email, f.noveZnovu !== 'vse', hledanyText(f) !== null].filter(Boolean).length;
 }
 export function filtrZapnuty(f: FiltrZprav): boolean {
   return pocetZapnutych(f) > 0 || f.hledat !== '';
@@ -171,7 +187,7 @@ export function mnozinyPriznaku(p: ZpravyPriznaky | null | undefined, hledat: st
   };
 }
 
-type Klic = 'superKlienti' | 'moje' | 'vlastnik' | 'ceka' | 'email' | 'nove' | 'znovu' | 'hledat';
+type Klic = 'superKlienti' | 'jenSuper' | 'moje' | 'vlastnik' | 'ceka' | 'email' | 'nove' | 'znovu' | 'hledat';
 
 /** Sedí vlákno na jeden filtr? `null` = nejde rozhodnout (příznaky se ještě načítají nebo nesedí k hledanému textu). */
 function vlaknoSedi(t: ChatThread, k: Klic, f: FiltrZprav, pr: PriznakyMnoziny | null, jeSuperKlient: (kid: number) => boolean): boolean | null {
@@ -180,6 +196,7 @@ function vlaknoSedi(t: ChatThread, k: Klic, f: FiltrZprav, pr: PriznakyMnoziny |
       return t.kontakt_id !== null && jeSuperKlient(t.kontakt_id);
     case 'moje':   // jen Ke schválení (Zprávy filtr nemají a nezapínají)
     case 'vlastnik':
+    case 'jenSuper':   // 103: jen Ke schválení
       return true;
     case 'ceka':
       return pr ? pr.ceka.has(t.id) : null;
@@ -203,6 +220,7 @@ function vlaknoSedi(t: ChatThread, k: Klic, f: FiltrZprav, pr: PriznakyMnoziny |
 function zapnuteKlice(f: FiltrZprav): Klic[] {
   const k: Klic[] = [];
   if (f.superKlienti) k.push('superKlienti');
+  if (f.jenSuper === true) k.push('jenSuper');
   if (f.moje) k.push('moje');
   if (vybranyVlastnik(f) !== null) k.push('vlastnik');
   if (f.ceka) k.push('ceka');
@@ -246,6 +264,9 @@ export interface PoctyFiltru {
   /** jen Ke schválení (099 večer): kolik karet ukáže výběr vlastníka (klíč jméno, VLASTNIK_ZADNY = bez vlastníka) s ostatními filtry
    *  kromě „Jen moji“ (výběr vlastníka ho vypne) */
   vlastnici?: Record<string, number>;
+  /** jen Ke schválení (103): kolik e-mailů běžných klientů ukáže pilulka „Běžní klienti“ s ostatními zapnutými filtry (tolik jich
+   *  je skrytých, dokud je jenSuper zapnutý) */
+  bezni?: number;
   ceka: number | null;
   email: number | null;
   nove: number | null;
@@ -350,6 +371,7 @@ export function vlastniciNavrhu(polozky: Pick<KeSchvaleniPolozka, 'super_klient'
 function navrhSedi(p: KeSchvaleniPolozka, k: Klic, f: FiltrZprav): boolean {
   switch (k) {
     case 'superKlienti':
+    case 'jenSuper':   // 103: výchozí stránka jen se super klienty
       return p.super_klient !== null;
     case 'moje':
       return navrhMuj(p);
@@ -387,10 +409,13 @@ export function poctyNavrhu(polozky: KeSchvaleniPolozka[], f: FiltrZprav): Pocty
   for (const v of [...vl.jmena, ...(vl.bez ? [VLASTNIK_ZADNY] : [])]) {
     vlastnici[v] = polozky.filter((p) => navrhVlastnika(p, v) && ostatni.every((k) => navrhSedi(p, k, f))).length;
   }
+  // 103: běžní klienti, které by pilulka „Běžní klienti“ přidala k ostatním zapnutým filtrům (= kolik jich jenSuper teď skrývá)
+  const bezni = polozky.filter((p) => p.super_klient === null && klice.every((k) => k === 'jenSuper' || navrhSedi(p, k, f))).length;
   return {
     superKlienti: n(['superKlienti'], 'superKlienti'),
     moje: n(['moje', 'vlastnik'], 'moje'),
     vlastnici,
+    bezni,
     ceka: n(['ceka'], 'ceka'),
     email: null,
     nove: n(['nove', 'znovu'], 'nove'),
@@ -398,10 +423,23 @@ export function poctyNavrhu(polozky: KeSchvaleniPolozka[], f: FiltrZprav): Pocty
   };
 }
 
+/**
+ * Věta o skrytých e-mailech běžných klientů (103, Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): ať nic nezmizí
+ * potichu. n = kolik jich pilulka „Běžní klienti“ přidá (PoctyFiltru.bezni); 0 = žádná věta.
+ */
+export function skrytoBeznichText(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '';
+  if (n === 1) return 'Skryt 1 e-mail běžného klienta. Ukáže ho filtr „Běžní klienti“.';
+  if (n >= 2 && n <= 4) return `Skryty ${n} e-maily běžných klientů. Ukáže je filtr „Běžní klienti“.`;
+  return `Skryto ${n} e-mailů běžných klientů. Ukáže je filtr „Běžní klienti“.`;
+}
+
 /* ---------- texty (tlačítka a vysvětlení v bublině) ---------- */
 
 export const FILTR_TEXTY = {
   superKlienti: 'Super klienti',
+  /** 103: pilulka, která ukáže i e-maily běžných klientů (výchozí stránka jen super klienti) */
+  bezni: 'Běžní klienti',
   moje: 'Jen moji klienti a mých volajících',
   /** 099 večer: „Super klienti: <vlastník>“ */
   vlastnik: 'Super klienti',
@@ -416,6 +454,9 @@ export const FILTR_TEXTY = {
 
 export const FILTR_VYSVETLENI = {
   superKlienti: 'Jen klienti s označením Web na míru.',
+  bezni:
+    'Ukáže i e-maily běžných klientů (bez Web na míru): architektů, kterým každý e-mail schvaluje člověk, a klientů s ručně '
+    + 'zaškrtnutou kontrolou odpovědí. Bez ní stránka ukazuje jen super klienty. Schválit smí každý super admin všechno.',
   vlastnik:
     'Jen super klienti, kteří patří tomuhle super adminovi (označil je on nebo jeho Volající). Vypne „Jen moji“; schválit smí '
     + 'každý super admin všechno.',

@@ -648,12 +648,23 @@ export interface KeSchvaleni {
   pocet_ceka: number;
   /** migrace 097: čekající návrhy výchozího filtru (obyčejní klienti a moji super klienti); ⚠ od 099 návrhy s muj */
   pocet_moje?: number;
+  /** migrace 103 (Albert 1. 12. 2026 ~23:45): čekající návrhy super klientů (všechny / s muj) a běžných klientů (všechny / s muj);
+   *  pocet_ceka = super + běžní, pocet_moje = super_moje + bezni_moje. Server bez 103 je nemá. */
+  pocet_super_ceka?: number;
+  pocet_super_moje?: number;
+  pocet_bezni_ceka?: number;
+  pocet_bezni_moje?: number;
   navrhy: KeSchvaleniPolozka[];
 }
-/** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026; od 097 i pocet_moje, pilulka bere ten). */
+/** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026; od 097 i pocet_moje, pilulka bere ten).
+ *  ⚠ Od migrace 103 i počty super klientů a běžných klientů zvlášť; pilulka bere super klienty (superKlient.ts pocetCeka). */
 export interface KeSchvaleniPocet {
   pocet_ceka: number;
   pocet_moje?: number;
+  pocet_super_ceka?: number;
+  pocet_super_moje?: number;
+  pocet_bezni_ceka?: number;
+  pocet_bezni_moje?: number;
 }
 
 /**

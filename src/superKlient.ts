@@ -103,10 +103,36 @@ export function poradiKaret<T extends Pick<KeSchvaleniPolozka, 'navrh' | 'super_
  * a mých volajících“: návrhy s muj); server bez 097 posílá jen pocet_ceka (všechny, o kterých smí rozhodnout).
  * ⚠ Albert 1. 12. 2026 ~20:45 („by default for me the filter should be off“): pilulka počítá jako výchozí filtr přihlášeného
  * (`mojeVychozi`, zpravyFiltr.ts mojeVychoziPro): Albertovi (filtr výchozí vypnutý) pocet_ceka, ostatním super adminům pocet_moje.
+ * ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45): jen super klienti, jako výchozí stránka: Albertovi pocet_super_ceka, ostatním
+ * pocet_super_moje; server bez 103 (klíče chybí) dál pocet_ceka / pocet_moje. NAHRAZUJE „pilulka počítá i běžné klienty“.
  */
-export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & { pocet_moje?: number }) | null | undefined, mojeVychozi = true): number {
+export function pocetCeka(k: (Pick<KeSchvaleni, 'pocet_ceka'> & PoctySuperBezni & { pocet_moje?: number }) | null | undefined, mojeVychozi = true): number {
+  // ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): výchozí stránka ukazuje jen super klienty, pilulka
+  // proto počítá jen je: pocet_super_moje (výchozí „Jen moji“ zapnutý) nebo pocet_super_ceka (Albert). Server bez 103 po staru (níž).
+  if (k && cislo(k.pocet_super_ceka)) return mojeVychozi && cislo(k.pocet_super_moje) ? k.pocet_super_moje : k.pocet_super_ceka;
   if (mojeVychozi && k && typeof k.pocet_moje === 'number' && Number.isFinite(k.pocet_moje)) return k.pocet_moje;
   return k && Number.isFinite(k.pocet_ceka) ? k.pocet_ceka : 0;
+}
+/** Klíče migrace 103 (ke_schvaleni_pocet a ke_schvaleni_seznam): čekající návrhy super klientů a běžných klientů zvlášť. */
+export interface PoctySuperBezni {
+  pocet_super_ceka?: number;
+  pocet_super_moje?: number;
+  pocet_bezni_ceka?: number;
+  pocet_bezni_moje?: number;
+}
+const cislo = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+/**
+ * Kolik e-mailů běžných klientů čeká mimo výchozí stránku (103): pocet_bezni_moje (výchozí „Jen moji“ zapnutý) nebo pocet_bezni_ceka
+ * (Albert). Bublina pilulky „ke schválení“ to řekne, ať nic nezmizí potichu. Server bez 103 = null (pilulka počítá všechno).
+ */
+export function pocetBezni(k: PoctySuperBezni | null | undefined, mojeVychozi = true): number | null {
+  if (!k || !cislo(k.pocet_bezni_ceka)) return null;
+  return mojeVychozi && cislo(k.pocet_bezni_moje) ? k.pocet_bezni_moje : k.pocet_bezni_ceka;
+}
+/** Bublina pilulky „ke schválení“ (103): kolik e-mailů super klientů čeká a kolik běžných klientů je mimo výchozí stránku. */
+export function pilulkaTitulek(superN: number, bezniN: number | null): string {
+  const zaklad = `Čeká ke schválení: ${superN} (super klienti)`;
+  return bezniN && bezniN > 0 ? `${zaklad}; běžní klienti: ${bezniN} (filtr „Běžní klienti“)` : zaklad;
 }
 
 /* Odznaky do seznamů: načtou se jednou za sezení (jako zobrazeni.ts) a znovu po každé změně přepínače. */

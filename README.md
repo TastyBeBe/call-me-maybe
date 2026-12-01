@@ -1552,6 +1552,33 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
 - Testy: `tests/filtryzprav.test.mjs` FZ2c, FZ2d, FZ8c, FZ14d, FZ15h, FZ17g; e2e KS2, blok MK (MK7 až MK9) a SO (SO5, SO6), snímky
   `ke-schvaleni-albert-vychozi-1280`, `ke-schvaleni-albert-jen-moji-1280` a `super-oznacil-albert-vychozi-1280` do E2E_SNIMKY.
 
+## Ke schválení: napřed jen super klienti, filtr „Běžní klienti“ (migrace 103, Albert 1. 12. 2026 ~23:45)
+
+Albert (živá session S53): „All the architects should get the approval, but make sure that by default they are filtered out, and only
+if you turn on like the normal client filter, you should be able to see the normal clients. And if no one approves like normal client
+architect email for three days, then the live session should ask me about it.“ ⚠ NAHRAZUJE „Ke schválení ukazuje napřed všechny
+návrhy“ (097, 099) a „pilulka počítá i běžné klienty“ (oddíl výš).
+
+- **Výchozí stránka** (každý super admin, Albert i ostatní): jen e-maily super klientů (Web na míru), filtr `jenSuper` v
+  `src/zpravyFiltr.ts` (super klient = položka se `super_klient` ze serveru, umí ho každý server od 086). „Jen moji“ dál podle
+  přihlášeného (Albertovi vypnutý, ostatním zapnutý).
+- **Pilulka „Běžní klienti“** hned za „Super klienti“ (výchozí nestisknutá, s počtem): ukáže i e-maily běžných klientů (architekti pod
+  brzdou kontrola-vzdy, ručně zaškrtnutá kontrola odpovědí). Adresa ji nese jen stisknutou: `bezni=1`. Kombinuje se se vším ostatním
+  beze změny významu („Jen moji“, „Super klienti: <vlastník>“, „Bez vlastníka“, „Super klienti“, „Čeká na vstup“, Nové / Znovu
+  poslané, hledání). „Zrušit filtry“ ukáže všechno (i běžné klienty, `bezni=1`).
+- **Věta o skrytých** pod řadou filtrů (`data-skryto-bezni`, `skrytoBeznichText`): „Skryt 1 e-mail běžného klienta. Ukáže ho filtr
+  „Běžní klienti“.“, „Skryty N e-maily …“ (2 až 4), „Skryto N e-mailů …“ (5 a víc); kolik e-mailů běžných klientů pilulka přidá
+  k ostatním zapnutým filtrům. Bez skrytých žádná věta.
+- **Pilulka „ke schválení (N)“** v horní liště: jen super klienti jako výchozí stránka (`pocetCeka`: ostatním super adminům
+  `pocet_super_moje`, Albertovi `pocet_super_ceka`); bublina (`pilulkaTitulek`, `data-bezni`) řekne, kolik e-mailů běžných klientů
+  čeká (`pocet_bezni_moje` / `pocet_bezni_ceka`). Server bez 103 (klíče chybí): pilulka po staru (`pocet_moje` / `pocet_ceka`).
+- **DEMO** mock počítá klíče 103 jako server (`keSchvaleniPocty`). Testy: `tests/filtryzprav.test.mjs` (FZ19a až FZ19i, FZ17h;
+  FZ17g měří stránku bez 103), e2e blok BK (Albert a Mikuláš, 1280 a 390 px, snímky `ke-schvaleni-bezni-albert-vychozi-1280`,
+  `ke-schvaleni-bezni-albert-zapnuto-1280`, `ke-schvaleni-bezni-albert-390` do `E2E_SNIMKY`) a blok MK (obyčejní klienti se
+  stisknutým „Běžní klienti“).
+- Server: migrace 103 v repozitáři webdomov (`db/migration_103_ke_schvaleni_bezni.sql`); e-mail běžného klienta bez rozhodnutí přes
+  72 h řekne Albertovi živá session (`ke_schvaleni_bezni_ceka`), appka na tom nic nemění.
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
