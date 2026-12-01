@@ -1462,11 +1462,43 @@ export interface KrokPoNavrhu {
   duvod: string | null;
   proklik: PrehledProklik | null;
 }
+/**
+ * Kanál odpovědi, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026: „… how many people answered with email and how many
+ * people we had to call, and how many people refused us via email and how many people refused us via call. And how many people
+ * approved us via email, and how many people approved us via call?“). nezjisteno jen u odmítnutí a přijetí.
+ */
+export type KanalPoNavrhu = 'email' | 'telefon' | 'nezjisteno';
+export interface BunkaKanalu {
+  kanal: KanalPoNavrhu;
+  nazev: string;
+  /** klientů s tímhle kanálem; null = nedostupné */
+  n: number | null;
+  /** řádky: vyber po_navrhu s krokem řádku a kanal */
+  proklik: PrehledProklik | null;
+}
+export interface RadekKanalu {
+  klic: 'odpovedel' | 'odmitl' | 'prijal';
+  nazev: string;
+  /** co se počítá a jak se určí kanál (věta ze serveru, appka ji ukáže pod tabulkou) */
+  pravidlo: string;
+  /** klientů v řádku (každý jednou); u odpovedel = krok Odpověděl */
+  n: number | null;
+  kvalita: KvalitaMetriky;
+  duvod: string | null;
+  proklik: PrehledProklik | null;
+  /** E-mailem, Telefonem a (u odmitl a prijal) Kanál nezjištěn */
+  kanaly: BunkaKanalu[];
+}
+export interface KanalyPoNavrhu {
+  popis: string;
+  radky: RadekKanalu[];
+}
 export interface DataTrychtyr {
   kohorta: KohortaTrychtyre;
   kroky: KrokTrychtyre[];
   stavy: { popis: string; polozky: { status: StavPrehledu; nazev: string; n: number; proklik: PrehledProklik | null }[] };
-  po_navrhu: { kohorta: KohortaTrychtyre; kroky: KrokPoNavrhu[] };
+  /** kanaly od migrace 096; server bez ní klíč nepošle (appka pak tabulku kanálů neukáže) */
+  po_navrhu: { kohorta: KohortaTrychtyre; kroky: KrokPoNavrhu[]; kanaly?: KanalyPoNavrhu };
 }
 
 /* prehled_pipeline (§5.6) */

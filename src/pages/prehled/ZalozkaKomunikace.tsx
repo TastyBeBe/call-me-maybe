@@ -3,6 +3,8 @@
 // podle druhu a směru (nedoručené a automatické odpovědi nikdy jako odpověď klienta), metriky odpovědí po návrhu a nejasných vazeb,
 // důvody odmítnutí náhledu a nabídky za polovinu (graf a tabulka po fázích, segmentech a lidech), odvozené výsledky (nereagoval ani
 // na nabídku, mlčí po návrhu, důvod nezapsán) a co se stalo po návrhu (prehled_trychtyr.po_navrhu). Bez kauzálních tvrzení.
+// Migrace 096 (Albert 30. 11. 2026): pod grafem po návrhu tabulka kanálů (odpověděli, odmítli a přijali e-mailem a telefonem,
+// KanalyPoNavrhu.tsx) z téže odpovědi prehled_trychtyr; bez 096 ji server nepošle a tabulka není.
 
 import { getApi, type DataKomunikace, type SkupinaCekani } from '../../api';
 import Sloupce from '../../components/grafy/Sloupce';
@@ -10,6 +12,7 @@ import { NacitanyObsah, PrehledCastecne, PrehledPrazdne } from '../../components
 import { Blok, CisloTlacitko, TabulkaObal } from '../../components/prehled/Tabulka';
 import { formatDny, formatPocet, formatPodil, pocetSlovy } from '../../prehled';
 import Karty from './Karty';
+import TabulkaKanalu from './KanalyPoNavrhu';
 import { useOtevriRadky, usePrehled, usePrehledData } from './kontext';
 
 const DRUHY: { klic: keyof DataKomunikace['zpravy']['prichozi']; nazev: string }[] = [
@@ -58,18 +61,21 @@ function PoNavrhu() {
       {(o) => {
         const p = o.data.po_navrhu;
         return (
-          <Sloupce
-            graf="po-navrhu"
-            nadpis="Co se stalo po návrhu"
-            popis={`${p.kohorta.popis}: ${pocetSlovy(p.kohorta.n, ['# klient', '# klienti', '# klientů'])}. Kroky se překrývají (klient může odpovědět i dostat nabídku); podíl je z celé kohorty.`}
-            nazevPolozky="Výsledek"
-            nazevHodnoty="Klientů"
-            polozky={p.kroky.map((k) => ({
-              klic: k.klic, nazev: k.nazev, hodnota: k.n, text: k.n === null ? '—' : `${formatPocet(k.n)}${k.podil !== null ? ` · ${formatPodil(k.podil)}` : ''}`,
-              pozn: k.duvod, proklik: k.n ? k.proklik : null,
-            }))}
-            onProklik={otevri}
-          />
+          <>
+            <Sloupce
+              graf="po-navrhu"
+              nadpis="Co se stalo po návrhu"
+              popis={`${p.kohorta.popis}: ${pocetSlovy(p.kohorta.n, ['# klient', '# klienti', '# klientů'])}. Kroky se překrývají (klient může odpovědět i dostat nabídku); podíl je z celé kohorty.`}
+              nazevPolozky="Výsledek"
+              nazevHodnoty="Klientů"
+              polozky={p.kroky.map((k) => ({
+                klic: k.klic, nazev: k.nazev, hodnota: k.n, text: k.n === null ? '—' : `${formatPocet(k.n)}${k.podil !== null ? ` · ${formatPodil(k.podil)}` : ''}`,
+                pozn: k.duvod, proklik: k.n ? k.proklik : null,
+              }))}
+              onProklik={otevri}
+            />
+            {p.kanaly ? <TabulkaKanalu kanaly={p.kanaly} onProklik={otevri} /> : null}
+          </>
         );
       }}
     </NacitanyObsah>

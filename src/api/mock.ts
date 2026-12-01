@@ -40,6 +40,10 @@ import type {
   JednotkaMetriky,
   KategorieVyuctovani,
   KrokPoNavrhu,
+  KanalPoNavrhu,
+  KanalyPoNavrhu,
+  BunkaKanalu,
+  RadekKanalu,
   KrokTrychtyre,
   MetrikaRadyKlic,
   ObnovaHostingu,
@@ -2855,6 +2859,17 @@ const rucniOdmitnuti = new Set<number>();
  */
 const dovolaniUspesna = new Map<number, string[]>();
 /**
+ * Výsledky dovolání (na serveru události dovolani, výsledek = první slovo detailu; migrace 096, Albert 30. 11. 2026): Přehled z nich
+ * bere odpověď, odmítnutí a přijetí telefonem po návrhu (kanály trychtýře po návrhu). Zapisuje je zapisHovor (každý výsledek, jako
+ * server); dvě ukázky dema jen pro Přehled (časovač práce a označení je nečtou): „Chce web“ u architekta 303 a „Nechce web“
+ * u odmítnutého klienta 4.
+ */
+interface MockDovolani { kontakt_id: number; vysledek: VysledekDovolani; at: string }
+const dovolaniVysledky: MockDovolani[] = [
+  { kontakt_id: 303, vysledek: 'chce_web', at: daysAgo(3) },
+  { kontakt_id: 4, vysledek: 'nechce', at: daysAgo(25) },
+];
+/**
  * kontakty.prehled (migrace 060): mimo řádek kontaktu, protože seznamy ho neposílají (jen kontakt_prehled). ⚠ prehled_at
  * je na řádku kontaktu jako na serveru (seznamy a update_kontakt ho posílají; recenze 2. 11. 2026, NAHRAZUJE „i prehled_at
  * mimo řádek“).
@@ -4221,7 +4236,7 @@ const VYBER_PODLE_ZDROJE: Record<RadkyZdroj, string[]> = {
 };
 const ZDROJE_RADKU = Object.keys(VYBER_PODLE_ZDROJE) as RadkyZdroj[];
 const VYBER_KLICE = ['metrika', 'krok', 'status', 'pasmo', 'segment', 'obor', 'kraj', 'znamka', 'user_id', 'bez_prirazeni', 'duvod', 'faze', 'kategorie', 'mena',
-  'mesic', 'od', 'do', 'signal', 'smer', 'druh', 'sablona', 'hvezda'];
+  'mesic', 'od', 'do', 'signal', 'smer', 'druh', 'sablona', 'hvezda', 'kanal'];
 
 /** vyber (§7 Vyber): jen prehled_radky; neznámý klíč nebo špatná hodnota = „Neplatný filtr: vyber.<klíč>“. */
 function vyberFiltru(v: unknown): Record<string, unknown> {
@@ -4238,6 +4253,11 @@ function vyberFiltru(v: unknown): Record<string, unknown> {
     if (o[k] !== undefined && typeof o[k] !== 'string') fail(`Neplatný filtr: vyber.${k}`);
   }
   if (o.mena !== undefined && o.mena !== 'CZK' && o.mena !== 'EUR') fail('Neplatný filtr: vyber.mena');
+  // migrace 096 (app_prehled_vyber): kanál jen u trychtýře po návrhu s krokem odpovedel, odmitl nebo prijal, odpověď bez nezjisteno
+  if (o.kanal !== undefined && (o.metrika !== 'po_navrhu' || !['email', 'telefon', 'nezjisteno'].includes(String(o.kanal))
+      || !['odpovedel', 'odmitl', 'prijal'].includes(String(o.krok ?? '')) || (o.krok === 'odpovedel' && o.kanal === 'nezjisteno'))) {
+    fail('Neplatný filtr: vyber.kanal');
+  }
   return { ...o };
 }
 
@@ -5083,6 +5103,8 @@ function sDalsimDuvodem<T extends { kvalita: Metrika['kvalita']; duvod: string |
 const SLA_JEN_DNES = 'Komu označení patří, se nezaznamenává; doba do zavolání je jen pro dnešek.';
 const PO_TERMINU_JEN_DNES = 'Termín naplánovaného hovoru se nezaznamenává; hovory po termínu jsou jen pro dnešek.';
 const ODPOVED_JEN_DNES = 'Poslední odpověď klienta se nezaznamenává; odpovědi po návrhu jsou jen pro dnešek.';
+/** Krok Odpověděl a řádek kanálů Odpověděli (096) v demu vždy částečně: demo nemá pokrytí Gmailem po dnech jako server. */
+const ODPOVED_CASTECNE = 'Odpověď z Gmailu, jinak z posledního data odpovědi klienta (částečně).';
 /** Výplaty mají člověka, ne klienta (kontrakt §9, 18. 11. 2026, úkol 4, bod 17): s filtrem segmentu, oboru nebo kraje nedostupné. */
 const VYPLATY_BEZ_KLIENTU = 'Výplaty provizí nejsou rozdělené podle klientů; zrušte filtr.';
 const filtrKlientu = (f: PrehledFiltr): boolean => !!(f.segment || f.obor || f.kraj);
@@ -5758,19 +5780,79 @@ function duvodyRadky(): { id: number; kontakt_id: number; faze: FazeOdmitnuti; d
   }
   return [...nejnovejsi.values()];
 }
-/** Kontakty kroku po návrhu (D8). */
-function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu['klic']): Kontakt[] {
+/* ---- migrace 096 (Albert 30. 11. 2026, otázka 10: „… how many people answered with email and how many people we had to call, and how
+   many people refused us via email and how many people refused us via call. And how many people approved us via email, and how many
+   people approved us via call?“): odmítnutí při dovolání je odpověď a kanály odpovědi, odmítnutí a přijetí po návrhu jako server
+   (db/migration_096_prehled_kanaly.sql: app_prehled_navrhy, app_prehled_po_navrhu, app_prehled_trychtyr); věty doslova jako server
+   (kontrola 332) ---- */
+export const KANALY_POPIS = 'Kohorta trychtýře po návrhu (první návrh v období). V řádku je každý klient jednou; v různých řádcích může být víckrát (třeba odpověděl a potom odmítl).';
+export const RADKY_KANALU: { klic: RadekKanalu['klic']; nazev: string; pravidlo: string }[] = [
+  { klic: 'odpovedel', nazev: 'Odpověděli', pravidlo: 'Rozhoduje první odpověď po návrhu: e-mail od klienta, nebo hovor s výsledkem „Chce web“, „Nechce web“ či „Nechce, abychom ho kontaktovali“ (co bylo dřív). „Mluvili jsme“ a „Nic z toho výše“ odpověď nejsou.' },
+  { klic: 'odmitl', nazev: 'Odmítli', pravidlo: 'Klient sám odmítl (hovor, důvod, stav Odmítnuto nebo Nekontaktovat; samotná nabídka za polovinu ne). Telefonem = řekl to volajícímu („Nechce web“, „Nechce, abychom ho kontaktovali“). E-mailem = jinak, když nám napsal dřív, než se odmítnutí zapsalo. Jinak kanál nezjištěn.' },
+  { klic: 'prijal', nazev: 'Přijali', pravidlo: 'Při hovoru řekl „Chce web“, nebo web schválil (prodej). Telefonem = „Chce web“ dřív, než web schválil. E-mailem = schválil a předtím nám po návrhu napsal. Jinak kanál nezjištěn.' },
+];
+export const BUNKY_KANALU: { kanal: KanalPoNavrhu; nazev: string }[] = [
+  { kanal: 'email', nazev: 'E-mailem' }, { kanal: 'telefon', nazev: 'Telefonem' }, { kanal: 'nezjisteno', nazev: 'Kanál nezjištěn' },
+];
+/** Výsledky dovolání, které jsou odpověď klienta (090 chce_web, 096 i nechce a nekontaktovat); mluvili, jine a nedovolano ne. */
+const DOVOLANI_ODPOVED: VysledekDovolani[] = ['chce_web', 'nechce', 'nekontaktovat'];
+const nejdriv = (casy: (string | null | undefined)[]): string | null => casy.filter((t): t is string => !!t).sort()[0] ?? null;
+/**
+ * Časy po návrhu do k_datu (app_prehled_navrhy od 096): první odpověď telefonem (dovolání chce_web, nechce, nekontaktovat; hovor
+ * s výsledkem jiným než nedovolano), první odpověď e-mailem (lidská příchozí zpráva s jasnou vazbou, když Gmail čas návrhu pokrývá,
+ * jinak živě last_client_reply_at), první odmítnutí telefonem (dovolání nechce nebo nekontaktovat, hovor odmitnuto) a první
+ * „Chce web“.
+ */
+function casyPoNavrhu(x: KontextPrehledu, c: Kontakt): { telefon: string | null; email: string | null; odmitlTelefon: string | null; prijalTelefon: string | null } {
+  const n = navrhAt(c) ?? '';
+  const po = (t: string) => t > n && x.doKDatu(t);
+  const dv = dovolaniVysledky.filter((d) => d.kontakt_id === c.id && po(d.at));
+  const hv = callLog.filter((l) => l.kontakt_id === c.id && po(l.created_at));
+  const gmailPokryva = !!n && Date.parse(n) >= Date.parse(GMAIL_OD);
+  const email = gmailPokryva
+    ? nejdriv(PREHLED_ZPRAVY.filter((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && z.vazba !== 'nejasne' && po(z.prijato_at)).map((z) => z.prijato_at))
+    : !x.f.k_datu && !!c.last_client_reply_at && po(c.last_client_reply_at) ? c.last_client_reply_at : null;
+  return {
+    telefon: nejdriv([...dv.filter((d) => DOVOLANI_ODPOVED.includes(d.vysledek)).map((d) => d.at), ...hv.filter((l) => l.outcome !== 'nedovolano').map((l) => l.created_at)]),
+    email,
+    odmitlTelefon: nejdriv([...dv.filter((d) => d.vysledek === 'nechce' || d.vysledek === 'nekontaktovat').map((d) => d.at), ...hv.filter((l) => l.outcome === 'odmitnuto').map((l) => l.created_at)]),
+    prijalTelefon: nejdriv(dv.filter((d) => d.vysledek === 'chce_web').map((d) => d.at)),
+  };
+}
+/**
+ * Kanály klienta po návrhu (app_prehled_po_navrhu od 096; null = klient neodpověděl, neodmítl, nepřijal): odpověď podle PRVNÍ
+ * odpovědi; odmítnutí telefonem má přednost, e-mailem jen napsaným nejpozději v čase zápisu odmítnutí (nejdřívější z důvodu
+ * zapsaného živě, ztráty a změny na nekontaktovat po návrhu, jinak k_datu; zpětný důvod čas neurčí), jinak nezjištěno; přijetí
+ * telefonem, když „Chce web“ bylo nejpozději v čase prodeje, e-mailem, když prodej byl první a klient napsal nejpozději v jeho čase.
+ */
+function kanalyKlienta(x: KontextPrehledu, c: Kontakt, duvody: ReturnType<typeof duvodyRadky>): Record<RadekKanalu['klic'], KanalPoNavrhu | null> {
+  const n = navrhAt(c) ?? '';
+  const t = casyPoNavrhu(x, c);
+  const odpovedel = !t.telefon && !t.email ? null : t.telefon && (!t.email || t.telefon < t.email) ? 'telefon' : 'email';
+  const d = duvody.filter((r) => r.kontakt_id === c.id && x.doKDatu(r.at));
+  const z = ztrataAt(c);
+  const ztrata = z && z > n && x.doKDatu(z) ? z : null;
+  const nk = c.status === 'nekontaktovat' ? c.status_changed_at ?? null : null;
+  const odmitlVse = !!t.odmitlTelefon || d.length > 0 || !!ztrata || c.status === 'nekontaktovat';
+  const zapsano = nejdriv([...d.filter((r) => r.zdroj !== 'zpetne').map((r) => r.at), ztrata, nk && nk > n ? nk : null]) ?? new Date(x.kMs).toISOString();
+  const odmitl = !odmitlVse ? null : t.odmitlTelefon ? 'telefon' : t.email && t.email <= zapsano ? 'email' : 'nezjisteno';
+  const p = PRODANO_STAVY.includes(c.status) && x.doKDatu(datumProdeje(c)) && datumProdeje(c) > n ? datumProdeje(c) : null;
+  const prijal = !t.prijalTelefon && !p ? null : t.prijalTelefon && (!p || t.prijalTelefon <= p) ? 'telefon' : t.email && p && t.email <= p ? 'email' : 'nezjisteno';
+  return { odpovedel, odmitl, prijal };
+}
+/** Kontakty kroku po návrhu (D8); od migrace 096 i kroky odmitl a prijal a kanál (vyber.kanal) z kanalyKlienta. */
+function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu['klic'] | RadekKanalu['klic'], kanal: KanalPoNavrhu | null = null): Kontakt[] {
   const duvody = duvodyRadky();
   const sleva = (c: Kontakt) => (slevy.get(c.id) ?? []).filter((e) => x.doKDatu(e.created_at) && e.created_at > (navrhAt(c) ?? '')).map((e) => e.created_at).sort()[0] ?? null;
   const prodano = (c: Kontakt) => (PRODANO_STAVY.includes(c.status) && x.doKDatu(datumProdeje(c)) ? datumProdeje(c) : null);
-  const odpovedel = (c: Kontakt) => {
-    const n = navrhAt(c) ?? '';
-    return PREHLED_ZPRAVY.some((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && z.prijato_at > n && x.doKDatu(z.prijato_at))
-      || (!!c.last_client_reply_at && c.last_client_reply_at > n) || callLog.some((l) => l.kontakt_id === c.id && l.outcome !== 'nedovolano' && l.created_at > n && x.doKDatu(l.created_at));
-  };
+  // odpověď po návrhu jako app_prehled_navrhy (od 096 i odmítnutí při dovolání; ⚠ NAHRAZUJE e-mail nebo last_client_reply_at bez
+  // pokrytí Gmailem a hovor jen z call_log)
+  const kan = (c: Kontakt, k: RadekKanalu['klic']) => { const v = kanalyKlienta(x, c, duvody)[k]; return v !== null && (kanal === null || v === kanal); };
   switch (krok) {
     case 'navrh': return kohorta;
-    case 'odpovedel': return kohorta.filter(odpovedel);
+    case 'odpovedel': return kohorta.filter((c) => kan(c, 'odpovedel'));
+    case 'odmitl': return kohorta.filter((c) => kan(c, 'odmitl'));
+    case 'prijal': return kohorta.filter((c) => kan(c, 'prijal'));
     case 'odmitl_nahled': return kohorta.filter((c) => duvody.some((d) => d.kontakt_id === c.id && d.faze === 'nahled') || (!!ztrataAt(c) && !sleva(c)) || !!sleva(c));
     case 'nabidka': return kohorta.filter((c) => !!sleva(c));
     case 'prijal_nabidku': return kohorta.filter((c) => { const s = sleva(c); const p = prodano(c); return !!s && !!p && p > s; });
@@ -5781,6 +5863,36 @@ function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu
   }
 }
 const kohortaPoNavrhu = (x: KontextPrehledu): Kontakt[] => kontakty.filter((c) => x.vObdobi(navrhAt(c)) && x.sedi(c) && x.lidi(x.osoba(c)));
+/**
+ * po_navrhu.kanaly (app_prehled_trychtyr od 096): řádky Odpověděli, Odmítli, Přijali s počtem, pravidlem, kvalitou a buňkami E-mailem,
+ * Telefonem a (u Odmítli a Přijali) Kanál nezjištěn, každá s proklikem po_navrhu krok a kanal. Kvalita: Odpověděli jako krok
+ * Odpověděl (se zadaným k_datu nedostupne); Odmítli a Přijali potřebují stav k datu (před začátkem historie nedostupne).
+ */
+function kanalyPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], proklik: (vyber: Record<string, unknown>) => PrehledProklik, dim: string | null): KanalyPoNavrhu {
+  const duvody = duvodyRadky();
+  const kanaly = kohorta.map((c) => kanalyKlienta(x, c, duvody));
+  return {
+    popis: KANALY_POPIS,
+    radky: RADKY_KANALU.map((r): RadekKanalu => {
+      // Odpověděli jako krok Odpověděl (server: tatáž kvalita a důvod), Odmítli a Přijali dostupné, dokud je stav k datu známý
+      const nedostupne = r.klic === 'odpovedel' ? !!x.f.k_datu : stavNeznamy(x);
+      const castecne = !nedostupne && r.klic === 'odpovedel';
+      const duvod = castecne ? ODPOVED_CASTECNE : !nedostupne ? null : r.klic === 'odpovedel' ? ODPOVED_JEN_DNES : historieText();
+      const bunky = BUNKY_KANALU.filter((b) => b.kanal !== 'nezjisteno' || r.klic !== 'odpovedel');
+      return sDalsimDuvodem({
+        klic: r.klic, nazev: r.nazev, pravidlo: r.pravidlo,
+        n: nedostupne ? null : kanaly.filter((k) => k[r.klic] !== null).length,
+        kvalita: nedostupne ? 'nedostupne' as const : castecne ? 'castecne' as const : 'dostupne' as const, duvod,
+        proklik: nedostupne ? null : proklik({ metrika: 'po_navrhu', krok: r.klic }),
+        kanaly: bunky.map((b): BunkaKanalu => ({
+          kanal: b.kanal, nazev: b.nazev,
+          n: nedostupne ? null : kanaly.filter((k) => k[r.klic] === b.kanal).length,
+          proklik: nedostupne ? null : proklik({ metrika: 'po_navrhu', krok: r.klic, kanal: b.kanal }),
+        })),
+      }, dim);
+    }),
+  };
+}
 /** prehled_trychtyr (§5.4). */
 function prehledTrychtyrMock(me: MockUser, vstup: unknown): PrehledObalka<DataTrychtyr> {
   const x = kontextPrehledu(me, vstup);
@@ -5812,10 +5924,11 @@ function prehledTrychtyrMock(me: MockUser, vstup: unknown): PrehledObalka<DataTr
         // „odpověděl“ stojí na poslední odpovědi klienta, která se nehistorizuje: se zadaným k_datu nedostupné (R11, §9 bod 5; úkol 14b)
         if (k.klic === 'odpovedel' && x.f.k_datu) return { klic: k.klic, nazev: k.nazev, n: null, podil: null, kvalita: 'nedostupne', duvod: ODPOVED_JEN_DNES, proklik: null };
         const n = krokPoNavrhu(x, poNavrhu, k.klic).length;
-        const castecne = k.klic === 'odpovedel' ? 'Odpověď z Gmailu, jinak z posledního data odpovědi klienta (částečně).' : k.klic === 'nereagoval_na_nabidku' ? 'Události sleva_vyprsela jsou jen od 2. 11. 2026.' : null;
+        const castecne = k.klic === 'odpovedel' ? ODPOVED_CASTECNE : k.klic === 'nereagoval_na_nabidku' ? 'Události sleva_vyprsela jsou jen od 2. 11. 2026.' : null;
         return sDalsimDuvodem({ klic: k.klic, nazev: k.nazev, n, podil: poNavrhu.length === 0 ? null : zaokr(n / poNavrhu.length, 6), kvalita: castecne ? 'castecne' as const : 'dostupne' as const,
           duvod: castecne, proklik: proklik({ metrika: 'po_navrhu', krok: k.klic }) }, dim);
       }),
+      kanaly: kanalyPoNavrhu(x, poNavrhu, proklik, dim),
     },
   };
   return obalkaPrehledu(x, data, ['hovory', 'kontakty', 'prodeje', 'navrhy', 'slevy', 'faktury', 'platby', 'historie', 'gmail', 'duvody'],
@@ -6679,7 +6792,8 @@ function kontaktyProVyber(x: KontextPrehledu, v: Record<string, unknown> | null)
       const kohorta = kohortaTrychtyre(x);
       return typeof v.krok === 'string' && v.krok !== 'osloven' ? krokTrychtyre(x, kohorta, v.krok as KrokTrychtyre['klic']).v : kohorta;
     }
-    case 'po_navrhu': return typeof v.krok === 'string' ? krokPoNavrhu(x, kohortaPoNavrhu(x), v.krok as KrokPoNavrhu['klic']) : kohortaPoNavrhu(x);
+    case 'po_navrhu': return typeof v.krok === 'string'
+      ? krokPoNavrhu(x, kohortaPoNavrhu(x), v.krok as KrokPoNavrhu['klic'], typeof v.kanal === 'string' ? v.kanal as KanalPoNavrhu : null) : kohortaPoNavrhu(x);
     case 'stavy_kohorty': return kohortaTrychtyre(x).filter((c) => !v.status || c.status === v.status);
     case 'pipeline_faze': return pasmo(otevreneKDatu(x).map((j) => j.c).filter((c) => !v.status || c.status === v.status));
     case 'kohorta_mesic': return (kohortyMesicu(x).find((k) => k.mesic === v.mesic)?.cs ?? []).map((k) => k.c);
@@ -7125,7 +7239,7 @@ function prehledRadkyMock(me: MockUser, zdroj: unknown, vstup: unknown, kurzor: 
   const m = x.f.vyber ? String(x.f.vyber.metrika) : null;
   const krok = x.f.vyber && typeof x.f.vyber.krok === 'string' ? x.f.vyber.krok : null;
   const potrebujeStav = (m !== null && RADKY_STAV.has(m)) || (m === null && (z === 'prodeje' || (z === 'kontakty' && x.f.zaklad === 'prodej')))
-    || (m === 'po_navrhu' && krok !== null && ['odmitl_nahled', 'prijal_nabidku', 'odmitl_nabidku', 'ceka_na_nabidku', 'prodano_bez_nabidky'].includes(krok));
+    || (m === 'po_navrhu' && krok !== null && ['odmitl_nahled', 'prijal_nabidku', 'odmitl_nabidku', 'ceka_na_nabidku', 'prodano_bez_nabidky', 'odmitl', 'prijal'].includes(krok));
   const stavNeznamyRadku = (stavNeznamy(x) && potrebujeStav) || (m === 'pohyby' && x.odMs < Date.parse(PREHLED_HISTORIE_OD));
   const jenDnes = !!x.f.k_datu && ((m !== null && RADKY_JEN_DNES.has(m)) || (m === null && z === 'akce'));
   const vse = stavNeznamyRadku || jenDnes
@@ -8497,6 +8611,8 @@ const mockApiZaklad: Api = {
       dovolaniUspesna.set(c.id, [...(dovolaniUspesna.get(c.id) ?? []), now()]);
     }
     const zmenaHvezdy = typeof hvezda === 'boolean' ? zapisHvezdu(c, me, hvezda, hvezda ? 'Velký zájem při dovolání' : null) : null;
+    // událost dovolani (server: každý výsledek, výsledek je první slovo detailu); od migrace 096 z ní Přehled bere kanály po návrhu
+    dovolaniVysledky.push({ kontakt_id: c.id, vysledek, at: now() });
     // dovolání není nový hovor (Albert 1. 11. 2026): call_log, statistiky, Rozvrh, výdělek ani fronta se nemění
     return {
       ok: true, kontakt_id: c.id,
@@ -9974,6 +10090,7 @@ function sDemoTestem(api: Api): Api {
   hacek.prehledDemo = () => ({
     kontakty, callLog, historieStavu: HISTORIE_STAVU, historieOd: PREHLED_HISTORIE_OD, faktury: PREHLED_FAKTURY, platby: PREHLED_PLATBY,
     naklady: PREHLED_NAKLADY, vyplaty: PREHLED_VYPLATY, zavolat: zavolatRadky, oznaceni: oznaceniRadky, zpravy: PREHLED_ZPRAVY,
+    dovolani: dovolaniVysledky, duvody: odmitnutiRadky,
   });
   hacek.zapniNiku = (klic: string) => zapniDemoObory([klic]);
   hacek.nastavStavNiky = (klic: string, stav: MockNika['stav']) => nastavStavNikyDemo(klic, stav);

@@ -1507,3 +1507,27 @@ nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu strán
 - Mock: `superVlastnikZ`, `superOdpovedny` podle `oznacil`, `superVolalPrvni`, `keSchvaleniMuj` s obyčejnými klienty, háček
   `superOznacZa`. Testy: `tests/filtryzprav.test.mjs` FZ14c, FZ16b, FZ16c, FZ17a až FZ17f; `tests/superKlient.test.mjs` s5a až s5d;
   e2e blok MK (099) a SO (Mikuláš, Albert, Petra, 1280 a 390 px, snímky do E2E_SNIMKY).
+
+## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
+
+- Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
+  exact number of how many people answered with email and how many people we had to call, and how many people refused us via email
+  and how many people refused us via call. And how many people approved us via email, and how many people approved us via call?“
+- **Kde:** záložka Komunikace a ztráty, pod grafem „Co se stalo po návrhu“ tabulka „Odpovědi po návrhu: e-mailem, nebo telefonem“
+  (`src/pages/prehled/KanalyPoNavrhu.tsx`): sloupce Odpověděli, Odmítli, Přijali; řádky E-mailem, Telefonem, Kanál nezjištěn (u odpovědi
+  pomlčka, odpověď má kanál vždy) a v patičce Celkem (čtyři sloupce se vejdou i na telefon 390 px); každé číslo otevře řádky (proklik
+  `po_navrhu` s krokem `odpovedel`, `odmitl` nebo `prijal` a `kanal`); pod tabulkou pravidla ze serveru. Stejná kohorta a filtry jako graf (první návrh v období, lidé podle atribuce, segment,
+  obor, kraj). Data z `prehled_trychtyr` (`po_navrhu.kanaly`, jen super admin); server bez 096 je nepošle a tabulka není.
+- **Pravidla (server, `app_prehled_po_navrhu`):** Odpověděli = kanál PRVNÍ odpovědi (e-mail od klienta, nebo hovor s výsledkem „Chce
+  web“, „Nechce web“, „Nechce, abychom ho kontaktovali“; „Mluvili jsme“ a „Nic z toho výše“ odpověď nejsou); Odmítli = telefonem, když
+  to řekl volajícímu (má přednost), e-mailem, když jinak napsal dřív, než se odmítnutí zapsalo, jinak nezjištěno; Přijali = telefonem,
+  když řekl „Chce web“ dřív, než web schválil, e-mailem, když web schválil (prodej) a předtím napsal, jinak nezjištěno. Každý klient
+  je v řádku jednou, ve víc řádcích být může.
+- **Mock:** `kanalyKlienta`, `casyPoNavrhu`, `kanalyPoNavrhu` a výsledky dovolání `dovolaniVysledky` (zapisHovor je zapisuje jako
+  server události `dovolani`; dvě ukázky dema: „Chce web“ u architekta 303 a „Nechce web“ u klienta 4); krok Odpověděl od 096 jako
+  server (s odmítnutím při dovolání a pokrytím Gmailu). Test `tests/prehledkanaly.test.mjs`, e2e blok PK (1280 a 390 px, snímky do
+  E2E_SNIMKY).
+- **Pevné hodiny testů** (`tests/hodiny.mjs`): testy Přehledu (`prehled`, `prehledzalozky`, `prehlednastaveni`, `prehledparita`,
+  `lide`, `prehledkanaly`) a e2e (i appka v prohlížeči) běží v čase `TEST_NOW` (výchozí středa 18. 11. 2026 10:00), takže prvního
+  v měsíci, o přechodu času ani o svátku nepadají (do 1. 12. 2026 padaly Q2a, Z5e, P7f a 4 až 11 kroků e2e v blocích PV a PZ).
+  `TEST_NOW=<ISO>` vybere jiný okamžik, `TEST_NOW=skutecny` hodiny nepřepíše.
