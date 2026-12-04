@@ -1912,9 +1912,16 @@ function keSchvaleniMuj(user: MockUser, kid: number): boolean {
   return superOdpovedny(kid, null).id === user.id;
 }
 /**
+ * Schvalování týmu (migrace 104, Albert 4. 12. 2026 ~22:25: „Miklas had a request that all of his clients' emails … need to be
+ * approved by him“): super admini se zapnutým přepínačem (kontrola_tym). Jako na serveru zapnuté jen Mikulášovi (users.id 4 v DEMO);
+ * háček e2e schvalujeTym ho přepne (blok MK tím měří super admina bez přepínače, jako je PavelB). Bránu odeslání, která klientům týmu
+ * zapíná kontrolu odpovědí, DEMO nemá (návrhy zakládají háčky); appka čte jen schvaluje_tym.
+ */
+const kontrolaTymZapnuto = new Set<number>([4]);
+/**
  * Počty čekajících návrhů pro pilulku a stránku Ke schválení jako server (ke_schvaleni_pocet a ke_schvaleni_seznam): pocet_ceka
  * a pocet_moje (097/099) a ⚠ od migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“) super klienti a běžní
- * klienti zvlášť: pocet_super_ceka, pocet_super_moje, pocet_bezni_ceka, pocet_bezni_moje.
+ * klienti zvlášť: pocet_super_ceka, pocet_super_moje, pocet_bezni_ceka, pocet_bezni_moje; ⚠ od migrace 104 schvaluje_tym.
  */
 function keSchvaleniPocty(user: MockUser, ceka: { kontakt_id: number }[]): KeSchvaleniPocet {
   const muj = ceka.map((n) => ({ muj: keSchvaleniMuj(user, n.kontakt_id), sup: superKlienti.has(n.kontakt_id) }));
@@ -1925,6 +1932,7 @@ function keSchvaleniPocty(user: MockUser, ceka: { kontakt_id: number }[]): KeSch
     pocet_super_moje: muj.filter((x) => x.sup && x.muj).length,
     pocet_bezni_ceka: muj.filter((x) => !x.sup).length,
     pocet_bezni_moje: muj.filter((x) => !x.sup && x.muj).length,
+    schvaluje_tym: kontrolaTymZapnuto.has(user.id),   // 104
   };
 }
 /** Ukázka pro DEMO: jeden super klient s čekajícím návrhem (založí se při prvním dotazu na Web na míru nebo kontrolu). */
@@ -10221,6 +10229,11 @@ interface DemoTestHacek {
    * s ním jako schvalovatelem) a uloží mu návrh ke schválení; vrátí id návrhu, null = kontakt nebo člověk není
    */
   superOznacZa?: (kid: number, userId: number, predmet: string) => number | null;
+  /**
+   * Migrace 104 (schvalování týmu): super adminovi `userId` zapne nebo vypne přepínač jako kontrola_tym_zapni/vypni živé session
+   * (DEMO: jen klíč schvaluje_tym pro appku); false = člověk není super admin
+   */
+  schvalujeTym?: (userId: number, zapnuto: boolean) => boolean;
   volani?: { fn: string; args: unknown[]; ok?: boolean; id?: number | null; chyba?: string; zacatek?: number; konec?: number }[];
   stav?: () => unknown;
   /** migrace 063: služební cesty serveru (worker, tick), appka je nevolá; test jimi ověřuje pravidla mocku */
@@ -10285,6 +10298,13 @@ function sDemoTestem(api: Api): Api {
     return u ? (kontakty.find((c) => c.id !== 95 && !canEdit(u, c.id) && c.lock_by !== u.id)?.id ?? null) : null;
   };
   hacek.pripominkaOdeslana = pripominkaOznaceniOdeslana;
+  hacek.schvalujeTym = (userId: number, zapnuto: boolean) => {
+    const u = users.find((x) => x.id === userId);
+    if (!u || u.role !== 'super_admin') return false;
+    if (zapnuto) kontrolaTymZapnuto.add(u.id);
+    else kontrolaTymZapnuto.delete(u.id);
+    return true;
+  };
   hacek.kontrolaSchvalovatel = (kid: number, userId: number) => {
     const ko = kontrolaZapnuta.get(kid);
     const u = users.find((x) => x.id === userId);

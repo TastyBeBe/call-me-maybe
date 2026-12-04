@@ -34,6 +34,13 @@
 // Super klienti, Čeká na vstup …); skryté e-maily běžných klientů stránka vždy řekne větou „Skryto N e-mailů běžných klientů“
 // (skrytoBeznichText). „Zrušit filtry“ dál ukáže všechno (i běžné klienty). Pilulka v horní liště počítá jen super klienty
 // (superKlient.ts pocetCeka, migrace 103: pocet_super_ceka / pocet_super_moje). NAHRAZUJE „Ke schválení ukazuje všechny návrhy“.
+// ⚠ Migrace 104 (Albert 4. 12. 2026 ~22:25, živá session S54: „Miklas had a request that all of his clients' emails … need to be
+// approved by him. So in the for approval section, he should essentially have all the clients“): super admin se zapnutým schvalováním
+// týmu (server posílá schvaluje_tym, ke_schvaleni_seznam) má pilulku „Běžní klienti“ výchozí STISKNUTOU: stránka mu ukáže napřed
+// super klienty i běžné klienty (s výchozím „Jen moji“ ty jeho a jeho Volajících). Adresa nese jen odchylku: bezni=0 = jen super
+// klienti, bezni=1 platí pro každého stejně (bezniVychoziPro, bezniPodleTymu, bezniTymDoAdresy nad filtrZAdresy a filtrDoAdresy 103).
+// Pilulka v horní liště mu počítá obojí (superKlient.ts pocetCeka: pocet_moje). NAHRAZUJE pro něj „stránka ukazuje napřed JEN super
+// klienty“ (103); Albertovi, PavelB a každému super adminovi bez schvalování týmu beze změny, server bez 104 po staru.
 
 import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, ZpravyPriznaky } from './api/types';
 import { OWNER_USER_ID } from './roles';
@@ -77,6 +84,36 @@ export const FILTR_VYCHOZI_NAVRHY: FiltrZprav = { ...FILTR_VYCHOZI, moje: true }
  */
 export function mojeVychoziPro(userId: number | null | undefined): boolean {
   return userId !== OWNER_USER_ID;
+}
+
+/**
+ * Je pilulka „Běžní klienti“ na stránce Ke schválení výchozí stisknutá? ⚠ Migrace 104 (Albert 4. 12. 2026: „in the for approval
+ * section, he should essentially have all the clients“): jen super adminovi, kterému server řekne schvaluje_tym (zapnuté schvalování
+ * týmu); ostatním ne (103: napřed jen super klienti). Server bez 104 klíč nemá = ne.
+ */
+export function bezniVychoziPro(k: { schvaluje_tym?: unknown } | null | undefined): boolean {
+  return k?.schvaluje_tym === true;
+}
+/**
+ * Filtr Ke schválení z adresy pro super admina se schvalováním týmu (104). filtrZAdresy čte „Jen super klienti“ jako 103 (výchozí
+ * zapnutý); tady se jeho výchozí stav otočí: bez bezni v adrese (i s pokaženou hodnotou) a s bezni=1 je „Běžní klienti“ stisknutá
+ * (jenSuper vypnutý), bezni=0 nestisknutá (jen super klienti). Bez schvalování týmu (tym false) filtr beze změny.
+ */
+export function bezniPodleTymu(f: FiltrZprav, p: URLSearchParams, tym: boolean): FiltrZprav {
+  if (!tym || p.get('bezni') === '0') return f;
+  return { ...f, jenSuper: false };
+}
+/**
+ * Adresa s filtrem Ke schválení pro super admina se schvalováním týmu (104). filtrDoAdresy píše stisknutou pilulku „Běžní klienti“
+ * (bezni=1) jako 103; jemu je stisknutá výchozí, takže se nepíše, a nestisknutá (jen super klienti) se píše bezni=0. Bez
+ * schvalování týmu (tym false) adresa beze změny.
+ */
+export function bezniTymDoAdresy(p: URLSearchParams, f: FiltrZprav, tym: boolean): URLSearchParams {
+  if (!tym) return p;
+  const q = new URLSearchParams(p);
+  if (f.jenSuper === true) q.set('bezni', '0');
+  else q.delete('bezni');
+  return q;
 }
 
 /** Nejkratší hledaný text, se kterým se ptá server (jedno písmeno by našlo skoro všechno). */
@@ -455,8 +492,9 @@ export const FILTR_TEXTY = {
 export const FILTR_VYSVETLENI = {
   superKlienti: 'Jen klienti s označením Web na míru.',
   bezni:
-    'Ukáže i e-maily běžných klientů (bez Web na míru): architektů, kterým každý e-mail schvaluje člověk, a klientů s ručně '
-    + 'zaškrtnutou kontrolou odpovědí. Bez ní stránka ukazuje jen super klienty. Schválit smí každý super admin všechno.',
+    'Ukáže i e-maily běžných klientů (bez Web na míru): architektů, kterým každý e-mail schvaluje člověk, klientů s ručně '
+    + 'zaškrtnutou kontrolou odpovědí a klientů týmu, jehož super admin schvaluje každý e-mail svým klientům (schvalování týmu). '
+    + 'Bez ní stránka ukazuje jen super klienty; kdo schvaluje svůj tým, ji má stisknutou hned. Schválit smí každý super admin všechno.',
   vlastnik:
     'Jen super klienti, kteří patří tomuhle super adminovi (označil je on nebo jeho Volající). Vypne „Jen moji“; schválit smí '
     + 'každý super admin všechno.',

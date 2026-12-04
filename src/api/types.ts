@@ -654,6 +654,10 @@ export interface KeSchvaleni {
   pocet_super_moje?: number;
   pocet_bezni_ceka?: number;
   pocet_bezni_moje?: number;
+  /** ⚠ Migrace 104 (Albert 4. 12. 2026: „in the for approval section, he should essentially have all the clients“): přihlášený super
+   *  admin má zapnuté schvalování týmu (každý e-mail jeho klientům a klientům jeho Volajících čeká na schválení), stránka mu proto
+   *  ukáže napřed i běžné klienty (zpravyFiltr.ts bezniPodleTymu). Server bez 104 klíč nemá (= vypnuté, po staru 103). */
+  schvaluje_tym?: boolean;
   navrhy: KeSchvaleniPolozka[];
 }
 /** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026; od 097 i pocet_moje, pilulka bere ten).
@@ -665,6 +669,8 @@ export interface KeSchvaleniPocet {
   pocet_super_moje?: number;
   pocet_bezni_ceka?: number;
   pocet_bezni_moje?: number;
+  /** ⚠ Migrace 104: zapnuté schvalování týmu; pilulka pak počítá super i běžné klienty (superKlient.ts pocetCeka) */
+  schvaluje_tym?: boolean;
 }
 
 /**

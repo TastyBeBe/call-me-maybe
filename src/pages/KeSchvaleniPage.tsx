@@ -23,6 +23,11 @@
  * out, and only if you turn on like the normal client filter, you should be able to see the normal clients.“): stránka ukazuje napřed
  * jen super klienty (filtr.jenSuper, výchozí pro každého super admina); pilulka „Běžní klienti“ (bezni=1 v adrese) ukáže i e-maily
  * běžných klientů, věta „Skryto N e-mailů běžných klientů“ řekne, kolik jich je skrytých. NAHRAZUJE „stránka ukazuje všechny návrhy“.
+ * ⚠ Migrace 104 (Albert 4. 12. 2026 ~22:25: „Miklas had a request that all of his clients' emails … need to be approved by him. So in
+ * the for approval section, he should essentially have all the clients“): super admin se zapnutým schvalováním týmu (server
+ * schvaluje_tym) má „Běžní klienti“ výchozí stisknutou: napřed vidí super klienty i běžné klienty (s výchozím „Jen moji“ svoje a svých
+ * Volajících); bezni=0 v adrese = jen super klienti (bezniPodleTymu, bezniTymDoAdresy). NAHRAZUJE pro něj „napřed jen super klienti“;
+ * ostatním beze změny.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -39,7 +44,8 @@ import { ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
 import {
-  filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, mojeVychoziPro, poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
+  bezniPodleTymu, bezniTymDoAdresy, bezniVychoziPro, filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, mojeVychoziPro,
+  poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
 } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
@@ -66,20 +72,30 @@ export default function KeSchvaleniPage() {
   const mojeVychozi = mojeVychoziPro(session.user_id);
   // 099 večer (Albert 1. 12. 2026: Pavel i Mikuláš si vyfiltrují svoje super klienty i ty druhého): vlastníci z karet
   const vlastnici = useMemo(() => vlastniciNavrhu(vsechny), [vsechny]);
+  // ⚠ Migrace 104 (Albert 4. 12. 2026): super admin se schvalováním týmu vidí napřed i běžné klienty („Běžní klienti“ stisknutá)
+  const tym = bezniVychoziPro(data);
   const filtr = useMemo(
-    () => filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true }),
-    [searchParams, moje, mojeVychozi, vlastnici.dostupne]
+    () => bezniPodleTymu(filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true }), searchParams, tym),
+    [searchParams, moje, mojeVychozi, vlastnici.dostupne, tym]
   );
   const zmenFiltr = (f: FiltrZprav) =>
-    setSearchParams(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true }), { replace: true });
+    setSearchParams(bezniTymDoAdresy(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true }), f, tym), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
   return (
     <div className="page ke-schvaleni">
       <h1>Ke schválení</h1>
-      <p className="muted">
-        E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Napřed jen klienti s označením Web
-        na míru (super klienti); e-maily ostatních klientů ukáže filtr „Běžní klienti“.
-      </p>
+      {tym ? (
+        <p className="muted" data-schvaluje-tym>
+          E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Každý e-mail tvým klientům
+          a klientům tvých Volajících čeká na tvoje schválení, proto tu napřed vidíš všechny: super klienty i běžné klienty. Jen super
+          klienty ukáže vypnutý filtr „Běžní klienti“.
+        </p>
+      ) : (
+        <p className="muted">
+          E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Napřed jen klienti s označením Web
+          na míru (super klienti); e-maily ostatních klientů ukáže filtr „Běžní klienti“.
+        </p>
+      )}
       {data && vsechny.length > 0 && (
         <FiltryZprav
           filtr={filtr}
