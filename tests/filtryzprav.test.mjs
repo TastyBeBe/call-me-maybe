@@ -432,10 +432,13 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
   // Alberta), pilulka pocet_super_ceka (Albert) a pocet_super_moje (Mikuláš), tolik čekajících karet stránka ukáže
   const va3 = vychoziStranka(a2, 1, true);
   const vm3 = vychoziStranka(m2, 4, true);
+  // ⚠ 104: DEMO Mikuláš má zapnuté schvalování týmu (jako na serveru); FZ17h ho měří jako super admina BEZ přepínače (PavelB),
+  // schvalování týmu měří FZ20. NAHRAZUJE „Mikulášova pilulka pocet_super_moje“ (bez přepínače platí dál).
+  const bezTymu = (k) => ({ ...k, schvaluje_tym: false });
   over('FZ17h', va3.length > 0 && va3.every((x) => x.super_klient !== null) && va3.some((x) => x.navrh.id === idN)
     && va3.length === a2.navrhy.filter((x) => x.super_klient !== null).length
     && SK.pocetCeka(pa2, F.mojeVychoziPro(1)) === pa2.pocet_super_ceka && cekaV(va3) === pa2.pocet_super_ceka
-    && vm3.every((x) => x.super_klient !== null && x.muj) && SK.pocetCeka(pm2, F.mojeVychoziPro(4)) === pm2.pocet_super_moje
+    && vm3.every((x) => x.super_klient !== null && x.muj) && SK.pocetCeka(bezTymu(pm2), F.mojeVychoziPro(4)) === pm2.pocet_super_moje
     && cekaV(vm3) === pm2.pocet_super_moje,
     'DEMO 103: výchozí stránka jen super klienti (Albert všechny, Mikuláš svoje), pilulka počítá totéž (pocet_super_ceka, pocet_super_moje)',
     JSON.stringify({ pa2, pm2, va3: va3.length, vm3: vm3.length }));
@@ -596,6 +599,86 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     && app.includes('title={pilulkaTitulek(keSchvaleni, keSchvaleniBezni)}') && app.includes('setBezni(pocetBezni(k, mojeVychozi));')
     && fzz.includes("const skryto = !zpravy && bezniDostupne && filtr.jenSuper ? skrytoBeznichText(pocty?.bezni) : '';"),
     'zapojení: stránka Ke schválení s filtrem „Běžní klienti“ (čte i zapisuje bezni), řada filtrů s větou o skrytých, pilulka s bublinou');
+}
+
+/* ---------- FZ20: schvalování týmu (migrace 104, Albert 4. 12. 2026 ~22:25: „Miklas had a request that all of his clients' emails,
+   all emails we are sending to his clients, need to be approved by him. So in the for approval section, he should essentially have all
+   the clients“): super admin se zapnutým přepínačem (schvaluje_tym) má „Běžní klienti“ výchozí stisknutou, bezni=0 = jen super
+   klienti, pilulka počítá super i běžné klienty (pocet_moje); ostatním a serveru bez 104 beze změny ---------- */
+{
+  over('FZ20a', F.bezniVychoziPro({ schvaluje_tym: true }) === true && F.bezniVychoziPro({ schvaluje_tym: false }) === false
+    && F.bezniVychoziPro({}) === false && F.bezniVychoziPro(null) === false && F.bezniVychoziPro(undefined) === false
+    && F.bezniVychoziPro({ schvaluje_tym: 'true' }) === false && F.bezniVychoziPro({ schvaluje_tym: 1 }) === false,
+    'výchozí stisknutá „Běžní klienti“ jen se schvaluje_tym === true (server bez 104 = ne)');
+  const ct = (q, tym, o = {}) => F.bezniPodleTymu(F.filtrZAdresy(new URLSearchParams(q), { email: false, moje: true, bezni: true, ...o }), new URLSearchParams(q), tym);
+  over('FZ20b', ct('', true).jenSuper === false && ct('bezni=1', true).jenSuper === false && ct('bezni=0', true).jenSuper === true
+    && ct('bezni=ano', true).jenSuper === false && ct('', true).moje === true && ct('moje=0', true).moje === false
+    && ct('', true, { mojeVychozi: false }).moje === false && ct('sk=1&ceka=1', true).superKlienti === true && ct('sk=1&ceka=1', true).ceka === true
+    && ct('', false).jenSuper === true && ct('bezni=1', false).jenSuper === false && ct('bezni=0', false).jenSuper === true
+    && ct('bezni=ano', false).jenSuper === true,
+    'adresa: se schvalováním týmu „Běžní klienti“ výchozí stisknutá (bez bezni, i s pokaženou hodnotou), bezni=0 jen super klienti; bez něj jako 103');
+  const zt = (f, tym, o = {}) => F.bezniTymDoAdresy(F.filtrDoAdresy(f, new URLSearchParams('vlakno=3'), { moje: true, bezni: true, ...o }), f, tym).toString();
+  const zpet = (f, tym, o = {}) => ct(zt(f, tym, o), tym, o);
+  const ff = (o) => ({ ...F.FILTR_VYCHOZI_NAVRHY, ...o });
+  over('FZ20c', zt(ff({ jenSuper: false }), true) === 'vlakno=3' && zt(ff({ jenSuper: true }), true) === 'vlakno=3&bezni=0'
+    && zt(F.FILTR_VYCHOZI, true) === 'vlakno=3&moje=0' && zt(ff({ jenSuper: false, ceka: true }), true) === 'vlakno=3&ceka=1'
+    && zt(ff({ jenSuper: false }), false) === 'vlakno=3&bezni=1' && zt(ff({ jenSuper: true }), false) === 'vlakno=3'
+    && zpet(ff({ jenSuper: true }), true).jenSuper === true && zpet(ff({ jenSuper: false }), true).jenSuper === false
+    && zpet(F.FILTR_VYCHOZI, true).jenSuper === false && zpet(F.FILTR_VYCHOZI, true).moje === false
+    && zpet(ff({ jenSuper: true }), false).jenSuper === true && zpet(ff({ jenSuper: false }), false).jenSuper === false,
+    'zápis do adresy: se schvalováním týmu se stisknutá nepíše, nestisknutá bezni=0, „Zrušit filtry“ jen moje=0; bez něj jako 103; jde přečíst zpátky');
+  const plne = { pocet_ceka: 9, pocet_moje: 5, pocet_super_ceka: 3, pocet_super_moje: 1, pocet_bezni_ceka: 6, pocet_bezni_moje: 4 };
+  over('FZ20d', pocetCeka({ ...plne, schvaluje_tym: true }, true) === 5 && pocetCeka({ ...plne, schvaluje_tym: true }, false) === 9
+    && pocetCeka({ ...plne, schvaluje_tym: false }, true) === 1 && pocetCeka(plne, true) === 1 && pocetCeka(plne, false) === 3
+    && pocetCeka({ pocet_ceka: 9, schvaluje_tym: true }, true) === 9 && pocetCeka({ pocet_ceka: Number.NaN, schvaluje_tym: true }, false) === 0
+    && SK.pocetBezni({ ...plne, schvaluje_tym: true }, true) === null && SK.pocetBezni({ ...plne, schvaluje_tym: false }, true) === 4
+    && SK.pilulkaTitulek(pocetCeka({ ...plne, schvaluje_tym: true }, true), SK.pocetBezni({ ...plne, schvaluje_tym: true }, true)) === 'Čeká ke schválení: 5',
+    'pilulka se schvalováním týmu počítá super i běžné klienty (pocet_moje, Albertovi pocet_ceka), bublina bez věty o běžných; bez něj jako 103');
+  // DEMO mock jako server: Mikulášovi zapnuté, Albertovi ne; háček přepne; výchozí stránka i pilulka sedí s kartami
+  const m4 = await mockApi.keSchvaleni('demo-4-test');
+  const p4 = await mockApi.keSchvaleniPocet('demo-4-test');
+  const a4 = await mockApi.keSchvaleniPocet('demo-1-test');
+  const vyp = hacek.schvalujeTym?.(4, false);
+  const p4v = await mockApi.keSchvaleniPocet('demo-4-test');
+  const zap = hacek.schvalujeTym?.(4, true);
+  const p4z = await mockApi.keSchvaleniPocet('demo-4-test');
+  over('FZ20e', m4.schvaluje_tym === true && p4.schvaluje_tym === true && a4.schvaluje_tym === false && vyp === true && p4v.schvaluje_tym === false
+    && zap === true && p4z.schvaluje_tym === true && hacek.schvalujeTym?.(2, true) === false && (await mockApi.keSchvaleniPocet('demo-1-test')).schvaluje_tym === false,
+    'DEMO: schvalování týmu zapnuté Mikulášovi (jako server po 104), Albertovi ne; háček ho přepne, Volajícímu ho nezapne', JSON.stringify({ p4, a4, p4v }));
+  // obyčejný klient Mikulášova Volajícího Honzy s návrhem ke schválení: výchozí stránka ho ukáže a pilulka ho počítá
+  const honzuv = hacek.mojeKontaktId?.(3) ?? null;
+  if (honzuv !== null) hacek.kontrolaObycejny?.(honzuv);
+  const m5 = await mockApi.keSchvaleni('demo-4-test');
+  const p5 = await mockApi.keSchvaleniPocet('demo-4-test');
+  const vych5 = F.filtrujNavrhy(m5.navrhy, F.bezniPodleTymu(F.filtrZAdresy(new URLSearchParams(''),
+    { email: false, moje: F.mojeDostupne(m5.navrhy), mojeVychozi: F.mojeVychoziPro(4), vlastnik: F.vlastniciNavrhu(m5.navrhy).dostupne, bezni: true }),
+  new URLSearchParams(''), F.bezniVychoziPro(m5)));
+  const ceka5 = vych5.filter((x) => x.navrh.stav === 'ceka').length;
+  over('FZ20f', honzuv !== null && vych5.some((x) => x.kontakt.id === honzuv && x.super_klient === null) && vych5.every((x) => x.muj)
+    && vych5.some((x) => x.super_klient !== null) && SK.pocetCeka(p5, F.mojeVychoziPro(4)) === p5.pocet_moje && ceka5 === p5.pocet_moje
+    && p5.pocet_moje === p5.pocet_super_moje + p5.pocet_bezni_moje && p5.pocet_bezni_moje >= 1 && SK.pocetBezni(p5, true) === null,
+    'DEMO: Mikulášova výchozí stránka ukáže jeho super klienty i obyčejného klienta jeho Volajícího, pilulka počítá totéž (pocet_moje)',
+    JSON.stringify({ honzuv, p5, n: vych5.length, ceka5 }));
+  // řada filtrů s výchozím filtrem schvalování týmu: „Běžní klienti“ stisknutá, žádná věta o skrytých
+  const fTym = F.bezniPodleTymu(F.filtrZAdresy(new URLSearchParams(''), { email: false, moje: true, bezni: true }), new URLSearchParams(''), true);
+  const hT = renderToStaticMarkup(createElement(FiltryZprav, { filtr: fTym, onFiltr: () => {}, pocty: F.poctyNavrhu(m5.navrhy, fTym), stranka: 'navrhy',
+    zobrazeno: F.filtrujNavrhy(m5.navrhy, fTym).length, celkem: m5.navrhy.length, mojeDostupne: true, bezniDostupne: true }));
+  over('FZ20g', /class="pill-btn sm filtr-zprav-bezni go" aria-pressed="true"/.test(hT) && !hT.includes('data-skryto-bezni')
+    && /aria-pressed="true"[^>]*>Jen moji klienti a mých volajících/.test(hT) && F.FILTR_VYSVETLENI.bezni.includes('schvalování týmu'),
+    'řada filtrů: se schvalováním týmu „Běžní klienti“ stisknutá, bez věty o skrytých; „Jen moji“ dál zapnutý', hT.slice(0, 500));
+  const ks = cti('src/pages/KeSchvaleniPage.tsx');
+  const sk = cti('src/superKlient.ts');
+  const mk = cti('src/api/mock.ts');
+  const iTym = sk.indexOf("  if (k && k.schvaluje_tym === true) return mojeVychozi && cislo(k.pocet_moje) ? k.pocet_moje : cislo(k.pocet_ceka) ? k.pocet_ceka : 0;\n");
+  over('FZ20h', ks.includes('  const tym = bezniVychoziPro(data);\n')
+    && ks.includes('() => bezniPodleTymu(filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true }), searchParams, tym),')
+    && ks.includes('[searchParams, moje, mojeVychozi, vlastnici.dostupne, tym]')
+    && ks.includes('setSearchParams(bezniTymDoAdresy(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true }), f, tym), { replace: true });')
+    && ks.includes('<p className="muted" data-schvaluje-tym>')
+    && iTym >= 0 && iTym < sk.indexOf('  if (k && cislo(k.pocet_super_ceka)) return mojeVychozi')
+    && sk.includes('  if (k && k.schvaluje_tym === true) return null;\n  if (!k || !cislo(k.pocet_bezni_ceka)) return null;')
+    && mk.includes('    schvaluje_tym: kontrolaTymZapnuto.has(user.id),   // 104\n') && mk.includes('const kontrolaTymZapnuto = new Set<number>([4]);'),
+    'zapojení: stránka čte i zapisuje výchozí stav schvalování týmu, úvodní věta, pilulka a bublina, DEMO jako server');
 }
 
 /* ---------- FZ15: zapojení ve stránkách ---------- */

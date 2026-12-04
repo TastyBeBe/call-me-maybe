@@ -175,6 +175,9 @@ function ZobrazeniNacitani() {
  * ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): stránka ukazuje napřed jen super klienty, pilulka
  * proto počítá jen je (pocetCeka: pocet_super_ceka nebo pocet_super_moje); kolik e-mailů běžných klientů čeká mimo výchozí stránku,
  * řekne bublina (pocetBezni, pilulkaTitulek). Server bez 103 po staru.
+ * ⚠ Migrace 104 (Albert 4. 12. 2026: „in the for approval section, he should essentially have all the clients“): super adminovi se
+ * zapnutým schvalováním týmu (schvaluje_tym) počítá pilulka super i běžné klienty jako jeho výchozí stránka (pocetCeka: pocet_moje),
+ * bublina pak jen „Čeká ke schválení: N“ (pocetBezni null). Ostatním beze změny.
  */
 function useKeSchvaleniPocet(token: string | null, jeSuper: boolean, mojeVychozi: boolean): { pocet: number; bezni: number | null } {
   const [pocet, setPocet] = useState(0);

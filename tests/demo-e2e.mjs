@@ -44,6 +44,11 @@
 // klientů se stisknutým „Běžní klienti“.
 // Migrace 100 (Albert 1. 12. 2026): blok WA (hodnocení webu architekta na kartě hovoru, v detailu a v seznamu Kontakty; Volající
 // u cizího architekta hodnocení ano, stav ne; 1280 a 390 px, snímky do E2E_SNIMKY).
+// Migrace 104 (Albert 4. 12. 2026 ~22:25: „Miklas had a request that all of his clients' emails … need to be approved by him. So in
+// the for approval section, he should essentially have all the clients“): blok MT (Mikuláš se zapnutým schvalováním týmu: Ke schválení
+// napřed jeho super klienti i běžní klienti jeho Volajících, „Běžní klienti“ stisknutá, bezni=0 jen super klienti, pilulka v horní
+// liště obojí, „Zrušit filtry“ všechno, Albert beze změny, 1280 a 390 px, snímky do E2E_SNIMKY). V DEMO má Mikuláš přepínač zapnutý
+// jako na serveru; bloky MK a BK mu ho háčkem schvalujeTym vypnou (měří super admina bez přepínače, jako je PavelB).
 
 import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
@@ -6066,10 +6071,15 @@ await blok050('PL soukromé poznámky', async () => {
 // ⚠ Migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): výchozí stránka ukazuje jen super klienty, takže MK2,
 // MK4, MK5, MK7b a MK9 měří obyčejné klienty se stisknutým „Běžní klienti“ (bezni=1); MK1b a MK7 výchozí stránku bez nich, MK3 a MK8
 // pilulku jen se super klienty (pocet_super_moje, pocet_super_ceka). NAHRAZUJE „výchozí stránka ukáže obyčejné klienty“.
+// ⚠ Migrace 104 (Albert 4. 12. 2026): Mikuláš má v DEMO zapnuté schvalování týmu jako na serveru; blok MK mu ho háčkem vypne a měří
+// tak super admina bez přepínače (jako PavelB). Mikuláše se zapnutým přepínačem měří blok MT.
 await blok050('MK jen moji klienti', async () => {
   const m = await novaStranka('mikulas');
   await jdi(m.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 (označila Petra, schvaluje Albert)
-  await m.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaObycejny?.(9));
+  await m.page.evaluate(() => {
+    globalThis.__volackaDemoTest.schvalujeTym?.(4, false);   // 104: super admin bez schvalování týmu
+    globalThis.__volackaDemoTest.kontrolaObycejny?.(9);
+  });
   const honzuv = await m.page.evaluate(() => {
     const h = globalThis.__volackaDemoTest;
     const kid = h.mojeKontaktId?.(3) ?? null;   // první klient Volajícího Honzy (pod Mikulášem)
@@ -6260,8 +6270,10 @@ await blok050('BK běžní klienti', async () => {
   await snimek(a.page, 'ke-schvaleni-bezni-albert-390');
   await a.ctx.close();
   // Mikuláš: výchozí „Jen moji“ a jen super klienti (svého nemá: 95 je bez vlastníka, 7 označil sám Mikuláš ve stejném mocku až níž)
+  // ⚠ Migrace 104: bez schvalování týmu (háček ho vypne, jako PavelB); se zapnutým měří Mikuláše blok MT
   const m = await novaStranka('mikulas');
   await jdi(m.page, '#/ke-schvaleni', 900);
+  await m.page.evaluate(() => globalThis.__volackaDemoTest.schvalujeTym?.(4, false));
   const prM = await pripravit(m.page);
   await jdi(m.page, '#/zpravy', 300);
   await jdi(m.page, '#/ke-schvaleni', 900);
@@ -6280,6 +6292,92 @@ await blok050('BK běžní klienti', async () => {
   over('BK8', (await honzuvM.count()) >= 1 && (await k9M.count()) === 0 && (await k7M.count()) === 1 && /bezni=1/.test(await m.page.evaluate(() => location.hash))
     && !/moje=/.test(await m.page.evaluate(() => location.hash)),
     'Mikuláš s „Běžní klienti“: přibude jen jeho běžný klient (Honzova), klient Albertovy Volající zůstane schovaný „Jen moji“');
+  await m.ctx.close();
+});
+
+// Migrace 104 (Albert 4. 12. 2026 ~22:25, živá session S54: „Miklas had a request that all of his clients' emails, all emails we are
+// sending to his clients, need to be approved by him. So in the for approval section, he should essentially have all the clients, and
+// he should be approving all the emails which go to all of his clients or the clients of the people which are under him“): blok MT.
+// Mikuláš má schvalování týmu zapnuté (DEMO jako server): výchozí Ke schválení ukáže jeho super klienta 7 i běžného klienta Volajícího
+// Honzy, „Běžní klienti“ stisknutá a „Jen moji“ zapnutý (klient 9 Albertovy Volající Petry a super klient 95 bez vlastníka schovaní),
+// úvodní věta o schvalování týmu, žádná věta o skrytých, adresa bez bezni=; pilulka v horní liště počítá super i běžné klienty (jeho
+// výchozí stránku); vypnutá „Běžní klienti“ = jen super klienti (bezni=0 v adrese, věta o skrytých), adresa ji drží; „Zrušit filtry“
+// ukáže všechno (moje=0); telefon 390 px bez posouvání do strany; Albert ve stejném mocku beze změny (103). E2E_SNIMKY uloží 1280 a 390.
+await blok050('MT schvalování týmu', async () => {
+  const m = await novaStranka('mikulas');
+  await jdi(m.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 (označila Petra, bez vlastníka)
+  const pr = await m.page.evaluate(() => {
+    const h = globalThis.__volackaDemoTest;
+    h.kontrolaObycejny?.(9);                    // klient Albertovy Volající Petry
+    const kid = h.mojeKontaktId?.(3) ?? null;   // první klient Volajícího Honzy (pod Mikulášem)
+    if (kid !== null) h.kontrolaObycejny?.(kid);
+    const n7 = h.superOznacZa?.(7, 4, 'Re: Návrh webu podle vašich představ (MT, Mikuláš)') ?? null;
+    return { kid, n7 };
+  });
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  await m.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await klid(m.page, 400);
+  const lista = m.page.locator('[data-filtry-zprav="navrhy"]');
+  const bezni = lista.locator('button.filtr-zprav-bezni');
+  const moje = lista.locator('button.filtr-zprav-moje');
+  const karty = m.page.locator('.ke-schvaleni-karta');
+  const honzuv = pr.kid === null ? m.page.locator('.ke-schvaleni-karta[data-nic]') : m.page.locator(`.ke-schvaleni-karta:has(.klient-odkaz[data-klient="${pr.kid}"])`);
+  const k7 = m.page.locator('.ke-schvaleni-karta', { hasText: 'Penzion Šumava' });
+  const k9 = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chata Jizerky' });
+  const k95 = m.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' });
+  const uvod = txt(await m.page.locator('[data-schvaluje-tym]').innerText().catch(() => ''));
+  const hash0 = await m.page.evaluate(() => location.hash);
+  over('MT1', pr.kid !== null && pr.n7 !== null && (await bezni.getAttribute('aria-pressed')) === 'true' && (await moje.getAttribute('aria-pressed')) === 'true'
+    && (await honzuv.count()) >= 1 && (await k7.count()) === 1 && (await k9.count()) === 0 && (await k95.count()) === 0
+    && (await lista.locator('[data-skryto-bezni]').count()) === 0 && !/bezni=|moje=/.test(hash0)
+    && /Každý e-mail tvým klientům a klientům tvých Volajících čeká na tvoje schválení/.test(uvod),
+    'Mikuláš se schvalováním týmu: napřed jeho super klient i běžný klient jeho Volajícího, „Běžní klienti“ stisknutá, „Jen moji“ zapnutý, cizí schovaní',
+    `${hash0} | ${uvod} | ${txt(await lista.innerText().catch(() => ''))}`);
+  const cekaVychozi = await m.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
+  const pil = m.page.locator('a.nav-pill', { hasText: 'ke schválení' });
+  const pilTxt = txt(await pil.innerText().catch(() => ''));
+  const pilTitle = (await pil.getAttribute('title').catch(() => '')) ?? '';
+  over('MT2', cekaVychozi >= 2 && pilTxt === `ke schválení (${cekaVychozi})` && pilTitle === `Čeká ke schválení: ${cekaVychozi}`
+    && (await pil.getAttribute('data-bezni')) === null,
+    'horní lišta: pilulka počítá super i běžné klienty jako jeho výchozí stránka (pocet_moje), bublina bez věty o běžných', `${pilTxt} | ${pilTitle} | ${cekaVychozi}`);
+  await snimek(m.page, 'ke-schvaleni-tym-mikulas-1280');
+  await bezni.click();
+  await klid(m.page, 400);
+  const hash1 = await m.page.evaluate(() => location.hash);
+  over('MT3', (await bezni.getAttribute('aria-pressed')) === 'false' && /bezni=0/.test(hash1) && (await honzuv.count()) === 0 && (await k7.count()) === 1
+    && txt(await lista.locator('[data-skryto-bezni]').innerText().catch(() => '')) === 'Skryt 1 e-mail běžného klienta. Ukáže ho filtr „Běžní klienti“.',
+    'vypnutá „Běžní klienti“: jen super klienti (bezni=0 v adrese), věta o skrytém e-mailu jeho běžného klienta', `${hash1} | ${txt(await lista.innerText().catch(() => ''))}`);
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni?bezni=0', 800);
+  const drzi = (await bezni.getAttribute('aria-pressed').catch(() => '')) === 'false' && (await honzuv.count()) === 0;
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 800);
+  over('MT4', drzi && (await bezni.getAttribute('aria-pressed').catch(() => '')) === 'true' && (await honzuv.count()) >= 1,
+    'adresa s bezni=0 drží jen super klienty i po návratu, bez ní je zase výchozí stisknutá „Běžní klienti“');
+  await lista.getByRole('button', { name: 'Zrušit filtry' }).click();
+  await klid(m.page, 400);
+  const hash2 = await m.page.evaluate(() => location.hash);
+  over('MT5', (await k9.count()) >= 1 && (await k95.count()) === 1 && (await honzuv.count()) >= 1 && (await k7.count()) === 1
+    && /moje=0/.test(hash2) && !/bezni=/.test(hash2) && (await bezni.getAttribute('aria-pressed')) === 'true' && (await moje.getAttribute('aria-pressed')) === 'false',
+    '„Zrušit filtry“ ukáže všechno, i klienty jiných týmů (moje=0, bez bezni=); schválit je smí každý super admin (097)', hash2);
+  await m.page.setViewportSize({ width: 390, height: 844 });
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 800);
+  const w = await m.page.evaluate(() => document.documentElement.scrollWidth);
+  over('MT6', w <= 390 && (await bezni.getAttribute('aria-pressed')) === 'true' && (await honzuv.count()) >= 1 && (await m.page.locator('[data-schvaluje-tym]').count()) === 1,
+    'telefon 390 px: výchozí stránka schvalování týmu bez posouvání do strany', `scrollWidth ${w}`);
+  await snimek(m.page, 'ke-schvaleni-tym-mikulas-390');
+  // Albert ve stejném mocku (Mikulášův přepínač zapnutý): jeho výchozí stránka beze změny (103: jen super klienti, věta o skrytých)
+  await m.page.setViewportSize({ width: 1280, height: 900 });
+  await prihlasZnovuPL(m.page, 'admin');
+  await jdi(m.page, '#/zpravy', 300);
+  await jdi(m.page, '#/ke-schvaleni', 900);
+  over('MT7', (await bezni.getAttribute('aria-pressed').catch(() => '')) === 'false' && (await honzuv.count()) === 0 && (await k9.count()) === 0
+    && (await k7.count()) === 1 && (await k95.count()) === 1 && (await m.page.locator('[data-schvaluje-tym]').count()) === 0
+    && /^Skryty? \d+ e-mail/.test(txt(await lista.locator('[data-skryto-bezni]').innerText().catch(() => ''))),
+    'Albert beze změny: napřed jen super klienti, „Běžní klienti“ nestisknutá, věta o skrytých, bez věty o schvalování týmu',
+    txt(await lista.innerText().catch(() => '')));
   await m.ctx.close();
 });
 

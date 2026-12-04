@@ -1579,6 +1579,31 @@ návrhy“ (097, 099) a „pilulka počítá i běžné klienty“ (oddíl výš
 - Server: migrace 103 v repozitáři webdomov (`db/migration_103_ke_schvaleni_bezni.sql`); e-mail běžného klienta bez rozhodnutí přes
   72 h řekne Albertovi živá session (`ke_schvaleni_bezni_ceka`), appka na tom nic nemění.
 
+## Ke schválení: schvalování týmu, napřed všichni klienti mého týmu (migrace 104, Albert 4. 12. 2026 ~22:25)
+
+Albert (živá session S54): „Miklas had a request that all of his clients' emails, all emails we are sending to his clients, need to
+be approved by him. So in the for approval section, he should essentially have all the clients, and he should be approving all the
+emails which go to all of his clients or the clients of the people which are under him, so please set that up.“ ⚠ NAHRAZUJE pro super
+admina se zapnutým schvalováním týmu „výchozí stránka jen super klienti“ a „pilulka jen super klienti“ (oddíl 103 výš); Albertovi,
+PavelB a každému super adminovi bez přepínače beze změny.
+
+- **Server** (migrace 104 v repozitáři webdomov, `db/migration_104_schvalovani_tymu.sql`): přepínač `kontrola_tym` na super admina
+  (zapnutý jen Mikulášovi), brána odeslání každému klientovi jeho týmu (jeho super klienti a klienti jeho Volajících, stejná množina
+  jako „Jen moji“, `ke_schvaleni_muj`) zapne kontrolu odpovědí s ním jako schvalovatelem, takže každý e-mail čeká v Ke schválení.
+  `ke_schvaleni_seznam` a `ke_schvaleni_pocet` posílají navíc `schvaluje_tym` (přihlášený má přepínač zapnutý); ostatní klíče beze
+  změny.
+- **Výchozí stránka** se `schvaluje_tym`: pilulka „Běžní klienti“ výchozí STISKNUTÁ (`bezniVychoziPro`, `bezniPodleTymu` nad
+  `filtrZAdresy`), „Jen moji“ dál podle přihlášeného (Mikulášovi zapnutý): napřed jeho super klienti i běžní klienti jeho Volajících.
+  Úvodní věta stránky (`data-schvaluje-tym`) to řekne. Vypnutá pilulka = jen super klienti, adresa ji nese jako `bezni=0`
+  (`bezniTymDoAdresy` nad `filtrDoAdresy`); `bezni=1` platí pro každého stejně; „Zrušit filtry“ ukáže všechno (`moje=0`).
+- **Pilulka „ke schválení (N)“** se `schvaluje_tym` počítá super i běžné klienty jako jeho výchozí stránka (`pocetCeka`: `pocet_moje`,
+  bez výchozího „Jen moji“ `pocet_ceka`); bublina jen „Čeká ke schválení: N“ (`pocetBezni` null, nic není skryté).
+- **Server bez 104** (klíč `schvaluje_tym` chybí) = jako vypnutý přepínač: appka po staru (103).
+- **DEMO** mock: přepínač zapnutý Mikulášovi (`kontrolaTymZapnuto`, jako server), háček `__volackaDemoTest.schvalujeTym(userId,
+  zapnuto)`. Testy: `tests/filtryzprav.test.mjs` FZ20a až FZ20h (FZ17h měří Mikuláše bez přepínače), e2e blok MT (Mikuláš se
+  zapnutým přepínačem a Albert ve stejném mocku; snímky `ke-schvaleni-tym-mikulas-1280` a `ke-schvaleni-tym-mikulas-390`); bloky MK
+  a BK Mikulášovi přepínač vypnou (super admin bez přepínače, jako PavelB).
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
