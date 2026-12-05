@@ -28,10 +28,16 @@
  * schvaluje_tym) má „Běžní klienti“ výchozí stisknutou: napřed vidí super klienty i běžné klienty (s výchozím „Jen moji“ svoje a svých
  * Volajících); bezni=0 v adrese = jen super klienti (bezniPodleTymu, bezniTymDoAdresy). NAHRAZUJE pro něj „napřed jen super klienti“;
  * ostatním beze změny.
+ * ⚠ Migrace 105 (Albert 5. 12. 2026 ~00:20: „he should be able to filter out people by the type of the email, and make sure that this
+ * is also available for everyone“ a „all of us should have the option, approve all, but make sure that the approve all only means that
+ * it approves all the emails which are waiting for approval in that specific filter“): řada „Typ e-mailu“ (typyNavrhu, typ= v adrese)
+ * a tlačítko „Schválit vše (N)“ pro každého super admina: pošle serveru jen id karet, které stránka s filtry ukazuje a které jde
+ * schválit (kSchvaleniVse), napřed potvrzení „Schválit N zobrazených e-mailů?“; výsledek řekne, kolik se schválilo a co se přeskočilo
+ * a proč. Server bez 105 (bez typu u návrhů) řadu ani tlačítko nemá.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type Kontakt } from '../api';
+import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type Kontakt, type SchvalitVseVysledek } from '../api';
 import { useSession } from '../auth';
 import KontaktDrawer from '../components/KontaktDrawer';
 import { NavrhKarta } from '../components/KontrolaOdpovedi';
@@ -40,12 +46,13 @@ import { WebNaMiruOdznak } from '../components/WebNaMiru';
 import { gmailOdkaz } from '../gmail';
 import { casKontroly } from '../kontrola';
 import { poradiKaret, vlastnikRadek } from '../superKlient';
-import { ErrorBox, errMsg } from '../ui';
+import { ConfirmModal, ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
 import { KlientJmeno } from '../components/KartaKlienta';
 import {
-  bezniPodleTymu, bezniTymDoAdresy, bezniVychoziPro, filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, mojeDostupne, mojeVychoziPro,
-  poctyNavrhu, vlastniciNavrhu, type FiltrZprav,
+  bezniPodleTymu, bezniTymDoAdresy, bezniVychoziPro, filtrDoAdresy, filtrujNavrhy, filtrZAdresy, filtrZapnuty, FILTR_TEXTY, FILTR_VYSVETLENI,
+  kSchvaleniVse, mojeDostupne, mojeVychoziPro, poctyNavrhu, SCHVALIT_VSE_MAX, schvalitVseOtazka, schvalitVseVysledekText, typPodleAdresy,
+  typyNavrhu, vlastniciNavrhu, type FiltrZprav,
 } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
@@ -74,13 +81,36 @@ export default function KeSchvaleniPage() {
   const vlastnici = useMemo(() => vlastniciNavrhu(vsechny), [vsechny]);
   // ⚠ Migrace 104 (Albert 4. 12. 2026): super admin se schvalováním týmu vidí napřed i běžné klienty („Běžní klienti“ stisknutá)
   const tym = bezniVychoziPro(data);
-  const filtr = useMemo(
+  // ⚠ Migrace 105 (Albert 5. 12. 2026): typy e-mailů na stránce pro řadu „Typ e-mailu“ (server bez 105 = řada ani „Schválit vše“ nejsou)
+  const typy = useMemo(() => typyNavrhu(vsechny), [vsechny]);
+  const filtrBezTypu = useMemo(
     () => bezniPodleTymu(filtrZAdresy(searchParams, { email: false, moje, mojeVychozi, vlastnik: vlastnici.dostupne, bezni: true }), searchParams, tym),
     [searchParams, moje, mojeVychozi, vlastnici.dostupne, tym]
   );
+  // 105: typ e-mailu z adresy (typ=<klíč>) jen se serverem 105; zápis do adresy dělá filtrDoAdresy
+  const filtr = useMemo(() => typPodleAdresy(filtrBezTypu, searchParams, typy.dostupne), [filtrBezTypu, searchParams, typy.dostupne]);
   const zmenFiltr = (f: FiltrZprav) =>
     setSearchParams(bezniTymDoAdresy(filtrDoAdresy({ ...f, email: false }, searchParams, { moje, mojeVychozi, bezni: true }), f, tym), { replace: true });
   const karty = filtrujNavrhy(vsechny, filtr);
+  // 105: „Schválit vše“ pošle jen id karet, které stránka s filtry ukazuje a které jde schválit; skryté a pozdější čekají
+  const kSchvaleni = typy.dostupne ? kSchvaleniVse(karty) : [];
+  const [potvrdit, setPotvrdit] = useState<number[] | null>(null);
+  const [hromadne, setHromadne] = useState(false);
+  const [vysledek, setVysledek] = useState<SchvalitVseVysledek | null>(null);
+  const schvalVse = async (ids: number[]) => {
+    setHromadne(true);
+    try {
+      setVysledek(await getApi().navrhySchvalitVse(session.token, ids));
+      setChyba('');
+    } catch (e) {
+      setVysledek(null);
+      setChyba(errMsg(e));
+    } finally {
+      setHromadne(false);
+      setPotvrdit(null);
+      void nacti();
+    }
+  };
   return (
     <div className="page ke-schvaleni">
       <h1>Ke schválení</h1>
@@ -107,7 +137,51 @@ export default function KeSchvaleniPage() {
           mojeDostupne={moje}
           vlastnici={vlastnici}
           bezniDostupne
+          typy={typy.dostupne ? typy.typy : undefined}
         />
+      )}
+      {data && kSchvaleni.length > 0 && (
+        <div className="ke-schvaleni-hromadne" data-schvalit-vse>
+          <button
+            type="button"
+            className="pill-btn go"
+            disabled={hromadne || kSchvaleni.length > SCHVALIT_VSE_MAX}
+            title={FILTR_VYSVETLENI.schvalitVse}
+            onClick={() => {
+              setVysledek(null);
+              setPotvrdit(kSchvaleni);
+            }}
+          >
+            {FILTR_TEXTY.schvalitVse} ({kSchvaleni.length})
+          </button>
+          <span className="muted">Schválí jen e-maily, které teď vidíš s vybranými filtry.</span>
+        </div>
+      )}
+      {vysledek && (
+        <div className="ke-schvaleni-vysledek" data-schvalit-vse-vysledek aria-live="polite">
+          {schvalitVseVysledekText(vysledek)}
+          {vysledek.preskocene.length > 0 && (
+            <ul>
+              {vysledek.preskocene.map((x) => (
+                <li key={x.id}>
+                  #{x.id}: {x.duvod}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {potvrdit && (
+        <ConfirmModal
+          title={schvalitVseOtazka(potvrdit.length)}
+          confirmLabel={FILTR_TEXTY.schvalitVse}
+          confirmClass="go"
+          busy={hromadne}
+          onCancel={() => setPotvrdit(null)}
+          onConfirm={() => void schvalVse(potvrdit)}
+        >
+          <p data-schvalit-vse-potvrzeni>{FILTR_VYSVETLENI.schvalitVse}</p>
+        </ConfirmModal>
       )}
       <ErrorBox>{chyba}</ErrorBox>
       {!data && !chyba && <p className="muted">Načítám…</p>}

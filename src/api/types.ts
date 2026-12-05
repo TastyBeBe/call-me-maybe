@@ -550,6 +550,13 @@ export interface NavrhKeKontrole {
   upraveno_v_gmailu?: boolean;
   /** koncept poslal člověk sám z Gmailu (návrh je odeslaný, automatizace jen udělala kroky po odeslání) */
   odeslano_rucne?: boolean;
+  /* ---- typ e-mailu (migrace 105, Albert 5. 12. 2026: „filter out people by the type of the email … the first preview emails or
+     the emails of all the possible stages“); server bez 105 tahle pole neposílá a filtr „Typ e-mailu“ ani „Schválit vše“ nejsou ---- */
+  /** typ e-mailu podle fáze, ve které klientovi píšeme (určí ho server při uložení návrhu, kontrola_navrh_typ_urci): prvni_navrh,
+   *  web_na_miru, jiny_vzhled, pripominka, po_odmitnuti, odpoved, pokyn, faktura, ostatni (zpravyFiltr.ts TYPY_NAVRHU) */
+  typ?: string;
+  /** název typu ze serveru (kontrola_navrh_typ_text), třeba „První návrh webu“ */
+  typ_text?: string | null;
 }
 /** Stav konceptu návrhu v Gmailu (migrace 093). */
 export type KonceptStav = 'zalozen' | 'chybi' | 'chyba' | 'nejde' | 'smazan' | 'odeslan' | 'odeslan_rucne';
@@ -671,6 +678,20 @@ export interface KeSchvaleniPocet {
   pocet_bezni_moje?: number;
   /** ⚠ Migrace 104: zapnuté schvalování týmu; pilulka pak počítá super i běžné klienty (superKlient.ts pocetCeka) */
   schvaluje_tym?: boolean;
+}
+/**
+ * Výsledek „Schválit vše“ na stránce Ke schválení (kontrola_navrh_schvalit_vse, migrace 105, Albert 5. 12. 2026: „the approve all
+ * only means that it approves all the emails which are waiting for approval in that specific filter“): server schválí jen poslaná id
+ * (to, co stránka s filtry ukazuje), každé jednotlivým schválením; co neprojde (už schválený, klient mezitím napsal, neexistuje …),
+ * přeskočí s důvodem.
+ */
+export interface SchvalitVseVysledek {
+  schvaleno: number;
+  preskoceno: number;
+  /** kolik různých id appka poslala */
+  celkem: number;
+  schvalene: number[];
+  preskocene: { id: number; duvod: string }[];
 }
 
 /**
@@ -2400,6 +2421,9 @@ export interface Api {
   navrhSchvalit(token: string, navrhId: number): Promise<NavrhKeKontrole>;
   /** Vrátí návrh s poznámkou; poznámka jde do vlákna jako zpráva člověka a agent e-mail přepíše. */
   navrhVratit(token: string, navrhId: number, poznamka: string): Promise<NavrhKeKontrole>;
+  /** „Schválit vše“ na Ke schválení (migrace 105, jen super admin): schválí jen poslaná id (to, co stránka s filtry ukazuje, nejvýš
+   *  200), každé jako navrhSchvalit; co neprojde, přeskočí s důvodem. Server bez 105 = chyba BEZ_105_SCHVALIT_VSE. */
+  navrhySchvalitVse(token: string, navrhIds: number[]): Promise<SchvalitVseVysledek>;
   /* ---- super klienti, web na míru (migrace 086, Albert 27. 11. 2026; co kdo smí, hlídá server) ---- */
   /** Stav označení u kontaktu; Volající jen u klienta, kterého smí označit (svého nebo karty, kterou volá). */
   superKlientDetail(token: string, kontaktId: number): Promise<SuperKlientDetail>;

@@ -64,6 +64,7 @@ import type {
   NavrhKeKontrole,
   KeSchvaleni,
   KeSchvaleniPocet,
+  SchvalitVseVysledek,
   SuperKlientDetail,
   SuperKlientOdznak,
   ThreadScope,
@@ -200,6 +201,12 @@ export const BEZ_091_KARTA = 'Profil klienta ze jména potřebuje migraci 091. S
  * hovoru jedou dál, místo pole „Moje poznámka“ je jen tahle věta.
  */
 export const BEZ_092_POZNAMKY = 'Soukromé poznámky potřebují migraci 092. Server ji zatím nemá; detail klienta i volání fungují dál.';
+/**
+ * Migrace 105 (Albert 5. 12. 2026: „all of us should have the option, approve all“): „Schválit vše“ proti serveru bez 105 (PGRST202).
+ * Stránka Ke schválení tlačítko bez typu u návrhů (server bez 105) nekreslí; tahle věta je pojistka (appka nasazená dřív než migrace).
+ */
+export const BEZ_105_SCHVALIT_VSE =
+  'Hromadné schválení potřebuje migraci 105. Server ji zatím nemá; e-maily schvaluj jednotlivě tlačítkem u každého návrhu.';
 /** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
 async function prehled087<T>(volani: Promise<T>): Promise<T> {
   try {
@@ -756,6 +763,17 @@ export const supabaseApi: Api = {
 
   async navrhVratit(token: string, navrhId: number, poznamka: string) {
     return rpc<NavrhKeKontrole>('kontrola_navrh_vratit', { p_token: token, p_navrh_id: navrhId, p_poznamka: poznamka });
+  },
+
+  // migrace 105 (Albert 5. 12. 2026): „Schválit vše“ pošle jen id návrhů, které stránka s filtry ukazuje; server každé schválí jako
+  // navrhSchvalit a co neprojde, přeskočí s důvodem; server bez 105 = BEZ_105_SCHVALIT_VSE
+  async navrhySchvalitVse(token: string, navrhIds: number[]) {
+    try {
+      return await rpc<SchvalitVseVysledek>('kontrola_navrh_schvalit_vse', { p_token: token, p_navrh_ids: navrhIds });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_105_SCHVALIT_VSE);
+      throw e;
+    }
   },
 
   /* ---- super klienti, web na míru (migrace 086); server bez 086 (PGRST202) = nikdo není super klient ---- */

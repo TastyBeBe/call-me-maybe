@@ -138,6 +138,7 @@ import type {
   KeSchvaleni,
   KeSchvaleniPocet,
   KeSchvaleniPolozka,
+  SchvalitVseVysledek,
   SuperKlientDetail,
   SuperKlientFaze,
   SuperKlientOdznak,
@@ -1670,6 +1671,27 @@ const casPraha = (iso: string) =>
 function konceptSmi(user: MockUser): boolean {
   return user.role === 'super_admin' && user.active;
 }
+/**
+ * Typ e-mailu návrhu (migrace 105, Albert 5. 12. 2026): názvy doslova jako kontrola_navrh_typ_text na serveru (parita s TYPY_NAVRHU
+ * v src/zpravyFiltr.ts měří npm test filtryzprav, FZ21). Neznámý typ = null.
+ */
+export const TYP_NAVRHU_TEXT_MOCK: Record<string, string> = {
+  prvni_navrh: 'První návrh webu', web_na_miru: 'Web na míru (SK1)', jiny_vzhled: 'Jiný vzhled', pripominka: 'Připomínka',
+  po_odmitnuti: 'Po odmítnutí', odpoved: 'Odpověď klientovi', pokyn: 'Na pokyn týmu', faktura: 'Faktura a platba', ostatni: 'Ostatní',
+};
+/**
+ * Typ návrhu při uložení v DEMO: pravidla kontrola_navrh_typ_urci (migrace 105), která nepotřebují job (DEMO joby nemá): předmět
+ * faktury = faktura, nový e-mail s rámcem SK1 = web na míru, nový e-mail „Návrh …“ = první návrh, odpověď = odpověď klientovi,
+ * jinak ostatní. Háčky e2e a ukázky dávají typ rovnou (jako job na serveru).
+ */
+export function demoTypNavrhu(druh: 'odpoved' | 'nova', predmet: string): string {
+  const v = predmet.trim().replace(/^((re|fw|fwd|odp|aw)\s*:\s*)+/i, '');
+  if (/^web je hotov\s*[-–—]\s*faktura/i.test(v) || /^faktura za web/i.test(v)) return 'faktura';
+  if (druh === 'nova' && /^návrh webu a inspirace/i.test(v)) return 'web_na_miru';
+  if (druh === 'nova' && /^návrh\s/i.test(v)) return 'prvni_navrh';
+  if (druh === 'odpoved') return 'odpoved';
+  return 'ostatni';
+}
 function navrhVen(n: MockNavrh, smi: boolean, koncept: boolean = smi): NavrhKeKontrole {
   const { videno_do, ...rest } = n;
   const c = kontakty.find((x) => x.id === n.kontakt_id);
@@ -1683,6 +1705,9 @@ function navrhVen(n: MockNavrh, smi: boolean, koncept: boolean = smi): NavrhKeKo
     // a jen tomu, komu ho dává koncept (detail: konceptSmi, jinak kdo smí rozhodnout)
     koncept_mid: koncept && (n.stav === 'ceka' || n.stav === 'schvaleno') && n.koncept_stav === 'zalozen' ? n.koncept_mid ?? null : null,
     koncept_duvod: n.koncept_stav === 'nejde' || n.koncept_stav === 'chyba' ? n.koncept_duvod ?? null : null,
+    // migrace 105: typ e-mailu a jeho název (jako kontrola_navrh_ven); typ má na serveru od 105 každý návrh
+    typ: n.typ ?? 'ostatni',
+    typ_text: TYP_NAVRHU_TEXT_MOCK[n.typ ?? 'ostatni'] ?? null,
   };
 }
 /** zpráva automatizace (sender_type agent, „Kontrola odpovědí“); vlákno se otevře a vyskočí nahoru */
@@ -1747,6 +1772,16 @@ function navrhKRozhodnuti(user: MockUser, navrhId: number, sloveso: 'schvaluje' 
   if (n.stav !== 'ceka') fail(`Návrh e-mailu #${navrhId} už není ke schválení (${NAVRH_STAV_TEXT[n.stav]}).`);
   return n;
 }
+/** Jedno schválení jako kontrola_navrh_schvalit (083): tlačítko u návrhu i každé id „Schválit vše“ (105) jdou touhle cestou. */
+function schvalNavrhMock(user: MockUser, navrhId: number): MockNavrh {
+  const n = navrhKRozhodnuti(user, navrhId, 'schvaluje');
+  if (navrhVen(n, true).zastaraly) fail('Klient mezitím napsal znovu; agent připraví nový návrh, který odpoví na všechno.');
+  n.stav = 'schvaleno';
+  n.rozhodl = user.display_name;
+  n.rozhodnuto_at = now();
+  n.odeslat_po = now();
+  return n;
+}
 
 function canEdit(u: MockUser, kid: number): boolean {
   if (u.role !== 'admin' && u.role !== 'super_admin') return false;
@@ -1788,7 +1823,7 @@ function poznamkyVen(u: MockUser, kid: number): PoznamkyLidi {
 }
 
 /** Uloží návrh e-mailu ke schválení jako brána odeslání (DEMO; háček __volackaDemoTest.kontrolaNavrh a ukázka Web na míru). */
-function ulozDemoNavrh(kid: number, predmet: string, telo: string): number | null {
+function ulozDemoNavrh(kid: number, predmet: string, telo: string, typ?: string): number | null {
   const ko = kontrolaZapnuta.get(kid);
   const c = kontakty.find((x) => x.id === kid);
   if (!ko || !c) return null;
@@ -1818,6 +1853,8 @@ function ulozDemoNavrh(kid: number, predmet: string, telo: string): number | nul
     // vymyšlené (odkaz otevře Gmail, koncept tam není)
     koncept_mid: `18c${(0xd3a50 + id).toString(16)}e7`, koncept_stav: 'zalozen', koncept_duvod: null,
     upraveno_v_gmailu: false, odeslano_rucne: false,
+    // migrace 105: typ e-mailu určí server při uložení (spoušť navrhy_ke_kontrole_typ); v DEMO ho dá háček, jinak pravidla bez jobu
+    typ: typ && TYP_NAVRHU_TEXT_MOCK[typ] ? typ : demoTypNavrhu('odpoved', predmet),
   });
   return id;
 }
@@ -9280,13 +9317,29 @@ const mockApiZaklad: Api = {
   async navrhSchvalit(token: string, navrhId: number) {
     await delay();
     const user = auth(token);
-    const n = navrhKRozhodnuti(user, navrhId, 'schvaluje');
-    if (navrhVen(n, true).zastaraly) fail('Klient mezitím napsal znovu; agent připraví nový návrh, který odpoví na všechno.');
-    n.stav = 'schvaleno';
-    n.rozhodl = user.display_name;
-    n.rozhodnuto_at = now();
-    n.odeslat_po = now();
-    return navrhVen(n, true);
+    return navrhVen(schvalNavrhMock(user, navrhId), true);
+  },
+
+  // migrace 105 (jako kontrola_navrh_schvalit_vse, Albert 5. 12. 2026: „it approves all the emails he is seeing with that filter“):
+  // jen aktivní super admin; id bez opakování a prázdných v pořadí z appky, nejvýš 200; každé jednotlivým schválením, co neprojde,
+  // přeskočí s důvodem; jiné návrhy (skryté filtrem, pozdější) se nemění
+  async navrhySchvalitVse(token: string, navrhIds: number[]): Promise<SchvalitVseVysledek> {
+    await delay();
+    const user = auth(token);
+    if (user.role !== 'super_admin' || !user.active) fail('Návrhy e-mailů schvaluje jen super admin.');
+    const ids = [...new Set((Array.isArray(navrhIds) ? navrhIds : []).filter((x) => typeof x === 'number' && Number.isFinite(x)))];
+    if (ids.length > 200) fail(`Najednou jde schválit nejvýš 200 návrhů e-mailů (appka jich poslala ${ids.length}).`);
+    const schvalene: number[] = [];
+    const preskocene: { id: number; duvod: string }[] = [];
+    for (const id of ids) {
+      try {
+        schvalNavrhMock(user, id);
+        schvalene.push(id);
+      } catch (e) {
+        preskocene.push({ id, duvod: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { schvaleno: schvalene.length, preskoceno: preskocene.length, celkem: ids.length, schvalene, preskocene };
   },
 
   async navrhVratit(token: string, navrhId: number, poznamka: string) {
@@ -10213,7 +10266,7 @@ const mockApiZaklad: Api = {
 interface DemoTestHacek {
   zpozdeni?: (fn: string, args: unknown[]) => number;
   /** kontrola odpovědí (migrace 083): automatizace uloží e-mail kontaktu ke schválení; null = kontrola u kontaktu vypnutá */
-  kontrolaNavrh?: (kid: number, predmet?: string, telo?: string) => number | null;
+  kontrolaNavrh?: (kid: number, predmet?: string, telo?: string, typ?: string) => number | null;
   kontrolaStav?: () => unknown;
   /** Web na míru (migrace 086): první demo kontakt, který Volající smí upravit, a první, který nesmí */
   mojeKontaktId?: (userId: number) => number | null;
@@ -10222,8 +10275,9 @@ interface DemoTestHacek {
   kontrolaSchvalovatel?: (kid: number, userId: number) => boolean;
   /** migrace 095: třetí super admin (ne Albert ani Mikuláš), který o návrzích sám nerozhoduje; e2e blok KN se jím přihlásí */
   superAdminNavic?: () => { username: string; heslo: string; id?: number | null };
-  /** 097 (e2e blok MK): obyčejnému klientovi zapne kontrolu odpovědí (schvaluje Albert) a uloží mu návrh ke schválení */
-  kontrolaObycejny?: (kid: number) => number | null;
+  /** 097 (e2e blok MK): obyčejnému klientovi zapne kontrolu odpovědí (schvaluje Albert) a uloží mu návrh ke schválení;
+   *  105 (e2e blok TV): s typem e-mailu a předmětem (jako job na serveru) */
+  kontrolaObycejny?: (kid: number, typ?: string, predmet?: string) => number | null;
   /**
    * 099 (e2e blok SO): super admin `userId` označí kontakt Web na míru jako tlačítkem v appce (vlastník = on, kontrola odpovědí
    * s ním jako schvalovatelem) a uloží mu návrh ke schválení; vrátí id návrhu, null = kontakt nebo člověk není
@@ -10355,11 +10409,11 @@ function sDemoTestem(api: Api): Api {
     return n;
   };
   // kontrola odpovědí (migrace 083): automatizace uloží e-mail ke schválení (na serveru brána odeslání, kontrola_navrh_uloz)
-  hacek.kontrolaNavrh = (kid: number, predmet = 'Re: Návrh webu', telo = 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda') =>
-    ulozDemoNavrh(kid, predmet, telo);
-  hacek.kontrolaObycejny = (kid: number) => {
+  hacek.kontrolaNavrh = (kid: number, predmet = 'Re: Návrh webu', telo = 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda', typ?: string) =>
+    ulozDemoNavrh(kid, predmet, telo, typ);
+  hacek.kontrolaObycejny = (kid: number, typ?: string, predmet = 'Re: Obyčejný klient') => {
     if (!kontrolaZapnuta.has(kid)) kontrolaZapnuta.set(kid, { zapnul_id: 1, zapnul_jmeno: 'Albert', zapnuto_at: now(), duvod: 'e2e 097' });
-    return ulozDemoNavrh(kid, 'Re: Obyčejný klient', 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda');
+    return ulozDemoNavrh(kid, predmet, 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda', typ);
   };
   hacek.superOznacZa = (kid: number, userId: number, predmet: string) => {
     const u = users.find((x) => x.id === userId);
@@ -10384,7 +10438,7 @@ function sDemoTestem(api: Api): Api {
   };
   hacek.kontrolaStav = () => ({
     zapnuto: [...kontrolaZapnuta.entries()].map(([kid, ko]) => ({ kontakt_id: kid, ...ko })),
-    navrhy: navrhyKeKontrole.map((n) => ({ id: n.id, kontakt_id: n.kontakt_id, stav: n.stav, rozhodl: n.rozhodl, poznamka: n.poznamka })),
+    navrhy: navrhyKeKontrole.map((n) => ({ id: n.id, kontakt_id: n.kontakt_id, stav: n.stav, rozhodl: n.rozhodl, poznamka: n.poznamka, typ: n.typ ?? null })),
   });
   hacek.stav = () => ({
     kontakty: kontakty.map((c) => ({

@@ -49,6 +49,12 @@
 // napřed jeho super klienti i běžní klienti jeho Volajících, „Běžní klienti“ stisknutá, bezni=0 jen super klienti, pilulka v horní
 // liště obojí, „Zrušit filtry“ všechno, Albert beze změny, 1280 a 390 px, snímky do E2E_SNIMKY). V DEMO má Mikuláš přepínač zapnutý
 // jako na serveru; bloky MK a BK mu ho háčkem schvalujeTym vypnou (měří super admina bez přepínače, jako je PavelB).
+// Migrace 105 (Albert 5. 12. 2026 ~00:20: „he should be able to filter out people by the type of the email … all of us should have
+// the option, approve all, but make sure that the approve all only means that it approves all the emails which are waiting for
+// approval in that specific filter“): blok TV (řada „Typ e-mailu“ s počty, typ=<klíč> v adrese, „Schválit vše (N)“ s potvrzením
+// „Schválit N zobrazených e-mailů?“: schválí jen dva zobrazené první návrhy, odpověď, připomínka a první návrh, který přišel po
+// načtení stránky, čekají; „Zpět“ nic neschválí; „Zrušit filtry“ typ vypne; Mikuláš řadu i tlačítko má taky; 1280 a 390 px, snímky
+// do E2E_SNIMKY).
 
 import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
@@ -6379,6 +6385,125 @@ await blok050('MT schvalování týmu', async () => {
     'Albert beze změny: napřed jen super klienti, „Běžní klienti“ nestisknutá, věta o skrytých, bez věty o schvalování týmu',
     txt(await lista.innerText().catch(() => '')));
   await m.ctx.close();
+});
+
+// Migrace 105 (Albert 5. 12. 2026 ~00:20, hlavička souboru): blok TV. Albert s „Běžní klienti“ vidí čtyři nové návrhy tří typů (dva
+// první návrhy, odpověď, připomínka) a ukázkovou odpověď super klientovi 95; filtr „První návrh webu“ ukáže jen dva, pak automatizace
+// uloží třetí první návrh (stránka ho ještě nevidí); „Schválit vše (2)“ s potvrzením schválí jen ty dva zobrazené.
+await blok050('TV typ e-mailu a Schválit vše', async () => {
+  const a = await novaStranka('admin');
+  await jdi(a.page, '#/ke-schvaleni', 900);   // DEMO založí super klienta 95 s návrhem (odpověď klientovi)
+  const d = await a.page.evaluate(() => {
+    const h = globalThis.__volackaDemoTest;
+    return {
+      p21: h.kontrolaObycejny?.(21, 'prvni_navrh', 'Návrh webu pro Chatu Pod Ještědem (TV)') ?? null,
+      p22: h.kontrolaObycejny?.(22, 'prvni_navrh', 'Návrh webu pro Roubenku Mlýnek (TV)') ?? null,
+      o23: h.kontrolaObycejny?.(23, 'odpoved', 'Re: Dotaz na web (TV)') ?? null,
+      r24: h.kontrolaObycejny?.(24, 'pripominka', 'Připomínka návrhu webu (TV)') ?? null,
+    };
+  });
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni?bezni=1', 900);
+  const lista = a.page.locator('[data-filtry-zprav="navrhy"]');
+  const rada = lista.locator('[data-typy-navrhu]');
+  const typ = (k) => rada.locator(`button.filtr-zprav-typ[data-typ="${k}"]`);
+  const karta = (id) => a.page.locator(`.ke-schvaleni-karta[data-ke-schvaleni="${id}"]`);
+  const tlacitko = a.page.locator('[data-schvalit-vse] button');
+  const modal = a.page.locator('.modal');
+  const ks0 = await a.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaStav());
+  const odpovedi = ks0.navrhy.filter((x) => x.typ === 'odpoved' && (x.stav === 'ceka' || x.stav === 'schvaleno')).length;
+  const poradi = await rada.locator('button.filtr-zprav-typ').evaluateAll((b) => b.map((x) => x.getAttribute('data-typ')));
+  over('TV1', Object.values(d).every((x) => typeof x === 'number') && (await rada.count()) === 1
+    && JSON.stringify(poradi) === JSON.stringify(['prvni_navrh', 'pripominka', 'odpoved'])
+    && txt(await typ('prvni_navrh').innerText().catch(() => '')) === 'První návrh webu 2' && txt(await typ('pripominka').innerText().catch(() => '')) === 'Připomínka 1'
+    && odpovedi >= 2 && txt(await typ('odpoved').innerText().catch(() => '')) === `Odpověď klientovi ${odpovedi}`
+    && (await rada.locator('button[aria-pressed="true"]').count()) === 0
+    && (await karta(d.p21).count()) === 1 && (await karta(d.o23).count()) === 1 && (await karta(d.r24).count()) === 1,
+    'Albert bez filtru typu: řada „Typ e-mailu“ v pořadí fází s počtem u každého typu na stránce, karty všech typů',
+    `${JSON.stringify(poradi)} | ${txt(await rada.innerText().catch(() => ''))}`);
+  const cekaVse = await a.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
+  over('TV2', cekaVse >= 5 && txt(await tlacitko.innerText().catch(() => '')) === `Schválit vše (${cekaVse})`
+    && txt(await a.page.locator('[data-schvalit-vse] .muted').innerText().catch(() => '')) === 'Schválí jen e-maily, které teď vidíš s vybranými filtry.',
+    'bez filtru typu „Schválit vše“ počítá všechny zobrazené čekající e-maily', `${cekaVse} | ${txt(await tlacitko.innerText().catch(() => ''))}`);
+  await snimek(a.page, 'ke-schvaleni-typy-1280');
+  await typ('prvni_navrh').click();
+  await klid(a.page, 400);
+  const hash1 = await a.page.evaluate(() => location.hash);
+  over('TV3', /typ=prvni_navrh/.test(hash1) && /bezni=1/.test(hash1) && (await typ('prvni_navrh').getAttribute('aria-pressed')) === 'true'
+    && (await a.page.locator('.ke-schvaleni-karta').count()) === 2 && (await karta(d.p21).count()) === 1 && (await karta(d.p22).count()) === 1
+    && (await karta(d.o23).count()) === 0 && (await karta(d.r24).count()) === 0 && txt(await tlacitko.innerText().catch(() => '')) === 'Schválit vše (2)'
+    && txt(await lista.innerText().catch(() => '')).includes('Zobrazeno 2 z '),
+    'filtr „První návrh webu“: typ=prvni_navrh v adrese, jen dvě karty prvního návrhu, „Schválit vše (2)“', `${hash1} | ${txt(await lista.innerText().catch(() => ''))}`);
+  // automatizace uloží další první návrh až po načtení stránky: stránka ho nevidí, „Schválit vše“ ho nepošle
+  const pozdejsi = await a.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaObycejny?.(20, 'prvni_navrh', 'Návrh webu pro Chalupu Na Vršku (TV)') ?? null);
+  await tlacitko.click();
+  await klid(a.page, 300);
+  const otazka = txt(await modal.locator('.modal-title').innerText().catch(() => ''));
+  const vysvetleni = txt(await modal.locator('[data-schvalit-vse-potvrzeni]').innerText().catch(() => ''));
+  over('TV4', typeof pozdejsi === 'number' && otazka === 'Schválit 2 zobrazené e-maily?'
+    && /^Schválí jen e-maily, které teď vidíš s vybranými filtry a které čekají na schválení\./.test(vysvetleni)
+    && (await modal.getByRole('button', { name: 'Schválit vše' }).count()) === 1 && (await modal.getByRole('button', { name: 'Zpět' }).count()) === 1,
+    'potvrzení „Schválit 2 zobrazené e-maily?“ s vysvětlením a tlačítky Schválit vše a Zpět', `${otazka} | ${vysvetleni}`);
+  await snimek(a.page, 'ke-schvaleni-schvalit-vse-potvrzeni-1280');
+  const pred = (await volani(a.page)).length;
+  await modal.getByRole('button', { name: 'Schválit vše' }).click();
+  await klid(a.page, 700);
+  const hromadne = (await volani(a.page)).slice(pred).filter((v) => v.fn === 'navrhySchvalitVse');
+  const ks1 = await a.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaStav());
+  const sn = (id) => ks1.navrhy.find((x) => x.id === id);
+  const vysl = txt(await a.page.locator('[data-schvalit-vse-vysledek]').innerText().catch(() => ''));
+  over('TV5', hromadne.length === 1 && JSON.stringify([...(hromadne[0].args[0] ?? [])].sort((x, y) => x - y)) === JSON.stringify([d.p21, d.p22].sort((x, y) => x - y))
+    && sn(d.p21)?.stav === 'schvaleno' && sn(d.p21)?.rozhodl === 'Albert' && sn(d.p22)?.stav === 'schvaleno'
+    && sn(d.o23)?.stav === 'ceka' && sn(d.r24)?.stav === 'ceka' && sn(pozdejsi)?.stav === 'ceka' && ks1.navrhy.filter((x) => x.stav === 'schvaleno').length === 2
+    && vysl === 'Schváleny 2 e-maily, odejdou při nejbližším běhu automatizace.' && (await modal.count()) === 0,
+    '„Schválit vše“ poslalo serveru jen dva zobrazené první návrhy a schválilo jen je; odpověď, připomínka a pozdější první návrh čekají',
+    JSON.stringify({ args: hromadne.map((v) => v.args), vysl, navrhy: ks1.navrhy }));
+  // stránka se po schválení načte znovu: pozdější první návrh je vidět a čeká, tlačítko počítá jen jeho
+  over('TV6', (await karta(pozdejsi).locator('.navrh-karta[data-stav="ceka"]').count()) === 1
+    && (await karta(d.p21).locator('.navrh-karta[data-stav="schvaleno"]').count()) === 1 && txt(await tlacitko.innerText().catch(() => '')) === 'Schválit vše (1)'
+    && txt(await typ('prvni_navrh').innerText().catch(() => '')) === 'První návrh webu 3',
+    'po novém načtení: pozdější první návrh čeká, „Schválit vše (1)“ počítá jen jeho, schválené karty zůstaly schválené',
+    txt(await tlacitko.innerText().catch(() => '')));
+  await snimek(a.page, 'ke-schvaleni-schvalit-vse-vysledek-1280');
+  await tlacitko.click();
+  await klid(a.page, 300);
+  const otazka1 = txt(await modal.locator('.modal-title').innerText().catch(() => ''));
+  await modal.getByRole('button', { name: 'Zpět' }).click();
+  await klid(a.page, 300);
+  const ks2 = await a.page.evaluate(() => globalThis.__volackaDemoTest.kontrolaStav());
+  over('TV7', otazka1 === 'Schválit 1 zobrazený e-mail?' && (await modal.count()) === 0 && ks2.navrhy.find((x) => x.id === pozdejsi)?.stav === 'ceka'
+    && (await volani(a.page)).filter((v) => v.fn === 'navrhySchvalitVse').length === 1,
+    '„Zpět“ v potvrzení nic neschválí a serveru nic nepošle', otazka1);
+  await a.page.setViewportSize({ width: 390, height: 844 });
+  await klid(a.page, 300);
+  const w = await a.page.evaluate(() => document.documentElement.scrollWidth);
+  over('TV8', w <= 390 && (await rada.isVisible()) && (await tlacitko.isVisible()),
+    'telefon 390 px: řada „Typ e-mailu“ a „Schválit vše“ bez posouvání do strany', `scrollWidth ${w}`);
+  await snimek(a.page, 'ke-schvaleni-typy-390');
+  await a.page.setViewportSize({ width: 1280, height: 900 });
+  await klid(a.page, 200);
+  await lista.getByRole('button', { name: 'Zrušit filtry' }).click();
+  await klid(a.page, 400);
+  const hash2 = await a.page.evaluate(() => location.hash);
+  over('TV9', !/typ=/.test(hash2) && (await rada.locator('button[aria-pressed="true"]').count()) === 0 && (await karta(d.o23).count()) === 1,
+    '„Zrušit filtry“ vypne i typ e-mailu (žádné typ= v adrese, karty všech typů)', hash2);
+  // typ z adresy A výchozí „jen super klienti“ (Albert bez bezni=1): jen odpověď super klientovi 95
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni?typ=odpoved', 900);
+  const k95 = a.page.locator('.ke-schvaleni-karta', { hasText: 'Chalupa Pod Skálou' });
+  over('TV10', (await typ('odpoved').getAttribute('aria-pressed').catch(() => '')) === 'true'
+    && (await lista.locator('button.filtr-zprav-bezni').getAttribute('aria-pressed').catch(() => '')) === 'false'
+    && (await karta(d.o23).count()) === 0 && (await k95.count()) === 1 && (await a.page.locator('.ke-schvaleni-karta').count()) === 1
+    && txt(await tlacitko.innerText().catch(() => '')) === 'Schválit vše (1)',
+    'adresa typ=odpoved s výchozím „jen super klienti“: jen odpověď super klientovi (typ a super klienti zároveň), „Schválit vše (1)“',
+    txt(await lista.innerText().catch(() => '')));
+  // Mikuláš (každý super admin): řada i tlačítko taky
+  await prihlasZnovuPL(a.page, 'mikulas');
+  await jdi(a.page, '#/zpravy', 300);
+  await jdi(a.page, '#/ke-schvaleni', 900);
+  over('TV11', (await rada.count()) === 1 && (await tlacitko.count()) === 1 && /^Schválit vše \(\d+\)$/.test(txt(await tlacitko.innerText().catch(() => ''))),
+    'Mikuláš má řadu „Typ e-mailu“ i „Schválit vše“ taky (pro každého super admina)', txt(await lista.innerText().catch(() => '')));
+  await a.ctx.close();
 });
 
 // Migrace 099 (Albert 1. 12. 2026: „if Mikuláš marks a client a super client, regardless of under whom was the client before, it

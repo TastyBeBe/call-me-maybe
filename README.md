@@ -1604,6 +1604,41 @@ PavelB a každému super adminovi bez přepínače beze změny.
   zapnutým přepínačem a Albert ve stejném mocku; snímky `ke-schvaleni-tym-mikulas-1280` a `ke-schvaleni-tym-mikulas-390`); bloky MK
   a BK Mikulášovi přepínač vypnou (super admin bez přepínače, jako PavelB).
 
+## Ke schválení: filtr „Typ e-mailu“ a „Schválit vše“ jen pro to, co filtr ukazuje (migrace 105, Albert 5. 12. 2026 ~00:20)
+
+Albert (živá session S54): „make sure that in the approve section, Mikuláš can still filter out the super clients, and also he should be
+able to filter out people by the type of the email, and make sure that this is also available for everyone … he should be able to
+filter out, for example, the first preview emails or the emails of all the possible stages the email are for … all of us should have the
+option, approve all, but make sure that the approve all only means that it approves all the emails which are waiting for approval in
+that specific filter … it approves all the emails he is seeing with that filter.“ Pro každého super admina; pilulky „Super klienti“,
+„Běžní klienti“, „Jen moji“ a vlastníci fungují dál beze změny.
+
+- **Server** (migrace 105 v repozitáři webdomov, `db/migration_105_typ_navrhu_schvalit_vse.sql`): sloupec `navrhy_ke_kontrole.typ`
+  určí spoušť při uložení návrhu (`kontrola_navrh_typ_urci`: typ a payload jobu, druh a předmět; worker nic nového nedělá), dosavadní
+  návrhy dostaly typ při migraci. `kontrola_navrh_ven` posílá navíc `typ` a `typ_text`. RPC `kontrola_navrh_schvalit_vse(p_token,
+  p_navrh_ids)` schválí jen poslaná id (nejvýš 200, každé přes `kontrola_navrh_schvalit`, tedy stejná práva, kdo a kdy, událost
+  `kontrola_navrh_schvalen`, navíc `kontrola_navrh_hromadne`); co neprojde (už schválený, klient mezitím napsal, neexistuje),
+  přeskočí s důvodem.
+- **Typy** (`TYPY_NAVRHU` v `src/zpravyFiltr.ts`, stejné klíče a názvy jako server `kontrola_navrh_typ_text`, v pořadí fází): První
+  návrh webu (`prvni_navrh`), Web na míru (SK1) (`web_na_miru`), Jiný vzhled (`jiny_vzhled`), Připomínka (`pripominka`), Po odmítnutí
+  (`po_odmitnuti`), Odpověď klientovi (`odpoved`), Na pokyn týmu (`pokyn`), Faktura a platba (`faktura`), Ostatní (`ostatni`).
+  Neznámý typ z novějšího serveru dostane název ze serveru (`typPopis`).
+- **Řada „Typ e-mailu“** (`data-typy-navrhu`) pod řadou filtrů: pilulka pro každý typ, který na stránce je, s počtem karet s ostatními
+  zapnutými filtry; jeden typ naráz, znovu klik ho vypne, adresa `typ=<klíč>` (`typPodleAdresy` nad `filtrZAdresy`, zápis
+  `filtrDoAdresy`); kombinuje se se vším (A). „Zrušit filtry“ typ vypne. Zprávy řadu nemají.
+- **„Schválit vše (N)“** (`data-schvalit-vse`) nad kartami: N = zobrazené karty, které čekají, přihlášený o nich smí rozhodnout
+  a klient mezitím nenapsal (`kSchvaleniVse`). Klik otevře potvrzení „Schválit N zobrazených e-mailů?“ (`schvalitVseOtazka`, 1 / 2 až 4
+  / 5 a víc), teprve potom appka pošle serveru jen ta id; skryté karty a návrhy, které přišly po načtení stránky, se neschválí. Výsledek
+  (`data-schvalit-vse-vysledek`): „Schváleny 2 e-maily, odejdou při nejbližším běhu automatizace.“ a seznam přeskočených s důvodem;
+  stránka se pak načte znovu. Přes 200 karet je tlačítko vypnuté (server víc nebere).
+- **Server bez 105** (karty bez `typ`): řada ani tlačítko nejsou (`typyNavrhu().dostupne`), appka funguje jako dřív. Appka nasazená
+  dřív než migrace dostane na RPC větu `BEZ_105_SCHVALIT_VSE`.
+- **DEMO** mock jako server: `typ` a `typ_text` u každého návrhu (háčky `kontrolaNavrh(kid, předmět, text, typ)` a
+  `kontrolaObycejny(kid, typ, předmět)` dají typ jako job, bez něj `demoTypNavrhu`), `navrhySchvalitVse` jednotlivým schválením
+  (`schvalNavrhMock`). Testy: `tests/filtryzprav.test.mjs` FZ21a až FZ21p, e2e blok TV (dva zobrazené první návrhy se schválí,
+  odpověď, připomínka a první návrh, který přišel po načtení, čekají; „Zpět“ nic; 1280 a 390 px, snímky `ke-schvaleni-typy-1280`,
+  `ke-schvaleni-schvalit-vse-potvrzeni-1280`, `ke-schvaleni-schvalit-vse-vysledek-1280` a `ke-schvaleni-typy-390` do `E2E_SNIMKY`).
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the

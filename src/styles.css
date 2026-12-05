@@ -7000,6 +7000,44 @@ table.kontakty.kompakt .mlceni-bunka > * {
   text-align: center;
   line-height: 1.25;
 }
+/* migrace 105 (Albert 5. 12. 2026: filtr podle typu e-mailu a „Schválit vše“ jen pro to, co filtr ukazuje): řada „Typ e-mailu“
+   na Ke schválení (popisek malý, dlouhé pilulky se na telefonu zalomí) a tlačítko „Schválit vše“ nad kartami s výsledkem pod ním */
+.filtry-zprav-popisek {
+  font-size: 13px;
+  font-weight: 600;
+}
+.filtry-zprav .pill-btn.filtr-zprav-typ {
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.25;
+}
+.ke-schvaleni-hromadne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.ke-schvaleni-hromadne .muted {
+  font-size: 13px;
+  min-width: 0;
+}
+.ke-schvaleni-vysledek {
+  margin: 0 0 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ke-schvaleni-vysledek ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 480px) {
+  .ke-schvaleni-hromadne .pill-btn {
+    flex: 1 1 100%;
+  }
+}
 
 /* ---------- soukromá poznámka ke klientovi (migrace 092, Albert 30. 11. 2026) ----------
    Detail klienta i karta hovoru: „Moje poznámka (jen pro mě, automatizace ji nečte)“, pod ní pro super admina poznámky ostatních.

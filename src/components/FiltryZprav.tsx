@@ -13,6 +13,9 @@
 // you should be able to see the normal clients“): na stránce Ke schválení za pilulkou „Super klienti“ pilulka „Běžní klienti“
 // (výchozí nestisknutá: stránka ukazuje jen super klienty, filtr.jenSuper); stisknutá ukáže i e-maily běžných klientů. Dokud jsou
 // skryté, řada pod sebou řekne kolik („Skryto N e-mailů běžných klientů“, data-skryto-bezni).
+// ⚠ Migrace 105 (Albert 5. 12. 2026: „he should be able to filter out people by the type of the email, and make sure that this is also
+// available for everyone“): na stránce Ke schválení řada „Typ e-mailu“ s pilulkou pro každý typ na stránce (zpravyFiltr.ts
+// TYPY_NAVRHU, počet s ostatními filtry); jeden typ naráz, znovu klik ho vypne, vybraný zůstane vidět, i když jeho karty zmizely.
 
 import { useId } from 'react';
 import {
@@ -23,9 +26,12 @@ import {
   VLASTNIK_ZADNY,
   filtrZapnuty,
   skrytoBeznichText,
+  typPopis,
+  vybranyTyp,
   type FiltrZprav,
   type NoveZnovu,
   type PoctyFiltru,
+  type TypNavrhu,
 } from '../zpravyFiltr';
 
 export default function FiltryZprav({
@@ -39,6 +45,7 @@ export default function FiltryZprav({
   mojeDostupne = false,
   vlastnici,
   bezniDostupne = false,
+  typy,
 }: {
   filtr: FiltrZprav;
   onFiltr: (f: FiltrZprav) => void;
@@ -56,6 +63,8 @@ export default function FiltryZprav({
   vlastnici?: { jmena: string[]; bez: boolean; dostupne: boolean };
   /** Ke schválení (103): pilulka „Běžní klienti“ a věta o skrytých e-mailech běžných klientů */
   bezniDostupne?: boolean;
+  /** Ke schválení se serverem 105: typy e-mailů na stránce (typyNavrhu) pro řadu „Typ e-mailu“; bez nich řada není */
+  typy?: TypNavrhu[];
 }) {
   const idHledat = useId();
   const zpravy = stranka === 'zpravy';
@@ -98,6 +107,11 @@ export default function FiltryZprav({
     { klic: 'znovu', text: FILTR_TEXTY.znovu, vysvetleni: zpravy ? FILTR_VYSVETLENI.znovuZpravy : FILTR_VYSVETLENI.znovuNavrhy, n: pocty?.znovu },
   ];
   const zapnuto = filtrZapnuty(filtr);
+  // 105: typy e-mailů na stránce; vybraný zůstane vidět, i když jeho karty mezitím zmizely, ať jde vypnout
+  const vybTyp = vybranyTyp(filtr);
+  const typyRada = !zpravy && typy && typy.length > 0
+    ? (vybTyp !== null && !typy.some((t) => t.klic === vybTyp) ? [...typy, typPopis(vybTyp)] : typy)
+    : [];
   // 103: kolik e-mailů běžných klientů je skrytých (pilulka „Běžní klienti“ je přidá k ostatním zapnutým filtrům)
   const skryto = !zpravy && bezniDostupne && filtr.jenSuper ? skrytoBeznichText(pocty?.bezni) : '';
   return (
@@ -137,6 +151,25 @@ export default function FiltryZprav({
           ))}
         </div>
       </div>
+      {typyRada.length > 0 && (
+        <div className="filtry-zprav-rada filtry-zprav-typy" role="group" aria-label={FILTR_TEXTY.typ} title={FILTR_VYSVETLENI.typ} data-typy-navrhu>
+          <span className="muted filtry-zprav-popisek">{FILTR_TEXTY.typ}:</span>
+          {typyRada.map((t) => (
+            <button
+              key={t.klic}
+              type="button"
+              className={`pill-btn sm filtr-zprav-typ${vybTyp === t.klic ? ' go' : ''}`}
+              aria-pressed={vybTyp === t.klic}
+              title={t.vysvetleni}
+              data-sfx="none"
+              data-typ={t.klic}
+              onClick={() => zmen({ typ: vybTyp === t.klic ? null : t.klic })}
+            >
+              {sPoctem(t.text, pocty?.typy?.[t.klic] ?? (vybTyp === t.klic ? 0 : undefined))}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="filtry-zprav-rada">
         <div className="search-wrap filtry-zprav-hledat">
           <label htmlFor={idHledat} className="sr-only">

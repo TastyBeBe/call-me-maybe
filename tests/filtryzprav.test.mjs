@@ -7,6 +7,10 @@
 // větách jako db/tests/test_091 (parita se serverem), demo mock (zpravyPriznaky jen super admin, kontaktKarta jako řádek
 // Kontaktů, Volající jen svého klienta), co src/api/supabase.ts posílá serveru (fetch je podstrčený), bránu jména pro Volajícího
 // vykreslenou přes react-dom/server a zapojení ve stránkách. Pravidla na serveru měří db/tests/test_091_filtry_zprav_karta_klienta.sql.
+// ⚠ Od migrace 105 (Albert 5. 12. 2026 ~00:20: „he should be able to filter out people by the type of the email … the approve all only
+// means that it approves all the emails which are waiting for approval in that specific filter“) i FZ21: typ e-mailu (adresa, filtr
+// A s ostatními, počty, řada pilulek), „Schválit vše“ jen pro zobrazené karty, DEMO mock jako server 105 a co appka posílá serveru;
+// server měří db/tests/test_105_typ_navrhu_schvalit_vse.sql.
 // Nikdy nesahá na živou DB. Spuštění:
 //   node tests/filtryzprav.test.mjs            (kořen appky = složka nad tests/)
 //   APP_ROOT=/cesta/ke/kopii node tests/filtryzprav.test.mjs   (mutace v kopii)
@@ -51,8 +55,8 @@ let bundle;
         "export { KlientJmeno, jmenoKlikatelne, KARTA_TITULEK, UDALOST_KARTA } from './src/components/KartaKlienta.tsx';",
         "export { default as FiltryZprav } from './src/components/FiltryZprav.tsx';",
         "export { AuthProvider, LS_SESSION } from './src/auth.tsx';",
-        "export { mockApi, ZPRAVY_VZORY_091 } from './src/api/mock.ts';",
-        "export { supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA } from './src/api/supabase.ts';",
+        "export { mockApi, ZPRAVY_VZORY_091, TYP_NAVRHU_TEXT_MOCK, demoTypNavrhu } from './src/api/mock.ts';",
+        "export { supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA, BEZ_105_SCHVALIT_VSE } from './src/api/supabase.ts';",
         "export { createElement } from 'react';",
         "export { renderToStaticMarkup } from 'react-dom/server';",
       ].join('\n'),
@@ -77,7 +81,8 @@ let bundle;
   rmSync(dir, { recursive: true, force: true });
 }
 const { F, KlientJmeno, jmenoKlikatelne, KARTA_TITULEK, FiltryZprav, AuthProvider, LS_SESSION, mockApi, ZPRAVY_VZORY_091: V,
-  supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA, createElement, renderToStaticMarkup, pocetCeka, SK } = bundle;
+  TYP_NAVRHU_TEXT_MOCK, demoTypNavrhu, supabaseApi, BEZ_091_FILTRY, BEZ_091_KARTA, BEZ_105_SCHVALIT_VSE, createElement, renderToStaticMarkup,
+  pocetCeka, SK } = bundle;
 const hacek = globalThis.__volackaDemoTest;
 
 let pocet = 0;
@@ -679,6 +684,173 @@ const A = 'demo-1-test', P = 'demo-2-test', M = 'demo-4-test';
     && sk.includes('  if (k && k.schvaluje_tym === true) return null;\n  if (!k || !cislo(k.pocet_bezni_ceka)) return null;')
     && mk.includes('    schvaluje_tym: kontrolaTymZapnuto.has(user.id),   // 104\n') && mk.includes('const kontrolaTymZapnuto = new Set<number>([4]);'),
     'zapojení: stránka čte i zapisuje výchozí stav schvalování týmu, úvodní věta, pilulka a bublina, DEMO jako server');
+}
+
+/* ---------- FZ21: typ e-mailu a „Schválit vše“ (migrace 105, Albert 5. 12. 2026 ~00:20: „he should be able to filter out people by
+   the type of the email, and make sure that this is also available for everyone“ a „the approve all only means that it approves all
+   the emails which are waiting for approval in that specific filter“): řada „Typ e-mailu“ pro každého super admina (typ=<klíč>
+   v adrese, A s ostatními filtry, počet u každého typu), „Schválit vše“ pošle jen id zobrazených karet, které jde schválit ---------- */
+{
+  over('FZ21a', F.TYPY_NAVRHU.map((t) => t.klic).join(',') === 'prvni_navrh,web_na_miru,jiny_vzhled,pripominka,po_odmitnuti,odpoved,pokyn,faktura,ostatni'
+    && F.TYPY_NAVRHU.every((t) => TYP_NAVRHU_TEXT_MOCK[t.klic] === t.text && t.vysvetleni.length > 20)
+    && Object.keys(TYP_NAVRHU_TEXT_MOCK).length === F.TYPY_NAVRHU.length && F.TYPY_NAVRHU[0].text === 'První návrh webu'
+    && F.typPopis('faktura').text === 'Faktura a platba' && F.typPopis('novy_typ', ' Nový typ ').text === 'Nový typ' && F.typPopis('novy_typ').text === 'novy_typ'
+    && F.FILTR_TEXTY.typ === 'Typ e-mailu' && F.FILTR_TEXTY.schvalitVse === 'Schválit vše',
+    'typy e-mailů: devět klíčů v pořadí fází, názvy stejné jako DEMO mock (a server, kontrola 356); neznámý typ s názvem ze serveru');
+  // adresa: typ=<klíč> jen na Ke schválení se serverem 105 (typPodleAdresy nad filtrZAdresy), zápis filtrDoAdresy
+  const zA = (q, dostupne = true) => F.typPodleAdresy(F.filtrZAdresy(new URLSearchParams(q), { email: false, moje: true, bezni: true }), new URLSearchParams(q), dostupne);
+  const f0 = F.filtrZAdresy(new URLSearchParams('ceka=1'), { email: false, moje: true, bezni: true });
+  over('FZ21b', zA('typ=prvni_navrh').typ === 'prvni_navrh' && zA('typ=prvni_navrh', false).typ === null && zA('').typ === null
+    && zA('typ=Prvni').typ === null && zA('typ=a-b').typ === null && zA(`typ=${'a'.repeat(41)}`).typ === null && zA('typ=novy_typ').typ === 'novy_typ'
+    && zA('typ=%20pripominka%20').typ === 'pripominka' && zA('typ=odpoved&ceka=1&bezni=1').ceka === true && zA('typ=odpoved&bezni=1').jenSuper === false
+    && F.typPodleAdresy(f0, new URLSearchParams('ceka=1'), true) === f0
+    && F.filtrZAdresy(new URLSearchParams('typ=prvni_navrh')).typ === null && F.FILTR_VYCHOZI.typ === null && F.FILTR_VYCHOZI_NAVRHY.typ === null,
+    'typ z adresy jen na Ke schválení se serverem 105 (jinak všechny typy), pokažená hodnota = všechny typy, ostatní filtry zůstávají; Zprávy typ nemají');
+  const pA = F.filtrDoAdresy({ ...f0, typ: 'pripominka' }, new URLSearchParams('vlakno=4'), { moje: true, bezni: true });
+  over('FZ21c', pA.get('typ') === 'pripominka' && pA.get('vlakno') === '4' && pA.get('ceka') === '1'
+    && F.typPodleAdresy(F.filtrZAdresy(pA, { email: false, moje: true, bezni: true }), pA, true).typ === 'pripominka'
+    && F.filtrDoAdresy({ ...f0, typ: null }, new URLSearchParams('typ=pripominka'), { moje: true, bezni: true }).get('typ') === null
+    && F.filtrDoAdresy({ ...f0, typ: 'X-Y' }, new URLSearchParams(''), { moje: true, bezni: true }).get('typ') === null
+    && F.filtrDoAdresy(F.FILTR_VYCHOZI, new URLSearchParams('typ=odpoved&vlakno=2')).toString() === 'vlakno=2'
+    && F.pocetZapnutych({ ...F.FILTR_VYCHOZI, typ: 'faktura' }) === 1 && F.pocetZapnutych({ ...F.FILTR_VYCHOZI, typ: 'Faktura' }) === 0
+    && F.filtrZapnuty({ ...F.FILTR_VYCHOZI, typ: 'faktura' }) && F.vybranyTyp({}) === null && F.vybranyTyp({ typ: 7 }) === null,
+    'zápis typu do adresy a zpátky, vypnutý typ ji vyčistí, pokažený se nepíše, „Zrušit filtry“ ho smaže; typ se počítá do zapnutých filtrů', pA.toString());
+  // filtrování a počty: typ A s „Jen super klienti“, Super klienti, Čeká na vstup, „Jen moji“ a hledáním
+  const n = (o) => ({ pripominek: 0, nahrazuje_id: null, predmet: 'Návrh', telo: 'Dobrý den.', komu: 'a@example.cz', stav: 'ceka', smi_rozhodnout: true,
+    zastaraly: false, ...o });
+  const sk = (v) => ({ chce_nahled: true, faze: 'zadani_prijato', faze_text: 'x', vlastnik: v, oznacil: v, volal_prvni: null });
+  const PN = { typ: 'prvni_navrh', typ_text: 'První návrh webu' };
+  const T = [
+    { navrh: n({ id: 11, ...PN }), super_klient: null, muj: true, muj_super_klient: false, kontakt: { id: 201, name: 'B1' } },
+    { navrh: n({ id: 12, ...PN, predmet: 'Návrh webu pro Lesní chatu' }), super_klient: null, muj: false, muj_super_klient: false, kontakt: { id: 202, name: 'B2' } },
+    { navrh: n({ id: 13, typ: 'odpoved', typ_text: 'Odpověď klientovi' }), super_klient: sk('PavelB'), muj: true, muj_super_klient: true, kontakt: { id: 203, name: 'S1' } },
+    { navrh: n({ id: 14, typ: 'pripominka', typ_text: 'Připomínka' }), super_klient: null, muj: true, muj_super_klient: false, kontakt: { id: 204, name: 'B3' } },
+    { navrh: n({ id: 15, ...PN, stav: 'schvaleno' }), super_klient: sk('Mikuláš'), muj: false, muj_super_klient: false, kontakt: { id: 205, name: 'S2' } },
+    { navrh: n({ id: 16, typ: 'web_na_miru', typ_text: 'Web na míru (SK1)' }), super_klient: sk('Mikuláš'), muj: false, muj_super_klient: false, kontakt: { id: 206, name: 'S3' } },
+  ];
+  const fz = (o) => ({ ...F.FILTR_VYCHOZI, ...o });
+  const fi = (o) => ids(F.filtrujNavrhy(T, fz(o)));
+  over('FZ21d', fi({ typ: 'prvni_navrh' }) === '11,12,15' && fi({ typ: 'prvni_navrh', jenSuper: true }) === '15' && fi({ typ: 'prvni_navrh', ceka: true }) === '11,12'
+    && fi({ typ: 'prvni_navrh', superKlienti: true }) === '15' && fi({ typ: 'prvni_navrh', moje: true }) === '11' && fi({ typ: 'prvni_navrh', hledat: 'lesní' }) === '12'
+    && fi({ typ: 'odpoved', jenSuper: true }) === '13' && fi({ typ: 'odpoved', jenSuper: true, vlastnik: 'Mikuláš' }) === '' && fi({ typ: 'faktura' }) === ''
+    && fi({ typ: 'Prvni' }) === '11,12,13,14,15,16' && fi({}) === '11,12,13,14,15,16',
+    'filtr typu e-mailu: jen karty toho typu a zároveň s ostatními filtry (A); neplatný typ nic nefiltruje');
+  const pc = (o) => F.poctyNavrhu(T, fz(o));
+  over('FZ21e', JSON.stringify(pc({}).typy) === JSON.stringify({ prvni_navrh: 3, web_na_miru: 1, pripominka: 1, odpoved: 1 })
+    && JSON.stringify(pc({ jenSuper: true }).typy) === JSON.stringify({ prvni_navrh: 1, web_na_miru: 1, pripominka: 0, odpoved: 1 })
+    && JSON.stringify(pc({ typ: 'odpoved', ceka: true }).typy) === JSON.stringify({ prvni_navrh: 2, web_na_miru: 1, pripominka: 1, odpoved: 1 })
+    && pc({ typ: 'prvni_navrh', jenSuper: true }).bezni === 2 && pc({ typ: 'pripominka', jenSuper: true }).bezni === 1
+    && pc({ typ: 'prvni_navrh' }).ceka === 2 && pc({ typ: 'prvni_navrh' }).superKlienti === 1,
+    'počty: u typu karty toho typu s ostatními filtry (bez jiného výběru typu); ostatní počty a věta o skrytých běžných klientech počítají s typem',
+    JSON.stringify(pc({ jenSuper: true }).typy));
+  const bezTypu = F.typyNavrhu([...T, { navrh: n({ id: 17 }), super_klient: null, muj: true, muj_super_klient: false, kontakt: { id: 207, name: 'X' } }]);
+  const novy = F.typyNavrhu([{ navrh: n({ id: 18, typ: 'novy_typ', typ_text: 'Nový typ' }), super_klient: null, muj: true, muj_super_klient: false,
+    kontakt: { id: 208, name: 'Y' } }, T[0], T[2]]);
+  over('FZ21f', F.typyNavrhu(T).dostupne && F.typyNavrhu(T).typy.map((t) => t.klic).join(',') === 'prvni_navrh,web_na_miru,pripominka,odpoved'
+    && !bezTypu.dostupne && !F.typyNavrhu([]).dostupne && novy.dostupne
+    && novy.typy.map((t) => `${t.klic}:${t.text}`).join(',') === 'prvni_navrh:První návrh webu,odpoved:Odpověď klientovi,novy_typ:Nový typ'
+    && F.navrhTyp({ typ: '' }) === null && F.navrhTyp({}) === null && F.navrhTyp({ typ: 'odpoved' }) === 'odpoved',
+    'typy na stránce v pořadí fází, neznámý typ na konec s názvem ze serveru; server bez 105 (karta bez typu) nebo prázdná stránka = řada není');
+  // „Schválit vše“: jen zobrazené karty, které čekají, smí je rozhodnout a klient mezitím nenapsal
+  const kk = [{ navrh: n({ id: 21 }) }, { navrh: n({ id: 22, stav: 'schvaleno' }) }, { navrh: n({ id: 23, smi_rozhodnout: false }) },
+    { navrh: n({ id: 24, zastaraly: true }) }, { navrh: n({ id: 25, smi_rozhodnout: undefined }) }, { navrh: n({ id: 26 }) }];
+  over('FZ21g', JSON.stringify(F.kSchvaleniVse(kk)) === '[21,26]' && F.kSchvaleniVse([]).length === 0 && F.SCHVALIT_VSE_MAX === 200
+    && JSON.stringify(F.kSchvaleniVse(F.filtrujNavrhy(T, fz({ typ: 'prvni_navrh' })))) === '[11,12]'
+    && JSON.stringify(F.kSchvaleniVse(F.filtrujNavrhy(T, fz({ typ: 'prvni_navrh', jenSuper: true })))) === '[]',
+    'Schválit vše: jen zobrazené karty, které čekají, smí je rozhodnout a klient mezitím nenapsal (schválený, cizí a zastaralý ne)');
+  over('FZ21h', F.schvalitVseOtazka(1) === 'Schválit 1 zobrazený e-mail?' && F.schvalitVseOtazka(3) === 'Schválit 3 zobrazené e-maily?'
+    && F.schvalitVseOtazka(12) === 'Schválit 12 zobrazených e-mailů?' && F.schvalitVseOtazka(5) === 'Schválit 5 zobrazených e-mailů?'
+    && F.schvalitVseVysledekText({ schvaleno: 1, preskoceno: 0 }) === 'Schválen 1 e-mail, odejde při nejbližším běhu automatizace.'
+    && F.schvalitVseVysledekText({ schvaleno: 2, preskoceno: 0 }) === 'Schváleny 2 e-maily, odejdou při nejbližším běhu automatizace.'
+    && F.schvalitVseVysledekText({ schvaleno: 12, preskoceno: 1 }) === 'Schváleno 12 e-mailů, odejdou při nejbližším běhu automatizace. Přeskočen 1 e-mail:'
+    && F.schvalitVseVysledekText({ schvaleno: 0, preskoceno: 3 }) === 'Nic se neschválilo. Přeskočeny 3 e-maily:'
+    && F.schvalitVseVysledekText({ schvaleno: 0, preskoceno: 0 }) === 'Nic se neschválilo.'
+    && F.schvalitVseVysledekText({ schvaleno: Number.NaN, preskoceno: 5 }) === 'Nic se neschválilo. Přeskočeno 5 e-mailů:',
+    'věty „Schválit vše“: otázka s počtem zobrazených (1, 2 až 4, 5 a víc) a výsledek s přeskočenými');
+  // řada pilulek „Typ e-mailu“ jen na Ke schválení s typy ze serveru 105; vybraný typ zůstane vidět, i když jeho karty zmizely
+  const rT = (filtr, o = {}) => renderToStaticMarkup(createElement(FiltryZprav, { filtr, onFiltr: () => {}, pocty: F.poctyNavrhu(T, filtr), stranka: 'navrhy',
+    zobrazeno: F.filtrujNavrhy(T, filtr).length, celkem: T.length, mojeDostupne: true, bezniDostupne: true, typy: F.typyNavrhu(T).typy, ...o }));
+  const h1 = rT(fz({ typ: 'prvni_navrh' }));
+  const h2 = rT(fz({ typ: 'faktura' }));
+  const h3 = rT(fz({}), { typy: undefined });
+  const h4 = rT(fz({}), { stranka: 'zpravy' });
+  over('FZ21i', h1.includes('data-typy-navrhu') && h1.includes('aria-label="Typ e-mailu"') && h1.includes('>Typ e-mailu:<')
+    && /class="pill-btn sm filtr-zprav-typ go" aria-pressed="true"[^>]*data-typ="prvni_navrh"[^>]*>První návrh webu 3</.test(h1)
+    && /aria-pressed="false"[^>]*data-typ="odpoved"[^>]*>Odpověď klientovi 1</.test(h1)
+    && h1.indexOf('data-typ="prvni_navrh"') < h1.indexOf('data-typ="web_na_miru"') && h1.indexOf('data-typ="web_na_miru"') < h1.indexOf('data-typ="odpoved"')
+    && h1.indexOf('filtr-zprav-bezni') < h1.indexOf('data-typy-navrhu') && h1.includes('Zobrazeno 3 z 6.')
+    && /aria-pressed="true"[^>]*data-typ="faktura"[^>]*>Faktura a platba 0</.test(h2)
+    && !h3.includes('data-typy-navrhu') && !h4.includes('data-typy-navrhu'),
+    'řada „Typ e-mailu“: pilulky v pořadí fází s počtem, vybraná stisknutá (i bez karet, ať jde vypnout); bez typů ze serveru a na Zprávách není',
+    h1.slice(h1.indexOf('data-typy-navrhu') - 120, h1.indexOf('data-typy-navrhu') + 500));
+  // DEMO mock jako server 105: typ u karty (háček ho dá jako job na serveru, bez něj pravidla bez jobu), Schválit vše jen poslaná id
+  const d1 = hacek.kontrolaObycejny?.(21, 'prvni_navrh', 'Návrh webu pro Chatu Pod Ještědem') ?? null;
+  const d2 = hacek.kontrolaObycejny?.(22, 'prvni_navrh', 'Návrh webu pro Roubenku Mlýnek') ?? null;
+  const d3 = hacek.kontrolaObycejny?.(23, 'odpoved', 'Re: Dotaz na web') ?? null;
+  const d4 = hacek.kontrolaObycejny?.(24, 'pripominka', 'Připomínka návrhu webu') ?? null;
+  const ka = await mockApi.keSchvaleni('demo-1-test');
+  const kp = (id) => ka.navrhy.find((x) => x.navrh.id === id);
+  over('FZ21j', [d1, d2, d3, d4].every((x) => typeof x === 'number')
+    && kp(d1)?.navrh.typ === 'prvni_navrh' && kp(d1)?.navrh.typ_text === 'První návrh webu' && kp(d3)?.navrh.typ === 'odpoved'
+    && kp(d4)?.navrh.typ_text === 'Připomínka' && ka.navrhy.every((x) => typeof x.navrh.typ === 'string' && !!x.navrh.typ_text) && F.typyNavrhu(ka.navrhy).dostupne
+    && demoTypNavrhu('nova', 'Návrh webu a inspirace pro chalupu') === 'web_na_miru' && demoTypNavrhu('nova', 'Návrh nových webových stránek') === 'prvni_navrh'
+    && demoTypNavrhu('odpoved', 'Re: Fwd: Web je hotov - faktura') === 'faktura' && demoTypNavrhu('odpoved', 'Faktura za web chalupy') === 'faktura'
+    && demoTypNavrhu('odpoved', 'Re: Návrh webu') === 'odpoved' && demoTypNavrhu('nova', 'Dobrý den') === 'ostatni',
+    'DEMO: každá karta nese typ a název (háček jako job na serveru; bez typu pravidla kontrola_navrh_typ_urci, která nepotřebují job)',
+    JSON.stringify(kp(d1)?.navrh ?? null).slice(0, 300));
+  // Albert s filtrem „Běžní klienti“ a „První návrh webu“: jen d1 a d2; d3, d4 a návrh, který přišel po načtení stránky, čekají
+  const qT = new URLSearchParams('bezni=1&typ=prvni_navrh');
+  const fT = F.typPodleAdresy(F.filtrZAdresy(qT, { email: false, moje: true, mojeVychozi: false, bezni: true }), qT, F.typyNavrhu(ka.navrhy).dostupne);
+  const zobr = F.kSchvaleniVse(F.filtrujNavrhy(ka.navrhy, fT));
+  const pozdejsi = hacek.kontrolaObycejny?.(20, 'prvni_navrh', 'Návrh webu pro Chalupu Na Vršku') ?? null;
+  const vys = await mockApi.navrhySchvalitVse('demo-1-test', zobr);
+  const st = (id) => hacek.kontrolaStav().navrhy.find((x) => x.id === id);
+  over('FZ21k', [...zobr].sort((a, b) => a - b).join(',') === [d1, d2].sort((a, b) => a - b).join(',')
+    && vys.schvaleno === 2 && vys.preskoceno === 0 && vys.celkem === 2 && JSON.stringify(vys.schvalene) === JSON.stringify(zobr)
+    && st(d1)?.stav === 'schvaleno' && st(d1)?.rozhodl === 'Albert' && st(d2)?.stav === 'schvaleno'
+    && st(d3)?.stav === 'ceka' && st(d4)?.stav === 'ceka' && typeof pozdejsi === 'number' && st(pozdejsi)?.stav === 'ceka' && st(pozdejsi)?.typ === 'prvni_navrh',
+    'DEMO Schválit vše s filtrem typu: schválí jen zobrazené první návrhy; jiné typy a pozdější návrh téhož typu čekají', JSON.stringify({ zobr, vys }));
+  // Mikuláš: opakované id a nečíselné hodnoty jednou, schválený a neexistující přeskočí s důvodem; Volající a přes 200 id odmítnuti
+  const vm = await mockApi.navrhySchvalitVse('demo-4-test', [d3, d1, 999999, d3, Number.NaN, '7']);
+  const volajici = await chyba(() => mockApi.navrhySchvalitVse('demo-2-test', [d4]));
+  const pres200 = await chyba(() => mockApi.navrhySchvalitVse('demo-1-test', Array.from({ length: 201 }, (_, i) => 500000 + i)));
+  const prazdne = await mockApi.navrhySchvalitVse('demo-1-test', []);
+  over('FZ21l', vm.schvaleno === 1 && JSON.stringify(vm.schvalene) === JSON.stringify([d3]) && vm.preskoceno === 2 && vm.celkem === 3
+    && vm.preskocene.some((x) => x.id === d1 && x.duvod.includes('už není ke schválení'))
+    && vm.preskocene.some((x) => x.id === 999999 && x.duvod.includes('neexistuje')) && st(d3)?.rozhodl === 'Mikuláš'
+    && volajici === 'Návrhy e-mailů schvaluje jen super admin.' && /nejvýš 200/.test(pres200) && st(d4)?.stav === 'ceka'
+    && prazdne.schvaleno === 0 && prazdne.celkem === 0 && st(pozdejsi)?.stav === 'ceka',
+    'DEMO Schválit vše jako server: id jednou, schválený a neexistující přeskočí s důvodem; Volající a přes 200 id odmítnuti, nic se nezmění',
+    JSON.stringify({ vm, volajici, pres200 }));
+  // bez typu od háčku pravidla bez jobu: předmět faktury = faktura (nahradí čekající připomínku d4 téhož klienta)
+  const d6 = hacek.kontrolaObycejny?.(24, undefined, 'Web je hotov - faktura') ?? null;
+  over('FZ21m', typeof d6 === 'number' && st(d6)?.typ === 'faktura' && st(d4)?.stav === 'nahrazeno',
+    'DEMO: návrh bez typu od háčku dostane typ podle předmětu (faktura), jako spoušť na serveru');
+  // co appka posílá serveru
+  odeslano.length = 0;
+  odpovedServeru = () => new Response('{"schvaleno": 1, "preskoceno": 1, "celkem": 2, "schvalene": [5], "preskocene": [{"id": 7, "duvod": "Návrh e-mailu #7 už není ke schválení (schválený)."}]}',
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const sv = await supabaseApi.navrhySchvalitVse('tok', [5, 7]);
+  over('FZ21n', sv.schvaleno === 1 && sv.preskocene[0]?.id === 7 && odeslano.length === 1 && odeslano[0].url.endsWith('/rest/v1/rpc/kontrola_navrh_schvalit_vse')
+    && JSON.stringify(odeslano[0].body) === JSON.stringify({ p_token: 'tok', p_navrh_ids: [5, 7] }),
+    '„Schválit vše“ posílá serveru jen id zobrazených návrhů (kontrola_navrh_schvalit_vse)', JSON.stringify(odeslano));
+  odpovedServeru = () => new Response('{"code": "PGRST202", "message": "Could not find the function"}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+  const bez105 = await chyba(() => supabaseApi.navrhySchvalitVse('tok', [5]));
+  odpovedServeru = () => new Response('{"code": "P0001", "message": "Návrhy e-mailů schvaluje jen super admin."}', { status: 400, headers: { 'Content-Type': 'application/json' } });
+  const veta = await chyba(() => supabaseApi.navrhySchvalitVse('tok', [5]));
+  over('FZ21o', bez105 === BEZ_105_SCHVALIT_VSE && /migraci 105/.test(BEZ_105_SCHVALIT_VSE) && veta === 'Návrhy e-mailů schvaluje jen super admin.',
+    'server bez 105: srozumitelná věta, ne PGRST202; věta serveru projde doslova', `${bez105} | ${veta}`);
+  // zapojení ve stránce a v mocku
+  const ks = cti('src/pages/KeSchvaleniPage.tsx');
+  const mk = cti('src/api/mock.ts');
+  const fzz = cti('src/components/FiltryZprav.tsx');
+  over('FZ21p', ks.includes('const filtr = useMemo(() => typPodleAdresy(filtrBezTypu, searchParams, typy.dostupne), [filtrBezTypu, searchParams, typy.dostupne]);')
+    && ks.includes('typy={typy.dostupne ? typy.typy : undefined}') && ks.includes('const kSchvaleni = typy.dostupne ? kSchvaleniVse(karty) : [];')
+    && ks.includes('setVysledek(await getApi().navrhySchvalitVse(session.token, ids));') && ks.includes('title={schvalitVseOtazka(potvrdit.length)}')
+    && ks.includes('disabled={hromadne || kSchvaleni.length > SCHVALIT_VSE_MAX}') && ks.includes('data-schvalit-vse-vysledek')
+    && /async navrhSchvalit\(token: string, navrhId: number\) \{\s*await delay\(\);\s*const user = auth\(token\);\s*return navrhVen\(schvalNavrhMock\(user, navrhId\), true\);/.test(mk)
+    && mk.includes('        schvalNavrhMock(user, id);\n') && fzz.includes('onClick={() => zmen({ typ: vybTyp === t.klic ? null : t.klic })}'),
+    'zapojení: stránka čte typ z adresy, kreslí řadu a „Schválit vše“ jen z karet na stránce s potvrzením; mock schvaluje jednou cestou');
 }
 
 /* ---------- FZ15: zapojení ve stránkách ---------- */

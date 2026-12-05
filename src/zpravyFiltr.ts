@@ -41,8 +41,16 @@
 // klienti, bezni=1 platí pro každého stejně (bezniVychoziPro, bezniPodleTymu, bezniTymDoAdresy nad filtrZAdresy a filtrDoAdresy 103).
 // Pilulka v horní liště mu počítá obojí (superKlient.ts pocetCeka: pocet_moje). NAHRAZUJE pro něj „stránka ukazuje napřed JEN super
 // klienty“ (103); Albertovi, PavelB a každému super adminovi bez schvalování týmu beze změny, server bez 104 po staru.
+// ⚠ Migrace 105 (Albert 5. 12. 2026 ~00:20, živá session S54: „he should be able to filter out people by the type of the email, and make
+// sure that this is also available for everyone … for example, the first preview emails or the emails of all the possible stages“
+// a „all of us should have the option, approve all, but make sure that the approve all only means that it approves all the emails which
+// are waiting for approval in that specific filter“): na stránce Ke schválení řada „Typ e-mailu“ (TYPY_NAVRHU, stejné klíče a názvy
+// jako server: kontrola_navrh_typ_text) s počtem u každého typu, jeden typ naráz, adresa typ=<klíč>; kombinuje se se všemi ostatními
+// filtry (i „Super klienti“ a „Běžní klienti“). Tlačítko „Schválit vše“ pošle serveru JEN id karet, které stránka s filtry právě
+// ukazuje a které jde schválit (kSchvaleniVse: čeká, smí rozhodnout, klient mezitím nenapsal); skryté karty a návrhy, které přišly
+// po načtení stránky, se neschválí. Pro každého super admina; server bez 105 (bez typu u návrhů) řadu ani tlačítko nemá.
 
-import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, ZpravyPriznaky } from './api/types';
+import type { ChatThread, KeSchvaleniPolozka, NavrhKeKontrole, SchvalitVseVysledek, ZpravyPriznaky } from './api/types';
 import { OWNER_USER_ID } from './roles';
 
 /** Nové = vlákno nebo návrh, ve kterém automatizace nic neposílala znovu; Znovu poslané = opak; Vše = bez filtru. */
@@ -58,6 +66,8 @@ export interface FiltrZprav {
   moje: boolean;
   /** Ke schválení (099 večer): jen super klienti tohoto vlastníka (jeho jméno), VLASTNIK_ZADNY = bez vlastníka, null = vypnuto */
   vlastnik: string | null;
+  /** Ke schválení (105): jen e-maily tohoto typu (klíč typu, TYPY_NAVRHU), null = všechny typy. Zprávy ho nemají (vždy null). */
+  typ: string | null;
   /** automatizace čeká na člověka (Zprávy: příznak ceka; Ke schválení: návrh čeká na rozhodnutí) */
   ceka: boolean;
   /** vlákna o e-mailech (jen Zprávy; na stránce Ke schválení je e-mail každá karta) */
@@ -68,7 +78,7 @@ export interface FiltrZprav {
 }
 
 /** Všechno vypnuté: Zprávy bez filtru; na Ke schválení „Zrušit filtry“ = vidět všechno (i „Jen moji“ vypnuté). */
-export const FILTR_VYCHOZI: FiltrZprav = { superKlienti: false, jenSuper: false, moje: false, vlastnik: null, ceka: false, email: false, noveZnovu: 'vse', hledat: '' };
+export const FILTR_VYCHOZI: FiltrZprav = { superKlienti: false, jenSuper: false, moje: false, vlastnik: null, typ: null, ceka: false, email: false, noveZnovu: 'vse', hledat: '' };
 /** Hodnota filtru vlastníka (a adresy sv=-) pro super klienty bez vlastníka (099 večer). */
 export const VLASTNIK_ZADNY = '-';
 /** Nejdelší jméno vlastníka z adresy (ručně pokažená adresa nic nerozbije). */
@@ -104,6 +114,15 @@ export function bezniPodleTymu(f: FiltrZprav, p: URLSearchParams, tym: boolean):
   return { ...f, jenSuper: false };
 }
 /**
+ * Typ e-mailu z adresy (105, jen stránka Ke schválení se serverem 105): typ=<klíč> vybere jeden typ; bez něj, s pokaženou hodnotou
+ * nebo se serverem bez 105 (dostupne false) všechny typy. Zbytek filtru beze změny (filtrZAdresy, bezniPodleTymu); do adresy typ píše
+ * filtrDoAdresy.
+ */
+export function typPodleAdresy(f: FiltrZprav, p: URLSearchParams, dostupne: boolean): FiltrZprav {
+  const typ = dostupne ? vybranyTyp({ typ: (p.get('typ') ?? '').trim() }) : null;
+  return typ === f.typ ? f : { ...f, typ };
+}
+/**
  * Adresa s filtrem Ke schválení pro super admina se schvalováním týmu (104). filtrDoAdresy píše stisknutou pilulku „Běžní klienti“
  * (bezni=1) jako 103; jemu je stisknutá výchozí, takže se nepíše, a nestisknutá (jen super klienti) se píše bezni=0. Bez
  * schvalování týmu (tym false) adresa beze změny.
@@ -122,13 +141,16 @@ export const HLEDAT_MIN = 2;
 export const HLEDAT_MAX = 200;
 
 /** Parametry adresy, které filtr používá (ostatní, třeba ?vlakno=, zůstávají). */
-const KLICE = ['sk', 'bezni', 'moje', 'sv', 'ceka', 'email', 'nz', 'q'] as const;
+const KLICE = ['sk', 'bezni', 'moje', 'sv', 'typ', 'ceka', 'email', 'nz', 'q'] as const;
+/** Platný klíč typu e-mailu (105) v adrese i ve filtru: malá písmena a podtržítko (ručně pokažená adresa nic nerozbije). */
+const TYP_VZOR = /^[a-z_]{1,40}$/;
 
 /**
  * Filtr z adresy; neznámá nebo pokažená hodnota = výchozí. `email` jen kde stránka filtr E-mail má; `moje` jen Ke schválení se
  * serverem 097: moje=1 zapnutý, moje=0 vypnutý, bez hodnoty (nebo pokažená) výchozí stav přihlášeného `mojeVychozi`
  * (mojeVychoziPro: Albert vypnutý, ostatní super admini zapnutý); `vlastnik` jen Ke schválení se serverem 099 večer (sv=<jméno>, sv=-);
  * `bezni` jen Ke schválení (103): jenSuper výchozí zapnutý pro každého, bezni=1 ho vypne (ukáže i běžné klienty), jiná hodnota nic.
+ * Typ e-mailu (105) tu vždy null: čte ho jen stránka Ke schválení přes typPodleAdresy.
  */
 export function filtrZAdresy(
   p: URLSearchParams,
@@ -141,6 +163,7 @@ export function filtrZAdresy(
     jenSuper: bezni && p.get('bezni') !== '1',
     moje: moje && (p.get('moje') === '1' || (mojeVychozi && p.get('moje') !== '0')),
     vlastnik: sv === '' ? null : sv,
+    typ: null,
     ceka: p.get('ceka') === '1',
     email: email && p.get('email') === '1',
     noveZnovu: nz === 'nove' || nz === 'znovu' ? nz : 'vse',
@@ -168,6 +191,8 @@ export function filtrDoAdresy(
   if (moje && f.moje !== mojeVychozi) p.set('moje', f.moje ? '1' : '0');
   const sv = vybranyVlastnik(f);
   if (sv !== null) p.set('sv', sv.slice(0, VLASTNIK_MAX));
+  const ty = vybranyTyp(f);   // 105
+  if (ty !== null) p.set('typ', ty);
   if (f.ceka) p.set('ceka', '1');
   if (f.email) p.set('email', '1');
   if (f.noveZnovu !== 'vse') p.set('nz', f.noveZnovu);
@@ -179,10 +204,14 @@ export function filtrDoAdresy(
 export function vybranyVlastnik(f: Pick<FiltrZprav, 'vlastnik'>): string | null {
   return typeof f.vlastnik === 'string' && f.vlastnik !== '' ? f.vlastnik : null;
 }
+/** Vybraný typ e-mailu (105), null = všechny typy (i u starého objektu filtru bez klíče typ nebo s pokaženou hodnotou). */
+export function vybranyTyp(f: Partial<Pick<FiltrZprav, 'typ'>>): string | null {
+  return typeof f.typ === 'string' && TYP_VZOR.test(f.typ) ? f.typ : null;
+}
 
 /** Kolik filtrů je zapnutých (hledání se počítá, jen když má aspoň HLEDAT_MIN znaků). */
 export function pocetZapnutych(f: FiltrZprav): number {
-  return [f.superKlienti, f.jenSuper === true, f.moje, vybranyVlastnik(f) !== null, f.ceka, f.email, f.noveZnovu !== 'vse', hledanyText(f) !== null].filter(Boolean).length;
+  return [f.superKlienti, f.jenSuper === true, f.moje, vybranyVlastnik(f) !== null, vybranyTyp(f) !== null, f.ceka, f.email, f.noveZnovu !== 'vse', hledanyText(f) !== null].filter(Boolean).length;
 }
 export function filtrZapnuty(f: FiltrZprav): boolean {
   return pocetZapnutych(f) > 0 || f.hledat !== '';
@@ -224,7 +253,7 @@ export function mnozinyPriznaku(p: ZpravyPriznaky | null | undefined, hledat: st
   };
 }
 
-type Klic = 'superKlienti' | 'jenSuper' | 'moje' | 'vlastnik' | 'ceka' | 'email' | 'nove' | 'znovu' | 'hledat';
+type Klic = 'superKlienti' | 'jenSuper' | 'moje' | 'vlastnik' | 'typ' | 'ceka' | 'email' | 'nove' | 'znovu' | 'hledat';
 
 /** Sedí vlákno na jeden filtr? `null` = nejde rozhodnout (příznaky se ještě načítají nebo nesedí k hledanému textu). */
 function vlaknoSedi(t: ChatThread, k: Klic, f: FiltrZprav, pr: PriznakyMnoziny | null, jeSuperKlient: (kid: number) => boolean): boolean | null {
@@ -234,6 +263,7 @@ function vlaknoSedi(t: ChatThread, k: Klic, f: FiltrZprav, pr: PriznakyMnoziny |
     case 'moje':   // jen Ke schválení (Zprávy filtr nemají a nezapínají)
     case 'vlastnik':
     case 'jenSuper':   // 103: jen Ke schválení
+    case 'typ':        // 105: jen Ke schválení
       return true;
     case 'ceka':
       return pr ? pr.ceka.has(t.id) : null;
@@ -260,6 +290,7 @@ function zapnuteKlice(f: FiltrZprav): Klic[] {
   if (f.jenSuper === true) k.push('jenSuper');
   if (f.moje) k.push('moje');
   if (vybranyVlastnik(f) !== null) k.push('vlastnik');
+  if (vybranyTyp(f) !== null) k.push('typ');
   if (f.ceka) k.push('ceka');
   if (f.email) k.push('email');
   if (f.noveZnovu === 'nove') k.push('nove');
@@ -304,6 +335,8 @@ export interface PoctyFiltru {
   /** jen Ke schválení (103): kolik e-mailů běžných klientů ukáže pilulka „Běžní klienti“ s ostatními zapnutými filtry (tolik jich
    *  je skrytých, dokud je jenSuper zapnutý) */
   bezni?: number;
+  /** jen Ke schválení (105): kolik karet ukáže výběr typu e-mailu (klíč typu) s ostatními zapnutými filtry (bez jiného výběru typu) */
+  typy?: Record<string, number>;
   ceka: number | null;
   email: number | null;
   nove: number | null;
@@ -405,6 +438,60 @@ export function vlastniciNavrhu(polozky: Pick<KeSchvaleniPolozka, 'super_klient'
   return { jmena: [...jmena].sort((a, b) => a.localeCompare(b, 'cs')), bez, dostupne };
 }
 
+/** Typ e-mailu návrhu (105); null = server bez 105 (pole typ chybí). */
+export function navrhTyp(n: Pick<NavrhKeKontrole, 'typ'>): string | null {
+  return typeof n.typ === 'string' && n.typ !== '' ? n.typ : null;
+}
+/** Popis typu e-mailu pro pilulku: klíč, název a vysvětlení do bubliny. */
+export interface TypNavrhu {
+  klic: string;
+  text: string;
+  vysvetleni: string;
+}
+/**
+ * Typy e-mailů (migrace 105, Albert 5. 12. 2026: „the first preview emails or the emails of all the possible stages the email are
+ * for“), stejné klíče a názvy jako server (kontrola_navrh_typ_text), v pořadí fází, ve kterých klientovi píšeme. Typ určí server
+ * při uložení návrhu (db/migration_105_typ_navrhu_schvalit_vse.sql, kontrola_navrh_typ_urci).
+ */
+export const TYPY_NAVRHU: readonly TypNavrhu[] = [
+  { klic: 'prvni_navrh', text: 'První návrh webu',
+    vysvetleni: 'První e-mail s náhledem webu po jeho postavení (i nové poslání návrhu, třeba na opravenou adresu).' },
+  { klic: 'web_na_miru', text: 'Web na míru (SK1)',
+    vysvetleni: 'E-mail klientovi s Web na míru: náhled podle jeho zadání nebo rámec SK1 „Návrh webu a inspirace“.' },
+  { klic: 'jiny_vzhled', text: 'Jiný vzhled', vysvetleni: 'E-mail s jiným vzhledem webu (nový náhled z jiné šablony).' },
+  { klic: 'pripominka', text: 'Připomínka',
+    vysvetleni: 'Připomínka klientovi, který se po návrhu neozval (i domluvené „ozvěte se později“).' },
+  { klic: 'po_odmitnuti', text: 'Po odmítnutí', vysvetleni: 'E-mail po odmítnutí nebo „Nekontaktovat“ v appce.' },
+  { klic: 'odpoved', text: 'Odpověď klientovi', vysvetleni: 'Odpověď na e-mail, který klient poslal.' },
+  { klic: 'pokyn', text: 'Na pokyn týmu',
+    vysvetleni: 'E-mail, o který požádal někdo z týmu: zpráva v appce (Dovolání, vzkaz, poznámka) nebo živá session.' },
+  { klic: 'faktura', text: 'Faktura a platba', vysvetleni: 'Faktura za hotový web a e-maily o platbě.' },
+  { klic: 'ostatni', text: 'Ostatní', vysvetleni: 'Všechno ostatní (třeba odložená zpráva nebo stažení náhledu).' },
+];
+/** Popis typu podle klíče; neznámý typ (novější server) má název ze serveru (typ_text), jinak klíč. */
+export function typPopis(klic: string, textServeru?: string | null): TypNavrhu {
+  const t = TYPY_NAVRHU.find((x) => x.klic === klic);
+  if (t) return t;
+  const text = (textServeru ?? '').trim() || klic;
+  return { klic, text, vysvetleni: text };
+}
+/**
+ * Typy e-mailů na stránce (105): v pořadí TYPY_NAVRHU (neznámý typ ze serveru na konec) a jestli je filtr dostupný: server posílá
+ * typ u každé karty (migrace 105). Bez karet nebo se serverem bez 105 řada „Typ e-mailu“ ani „Schválit vše“ nejsou.
+ */
+export function typyNavrhu(polozky: Pick<KeSchvaleniPolozka, 'navrh'>[]): { typy: TypNavrhu[]; dostupne: boolean } {
+  const nalezene = new Map<string, string | null | undefined>();
+  for (const p of polozky) {
+    const t = navrhTyp(p.navrh);
+    if (t !== null && !nalezene.has(t)) nalezene.set(t, p.navrh.typ_text);
+  }
+  const typy = [
+    ...TYPY_NAVRHU.filter((t) => nalezene.has(t.klic)),
+    ...[...nalezene.entries()].filter(([k]) => !TYPY_NAVRHU.some((t) => t.klic === k)).map(([k, text]) => typPopis(k, text)),
+  ];
+  return { typy, dostupne: polozky.length > 0 && polozky.every((p) => navrhTyp(p.navrh) !== null) };
+}
+
 function navrhSedi(p: KeSchvaleniPolozka, k: Klic, f: FiltrZprav): boolean {
   switch (k) {
     case 'superKlienti':
@@ -414,6 +501,8 @@ function navrhSedi(p: KeSchvaleniPolozka, k: Klic, f: FiltrZprav): boolean {
       return navrhMuj(p);
     case 'vlastnik':
       return navrhVlastnika(p, vybranyVlastnik(f));
+    case 'typ':
+      return navrhTyp(p.navrh) === vybranyTyp(f);
     case 'ceka':
       return navrhCeka(p.navrh);
     case 'email':
@@ -448,11 +537,18 @@ export function poctyNavrhu(polozky: KeSchvaleniPolozka[], f: FiltrZprav): Pocty
   }
   // 103: běžní klienti, které by pilulka „Běžní klienti“ přidala k ostatním zapnutým filtrům (= kolik jich jenSuper teď skrývá)
   const bezni = polozky.filter((p) => p.super_klient === null && klice.every((k) => k === 'jenSuper' || navrhSedi(p, k, f))).length;
+  // 105: počet u typu = karty toho typu s ostatními zapnutými filtry (bez jiného výběru typu)
+  const bezTypu = klice.filter((x) => x !== 'typ');
+  const typy: Record<string, number> = {};
+  for (const t of typyNavrhu(polozky).typy) {
+    typy[t.klic] = polozky.filter((p) => navrhTyp(p.navrh) === t.klic && bezTypu.every((k) => navrhSedi(p, k, f))).length;
+  }
   return {
     superKlienti: n(['superKlienti'], 'superKlienti'),
     moje: n(['moje', 'vlastnik'], 'moje'),
     vlastnici,
     bezni,
+    typy,
     ceka: n(['ceka'], 'ceka'),
     email: null,
     nove: n(['nove', 'znovu'], 'nove'),
@@ -471,6 +567,44 @@ export function skrytoBeznichText(n: number | null | undefined): string {
   return `Skryto ${n} e-mailů běžných klientů. Ukáže je filtr „Běžní klienti“.`;
 }
 
+/* ---------- Ke schválení: „Schválit vše“ (migrace 105) ---------- */
+
+/** Nejvíc návrhů najednou (jako server, kontrola_navrh_schvalit_vse; stránka jich ze serveru dostane nejvýš 200). */
+export const SCHVALIT_VSE_MAX = 200;
+
+/**
+ * Id návrhů, které „Schválit vše“ pošle serveru (migrace 105, Albert 5. 12. 2026: „it approves all the emails he is seeing with that
+ * filter“): jen karty, které stránka s aktivními filtry ukazuje (karty = filtrujNavrhy), a z nich jen ty, které jde schválit: čeká,
+ * přihlášený smí rozhodnout, klient mezitím nenapsal. Skryté karty a návrhy, které přišly po načtení stránky, tu nejsou, takže čekají.
+ */
+export function kSchvaleniVse(karty: Pick<KeSchvaleniPolozka, 'navrh'>[]): number[] {
+  return karty
+    .filter((p) => p.navrh.stav === 'ceka' && p.navrh.smi_rozhodnout === true && p.navrh.zastaraly !== true)
+    .map((p) => p.navrh.id);
+}
+
+/** Tvar podle počtu: 1, 2 až 4, jinak (0 a 5 a víc). */
+function tvar(n: number, jeden: string, dva: string, pet: string): string {
+  return n === 1 ? jeden : n >= 2 && n <= 4 ? dva : pet;
+}
+
+/** Otázka potvrzení „Schválit vše“ s počtem zobrazených e-mailů, které se schválí: „Schválit 12 zobrazených e-mailů?“ */
+export function schvalitVseOtazka(n: number): string {
+  return `Schválit ${n} ${tvar(n, 'zobrazený e-mail', 'zobrazené e-maily', 'zobrazených e-mailů')}?`;
+}
+
+/** Věta po „Schválit vše“: kolik se schválilo a kolik přeskočilo (důvody vypíše stránka pod ní, SchvalitVseVysledek.preskocene). */
+export function schvalitVseVysledekText(v: Pick<SchvalitVseVysledek, 'schvaleno' | 'preskoceno'>): string {
+  const s = Number.isFinite(v.schvaleno) ? v.schvaleno : 0;
+  const p = Number.isFinite(v.preskoceno) ? v.preskoceno : 0;
+  const ok = s <= 0
+    ? 'Nic se neschválilo.'
+    : `${tvar(s, 'Schválen', 'Schváleny', 'Schváleno')} ${s} ${tvar(s, 'e-mail', 'e-maily', 'e-mailů')}, `
+      + `${s === 1 ? 'odejde' : 'odejdou'} při nejbližším běhu automatizace.`;
+  if (p <= 0) return ok;
+  return `${ok} ${tvar(p, 'Přeskočen', 'Přeskočeny', 'Přeskočeno')} ${p} ${tvar(p, 'e-mail', 'e-maily', 'e-mailů')}:`;
+}
+
 /* ---------- texty (tlačítka a vysvětlení v bublině) ---------- */
 
 export const FILTR_TEXTY = {
@@ -481,6 +615,10 @@ export const FILTR_TEXTY = {
   /** 099 večer: „Super klienti: <vlastník>“ */
   vlastnik: 'Super klienti',
   bezVlastnika: 'Bez vlastníka',
+  /** 105: řada pilulek podle typu e-mailu */
+  typ: 'Typ e-mailu',
+  /** 105: tlačítko a potvrzení hromadného schválení */
+  schvalitVse: 'Schválit vše',
   ceka: 'Čeká na vstup',
   email: 'E-mail',
   vse: 'Vše',
@@ -517,4 +655,8 @@ export const FILTR_VYSVETLENI = {
   znovuNavrhy: 'E-mail posílá klientovi něco znovu (třeba odkaz na náhled), je to nová verze vráceného návrhu, nebo už byl připomenutý.',
   hledatZpravy: 'Hledá v předmětu, ve všech zprávách vlákna a ve jménu klienta.',
   hledatNavrhy: 'Hledá v předmětu a textu e-mailu, v adrese a ve jménu klienta.',
+  typ: 'Jen e-maily jednoho typu (podle fáze, ve které klientovi píšeme). Kombinuje se s ostatními filtry; znovu klik typ vypne.',
+  schvalitVse:
+    'Schválí jen e-maily, které teď vidíš s vybranými filtry a které čekají na schválení. E-maily skryté filtrem a ty, které přijdou '
+    + 'mezitím, počkají. Každý odejde při nejbližším běhu automatizace, stejně jako po tlačítku „Schválit a odeslat“ u návrhu.',
 } as const;
