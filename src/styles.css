@@ -7108,3 +7108,19 @@ table.kontakty.kompakt .mlceni-bunka > * {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* migrace 106 (Albert 5. 12. 2026): značka předaného klienta „původně X“ (čí byl, než Volající přišel o přístup); v řádcích
+   seznamů menší, dlouhé jméno se zalomí místo posunu do strany */
+.badge.predani-znacka {
+  font-weight: 700;
+}
+.badge.predani-znacka.compact {
+  font-size: 11.5px;
+  padding: 1px 7px;
+  box-shadow: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.predani-text {
+  font-weight: 700;
+}
