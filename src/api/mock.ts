@@ -415,6 +415,9 @@ const kontakty: Kontakt[] = [
     rating: 'C',
     cena_web: '4 900 Kč',
     last_caller: 'Mikuláš',
+    // migrace 106: klient Honzy (Volající pod Mikulášem), který přišel o přístup; vede ho Mikuláš, značka říká, čí byl
+    puvodni_volajici: 'Honza',
+    predano_at: daysAgo(2),
     first_proposal_at: daysAgo(35),
     last_our_reply_at: daysAgo(15),
   }),
@@ -2072,6 +2075,12 @@ function forViewer(u: MockUser, c: Kontakt): Kontakt {
     smi_upravit: canEdit(u, c.id),
     zamceno: c.lock_by !== null,
   };
+  // app_kontakt_ven (migrace 106, Albert 5. 12. 2026): značku předání (čí klient byl a kdy přešel k super adminovi) nese
+  // řádek jen tomu, kdo to jméno vidí (Albert, super admin, ten Volající sám); jinak oba klíče chybí jako na serveru
+  if (c.puvodni_volajici && maskedName(u, c.puvodni_volajici) !== c.puvodni_volajici) {
+    delete r.puvodni_volajici;
+    delete r.predano_at;
+  }
   // app_kontakt_ven (migrace 045, Albert 20. 10. 2026): kdo nevidí všechny lidi (Volající), dostane jména
   // kolegů v poznámkách jako „jiný volající“, kdo z kolegů dal příznak taky, a u cizího zámku jen zamceno
   if (cizi.length > 0) {

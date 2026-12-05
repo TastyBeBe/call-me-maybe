@@ -42,6 +42,7 @@ import {
   SearchIcon,
 } from '../icons';
 import { WebNaMiruOdznak } from '../components/WebNaMiru';
+import PredaniZnacka from '../components/PredaniZnacka';
 
 const PAGE_SIZE = 50;
 
@@ -487,7 +488,10 @@ export default function AdminPage() {
                   <td role="cell" className="mlci-cell">
                     <MlceniBunka kontakt={r} />
                   </td>
-                  <td role="cell" data-label="volal/a">{jenZaklad(r) ? <Skryto /> : r.last_caller || '—'}</td>
+                  <td role="cell" data-label="volal/a">
+                    {/* migrace 106: u předaného klienta i značka „původně X“ (čí byl, než Volající přišel o přístup) */}
+                    {jenZaklad(r) ? <Skryto /> : <>{r.last_caller || '—'} <PredaniZnacka kontakt={r} compact /></>}
+                  </td>
                   <td role="cell" data-label="web">
                     {r.web ? (
                       <a

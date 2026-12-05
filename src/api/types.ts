@@ -209,6 +209,14 @@ export interface Kontakt {
   cena_web: string | null;
   cena_hosting: string | null;
   last_caller: string | null;
+  /**
+   * Migrace 106 (Albert 5. 12. 2026: „make sure that there's still like the old mark of whose client it initially was“):
+   * klient Volajícího, který přišel o přístup, je pod super adminem nad ním (last_caller); puvodni_volajici říká, čí byl,
+   * predano_at kdy přešel. Server oba klíče pošle jen tomu, kdo to jméno vidí (Albert, super admin, ten Volající sám),
+   * jinak chybí; null = klient se nepředával. Server bez migrace 106 je neposílá (PredaniZnacka pak nic nevykreslí).
+   */
+  puvodni_volajici?: string | null;
+  predano_at?: string | null;
   /** kdo kartu volá; od migrace 045 Volajícímu jen u vlastního zámku (cizí = null, zamceno řekne, že je zamčená) */
   lock_by: number | null;
   lock_at: string | null;

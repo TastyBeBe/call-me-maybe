@@ -1639,6 +1639,27 @@ that specific filter … it approves all the emails he is seeing with that filte
   odpověď, připomínka a první návrh, který přišel po načtení, čekají; „Zpět“ nic; 1280 a 390 px, snímky `ke-schvaleni-typy-1280`,
   `ke-schvaleni-schvalit-vse-potvrzeni-1280`, `ke-schvaleni-schvalit-vse-vysledek-1280` a `ke-schvaleni-typy-390` do `E2E_SNIMKY`).
 
+## Značka předaného klienta „původně X“ (migrace 106, Albert 5. 12. 2026)
+
+Albert (živá session S54): „if anyone expires … Make sure that all of their clients essentially stay marked as they belong to the people
+whom expire, but the clients should then go essentially under the person who was above the person who expired … But make sure that
+there's still like the old mark of whose client it initially was.“
+
+- **Server** (migrace 106 v repozitáři webdomov, `db/migration_106_predani_klientu.sql`): když Volající přijde o přístup (pozastavení
+  pro neaktivitu z migrace 098; ruční vypnutí účtu jen se zapnutým přepínačem `rucni_vypnuti`), DB jeho klienty (`kontakty.last_caller`),
+  čekající naplánované hovory a otevřená označení hned dá super adminovi nad ním (`users.manager_id`, jinak Albertovi) a do kontaktu
+  zapíše `puvodni_volajici` (čí byl) a `predano_at` (kdy). Maska řádku `app_kontakt_ven` oba klíče pošle jen tomu, kdo to jméno vidí
+  (Albert, super admin, ten Volající sám); u cizího kontaktu Volajícího (allowlist 045) ani u kontaktu s cizím jménem ve značce nejsou.
+  Server bez 106 je neposílá. Super admin nevyprší (098 pozastavuje jen Volající).
+- **Appka** (`src/components/PredaniZnacka.tsx`): odznak „původně X“ s nápovědou (čí klient byl a kdy ho převzal super admin);
+  v detailu klienta za „naposledy volal/a“ věta „původně X, předáno D“ (`predaniText`), v seznamu Kontakty ve sloupci Volal/a za
+  jménem super admina, v Moji klienti u jména klienta. Na úzkém displeji zůstane odznak na jednom řádku a zalomí se jméno klienta.
+- **Typ**: `Kontakt.puvodni_volajici` a `Kontakt.predano_at` (volitelné: chybí = nevidí nebo starý server, null = nepředaný).
+- **DEMO**: klient 98 (Chata Bez Zájmu) je předaný od Honzy (Volající pod Mikulášem) Mikulášovi; mock maskuje značku jako server.
+  Test `tests/predani.test.mjs` (odznak a věta, mock po rolích, zapojení na třech místech, styly).
+- Beze změny: filtr Volající v Kontaktech a statistiky jdou dál podle `last_caller` (předaný klient tedy pod super adminem); vybraný
+  Volající v Moji klienti ukáže i klienty, kterým volal (call_log), se značkou.
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the

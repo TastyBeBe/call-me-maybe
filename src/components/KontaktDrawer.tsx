@@ -131,6 +131,7 @@ import { useZobrazenyStav } from '../zobrazeni';
 import { KontrolaOdpovediPanel, NavrhKarta, useKontrola } from './KontrolaOdpovedi';
 import { WebNaMiruOdznak, WebNaMiruPrepinac } from './WebNaMiru';
 import SoukromaPoznamka from './SoukromaPoznamka';
+import { predaniNapoveda, predaniText } from './PredaniZnacka';
 import { navrhProZpravu } from '../kontrola';
 import type { NavrhKeKontrole } from '../api';
 
@@ -968,7 +969,10 @@ export default function KontaktDrawer({
         </p>
         <p className="meta-line">
           {/* migrace 057: změněno = poslední změna jako sloupec Změněno v seznamu (z něj, jinak updated_at) */}
-          naposledy volal/a: {kontakt.last_caller || '—'} · změněno {formatDateTime(zmenenoKdy(kontakt))}
+          naposledy volal/a: {kontakt.last_caller || '—'}
+          {/* migrace 106 (Albert 5. 12. 2026): klient Volajícího bez přístupu, čí byl a kdy přešel k super adminovi */}
+          {predaniText(kontakt) ? <> · <span className="predani-text" title={predaniNapoveda(kontakt) ?? undefined}>{predaniText(kontakt)}</span></> : null}
+          {' '}· změněno {formatDateTime(zmenenoKdy(kontakt))}
         </p>
         {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
           <p className="meta-line">
