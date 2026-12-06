@@ -101,7 +101,8 @@ export function KontrolaOdpovediPanel({ kontrola, kontaktId }: { kontrola: Kontr
           onCancel={() => setPotvrdit(false)}
         >
           {k.cekajici === 1 ? 'Jeden čekající návrh e-mailu se zruší' : `Čekající návrhy e-mailů (${k.cekajici}) se zruší`} a
-          automatizace bude klientovi zase odpovídat sama podle běžných pravidel.
+          automatizace bude klientovi zase odpovídat sama podle běžných pravidel. Sama kontrolu znovu nezapne, dokud ji někdo
+          nezaškrtne.
           {k.pozastaveno && k.stav_pred
             ? ` Pozastavení skončí a stav se vrátí na „${nazevStavu(k.stav_pred)}“, pokud ho mezitím nikdo nezměnil.`
             : ''}

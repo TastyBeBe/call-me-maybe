@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   getApi,
+  type ChatMessage,
   type ChatThread,
   type Kontakt,
   type ThreadDetail,
@@ -32,7 +33,7 @@ import {
   XIcon,
 } from '../icons';
 import { NavrhKarta, useKontrola } from '../components/KontrolaOdpovedi';
-import { navrhProZpravu } from '../kontrola';
+import { navrhProZpravu, SOUHRN_TLACITKO, souhrnOdkaz } from '../kontrola';
 import { KlientJmeno } from '../components/KartaKlienta';
 import FiltryZprav from '../components/FiltryZprav';
 import { useZpozdeneHledani } from '../components/FiltrPanel';
@@ -320,6 +321,25 @@ function ThreadListItem({
 
 /* ---------- pravý panel: chat ---------- */
 
+/**
+ * Tělo zprávy. ⚠ Migrace 107 (Albert 5. 12. 2026 ~23:25: „he should be able to like click on it and view all the emails“): souhrn ke
+ * schválení má místo řádku „Otevřít: /ke-schvaleni?schvaluje=N“ tlačítko na Ke schválení jen s e-maily toho schvalovatele (souhrnOdkaz).
+ */
+function TextZpravy({ m }: { m: ChatMessage }) {
+  const souhrn = souhrnOdkaz(m);
+  if (!souhrn) return <>{m.body}</>;
+  return (
+    <>
+      {souhrn.text}
+      <div className="souhrn-odkaz">
+        <Link className="btn" to={souhrn.odkaz} data-souhrn-odkaz>
+          {SOUHRN_TLACITKO}
+        </Link>
+      </div>
+    </>
+  );
+}
+
 function ThreadView({
   detail,
   loading,
@@ -481,7 +501,7 @@ function ThreadView({
                     }}
                   />
                 ) : (
-                  m.body
+                  <TextZpravy m={m} />
                 )}
               </div>
             </div>

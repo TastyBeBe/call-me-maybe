@@ -182,5 +182,62 @@ over('z2', /navrhProZpravu\(kontrola\.data\?\.navrhy, m\)/.test(zpravy) && /<Nav
 over('z3', /if \(!kontrola\.jaSuper\) return null;/.test(komp) && /isSuperAdmin\(session\.role\)/.test(komp), 'přepínač a načtení jen pro super admina');
 over('z4', /Schválit a odeslat/.test(komp) && /Vrátit s poznámkou/.test(komp) && /Co má agent v e-mailu změnit…/.test(komp), 'karta má tlačítka a pole na poznámku');
 
+// --- souhrn ke schválení (migrace 107, Albert 5. 12. 2026 ~23:25: „he should get only one reminder for all the emails, but he should
+// be able to like click on it and view all the emails … It shouldn't be like thirty messages“) a odškrtnutí, které trvá
+const SOUHRN = 'Ke schválení na tebe čekají 4 e-maily klientům, z toho 1 déle než 2 dny. Nejstarší: Ateliér A, „Re: Web“, čeká od 3. 12. 2026 9:00 (75 h). Klienti zatím nic nedostali.\nOtevřít: /ke-schvaleni?schvaluje=4\nTahle zpráva chodí nejvýš jednou denně, místo připomínky u každého e-mailu zvlášť.';
+const so = K.souhrnOdkaz({ sender_type: 'agent', body: SOUHRN });
+over('ks1', so?.odkaz === '/ke-schvaleni?schvaluje=4' && !so.text.includes('Otevřít:') && so.text.startsWith('Ke schválení na tebe čekají 4 e-maily')
+  && so.text.endsWith('místo připomínky u každého e-mailu zvlášť.'), 'souhrn: řádek „Otevřít: …“ je tlačítko, zbytek textu zůstane', JSON.stringify(so));
+over('ks2', K.souhrnOdkaz({ sender_type: 'admin', body: SOUHRN }) === null && K.souhrnOdkaz({ sender_type: 'agent', body: 'Ahoj' }) === null
+  && K.souhrnOdkaz({ sender_type: 'agent', body: 'x\nOtevřít: /ke-schvaleni?schvaluje=0' }) === null
+  && K.souhrnOdkaz({ sender_type: 'agent', body: 'x\nOtevřít: /ke-schvaleni?schvaluje=4&y=1' }) === null
+  && K.souhrnOdkaz({ sender_type: 'agent', body: 'x\nOtevřít: https://zle.example/ke-schvaleni?schvaluje=4' }) === null,
+  'tlačítko jen ve zprávě agenta a jen s přesným řádkem (žádný cizí odkaz)');
+over('ks3', K.schvalujeZAdresy(new URLSearchParams('schvaluje=4')) === 4 && K.schvalujeZAdresy(new URLSearchParams('schvaluje=0')) === null
+  && K.schvalujeZAdresy(new URLSearchParams('schvaluje=4x')) === null && K.schvalujeZAdresy(new URLSearchParams('bezni=1')) === null,
+  'číslo schvalovatele z adresy jen v přesném tvaru');
+over('ks4', K.schvalujeBanner({ schvaluje: 'Mikuláš', pocet: 4, pocet_stare: 1 })
+  === 'E-maily, které schvaluje Mikuláš: 4 e-maily, z toho 1 déle než 2 dny. Nejstarší napřed; schválit je smí každý super admin.'
+  && K.schvalujeBanner({ schvaluje: 'PavelB', pocet: 2, pocet_stare: 2 }).startsWith('E-maily, které schvaluje PavelB: 2 e-maily, všechny déle než 2 dny.')
+  && K.schvalujeBanner({ schvaluje: 'Albert', pocet: 1, pocet_stare: 1 }).startsWith('E-maily, které schvaluje Albert: 1 e-mail, déle než 2 dny.')
+  && K.schvalujeBanner({ schvaluje: 'Albert', pocet: 5, pocet_stare: 0 }).startsWith('E-maily, které schvaluje Albert: 5 e-mailů. Nejstarší napřed')
+  && K.schvalujeBanner({ schvaluje: 'Albert', pocet: 0, pocet_stare: 0 }) === 'E-maily, které schvaluje Albert: teď nic nečeká.',
+  'věta nad e-maily schvalovatele: počet, tvar slova, déle než 2 dny', K.schvalujeBanner({ schvaluje: 'Mikuláš', pocet: 4, pocet_stare: 1 }));
+over('ks5', K.kontrolaPopis({ kontakt_id: 9, zapnuto: false }).includes('automatizace ji sama znovu nezapne, dokud ji někdo nezaškrtne'),
+  'popis vypnuté kontroly říká, že odškrtnutí trvá');
+over('ks6', t3.messages.some((m) => m.sender_name === 'Kontrola odpovědí' && /^Kontrola odpovědí vypnuta \(Albert, /.test(m.body)
+  && m.body.includes(' Sama se kontrola znovu nezapne, dokud ji někdo nezaškrtne. Automatizace teď klientovi odpovídá sama')),
+  'DEMO: zpráva o vypnutí říká, že se kontrola sama znovu nezapne (jako server 107)');
+const M = 'demo-4-test';
+await mockApi.kontrolaNastav(M, 9, true);
+const n5 = hacek.kontrolaNavrh(9, 'Re: Souhrn', 'Návrh pro souhrn.');
+const j4 = await mockApi.keSchvaleniSchvaluje(A, 4);
+const j1 = await mockApi.keSchvaleniSchvaluje(A, 1);
+over('ks7', j4.schvaluje_id === 4 && j4.schvaluje === 'Mikuláš' && j4.navrhy.some((p) => p.navrh.id === n5 && p.schvaluje === 'Mikuláš' && p.schvaluje_id === 4)
+  && j4.pocet >= 1 && !j1.navrhy.some((p) => p.navrh.id === n5),
+  'DEMO: e-maily schvalovatele Mikuláš (zapnul kontrolu) jsou u něj, ne u Alberta', JSON.stringify([j4.pocet, j4.navrhy.map((p) => p.navrh.id), j1.navrhy.map((p) => p.navrh.id)]));
+over('ks8', /vidí jen super admin/.test(await chyba(() => mockApi.keSchvaleniSchvaluje(P, 4)))
+  && /Schvalovatel id=99999 neexistuje/.test(await chyba(() => mockApi.keSchvaleniSchvaluje(A, 99999))), 'DEMO: Volající nic, neznámý schvalovatel chyba');
+odeslano.length = 0;
+await supabaseApi.keSchvaleniSchvaluje('tok', 4);
+over('ks9', odeslano.length === 1 && odeslano[0].url.endsWith('/rest/v1/rpc/ke_schvaleni_schvaluje')
+  && JSON.stringify(odeslano[0].body) === JSON.stringify({ p_token: 'tok', p_schvaluje: 4 }), 'appka volá ke_schvaleni_schvaluje s tokenem a schvalovatelem',
+  JSON.stringify(odeslano));
+{
+  const puvodni = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{"code":"PGRST202","message":"Could not find the function public.ke_schvaleni_schvaluje"}',
+    { status: 404, headers: { 'Content-Type': 'application/json' } });
+  const e = await chyba(() => supabaseApi.keSchvaleniSchvaluje('tok', 4));
+  globalThis.fetch = puvodni;
+  over('ks10', /potřebují migraci 107/.test(e) && /celé stránce Ke schválení/.test(e), 'server bez 107: srozumitelná věta, ne chyba serveru', e);
+}
+const ksp = cti('src/pages/KeSchvaleniPage.tsx');
+over('ks11', ksp.includes('const schvaluje = schvalujeZAdresy(adresa);') && ksp.includes('setData(await getApi().keSchvaleniSchvaluje(session.token, schvaluje));')
+  && ksp.includes('<Link className="btn" to="/ke-schvaleni" data-cele-ke-schvaleni>') && ksp.includes('const kSchvaleni = kSchvaleniVse(karty);')
+  && ksp.includes("schvaluje {p.schvaluje ?? p.schvalovatel ?? '?'}"),
+  'zapojení: Ke schválení s ?schvaluje=N ukáže e-maily schvalovatele, „Schválit vše“ jen zobrazené, odkaz na celou stránku');
+over('ks12', zpravy.includes('<TextZpravy m={m} />') && zpravy.includes('const souhrn = souhrnOdkaz(m);') && /<Link className="btn" to=\{souhrn\.odkaz\} data-souhrn-odkaz>/.test(zpravy)
+  && komp.includes('Sama kontrolu znovu nezapne, dokud ji někdo'), 'zapojení: Zprávy kreslí tlačítko ze souhrnu, potvrzení vypnutí říká, že odškrtnutí trvá');
+
 console.log(chyby ? `SOME FAILED (${chyby} z ${pocet})` : `ALL OK (${pocet} kontrol)`);
 process.exit(chyby ? 1 : 0);

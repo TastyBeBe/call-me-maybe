@@ -138,6 +138,7 @@ import type {
   KeSchvaleni,
   KeSchvaleniPocet,
   KeSchvaleniPolozka,
+  KeSchvaleniSchvaluje,
   SchvalitVseVysledek,
   SuperKlientDetail,
   SuperKlientFaze,
@@ -1732,6 +1733,13 @@ function kontrolaZprava(threadId: number, body: string): number {
 function kontrolaSmiRozhodnout(user: MockUser, kid: number): boolean {
   void kid;
   return user.role === 'super_admin' && user.active;
+}
+/** Kdo e-mail schvaluje a dostává souhrn (migrace 107, kontrola_schvaluje_id): kdo kontrolu zapnul, když je aktivní super admin,
+ *  jinak Albert (users.id 1). */
+function kontrolaSchvalujeId(kid: number): number {
+  const z = kontrolaZapnuta.get(kid)?.zapnul_id;
+  const u = z === undefined ? undefined : users.find((x) => x.id === z);
+  return u && u.role === 'super_admin' && u.active ? u.id : 1;
 }
 /** Kdo smí vypnout kontrolu (migrace 097, kontrola_smi_vypnout): ten, kdo ji zapnul, Mikuláš, PavelB a Albert (v DEMO podle účtu). */
 function kontrolaSmiVypnout(user: MockUser, kid: number): boolean {
@@ -9317,6 +9325,8 @@ const mockApiZaklad: Api = {
       for (const [tid, ids] of poVlaknech) {
         kontrolaZprava(tid, `Kontrola odpovědí vypnuta (${user.display_name}, ${casPraha(now())}). `
           + (ids.length === 1 ? `Návrh e-mailu #${ids[0]} se neodešle.` : `Návrhy e-mailů ${ids.map((i) => `#${i}`).join(', ')} se neodešlou.`)
+          // ⚠ migrace 107 (Albert 5. 12. 2026: odškrtnutí člověkem trvá): věta jako server (kontrola_odpovedi_prepni, v_trva)
+          + ' Sama se kontrola znovu nezapne, dokud ji někdo nezaškrtne.'
           + ' Automatizace teď klientovi odpovídá sama podle běžných pravidel.');
       }
     }
@@ -9469,6 +9479,46 @@ const mockApiZaklad: Api = {
     // 097: pocet_moje = čekající návrhy výchozího filtru; ⚠ od 099 „Jen moji klienti a mých volajících“ = návrhy s muj
     // ⚠ 103: počty super klientů a běžných klientů zvlášť jako server (keSchvaleniPocty)
     return { ...keSchvaleniPocty(user, ceka), navrhy };
+  },
+
+  // migrace 107 (jako ke_schvaleni_schvaluje, Albert 5. 12. 2026 ~23:25: „he should be able to like click on it and view all the emails“):
+  // jen super admin; čekající návrhy, které schvaluje p_schvaluje (kontrolaSchvalujeId), o kterých přihlášený smí rozhodnout,
+  // nejstarší napřed, nejvýš 200; počty ze všech
+  async keSchvaleniSchvaluje(token: string, schvaluje: number): Promise<KeSchvaleniSchvaluje> {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
+    const s = users.find((x) => x.id === schvaluje);
+    if (!s) fail(`Schvalovatel id=${schvaluje} neexistuje.`);
+    const ceka = navrhyKeKontrole
+      .filter((n) => n.stav === 'ceka' && kontrolaSchvalujeId(n.kontakt_id) === schvaluje && kontrolaSmiRozhodnout(user, n.kontakt_id))
+      .sort((a, b) => String(a.vytvoreno).localeCompare(String(b.vytvoreno)) || a.id - b.id);
+    const navrhy: KeSchvaleniPolozka[] = [];
+    for (const n of ceka.slice(0, 200)) {
+      const c = kontakty.find((x) => x.id === n.kontakt_id);
+      if (!c) continue;
+      const sk = superKlienti.get(n.kontakt_id);
+      const muj = keSchvaleniMuj(user, n.kontakt_id);
+      navrhy.push({
+        navrh: navrhVen(n, true),
+        super_klient: sk ? { chce_nahled: sk.chce_nahled, faze: sk.faze, faze_text: SUPER_FAZE_TEXT[sk.faze],
+                             vlastnik: superVlastnik(n.kontakt_id)?.display_name ?? null, oznacil: sk.oznacil,
+                             volal_prvni: superVolalPrvni(n.kontakt_id) } : null,
+        muj_super_klient: !!sk && muj,
+        muj,
+        schvalovatel: kontrolaZapnuta.get(n.kontakt_id)?.zapnul_jmeno ?? null,
+        schvaluje_id: schvaluje,
+        schvaluje: s.display_name,
+        gmail_thread_id: null,
+        kontakt: forList(user, c),
+      });
+    }
+    const hranice = Date.now() - 48 * 3600e3;
+    return {
+      schvaluje_id: schvaluje, schvaluje: s.display_name, pocet: ceka.length,
+      pocet_stare: ceka.filter((n) => new Date(n.vytvoreno).getTime() <= hranice).length, navrhy,
+    };
   },
 
   async keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet> {

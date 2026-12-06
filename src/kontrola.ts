@@ -104,7 +104,9 @@ export function navrhKoncept(n: NavrhKeKontrole): { odkaz: string | null; veta: 
 /** Řádek pod přepínačem v detailu klienta (od migrace 085 i pozastavení z pokynu; nazevStavu převede klíč stavu na název). */
 export function kontrolaPopis(k: KontrolaOdpovedi, nazevStavu: (s: string) => string = (s) => s): string {
   if (!k.zapnuto) {
-    return 'Když je zapnuto, automatizace tomuhle klientovi nic nepošle sama: každý e-mail připraví a pošle sem ke schválení. Vypne se, jen když ji někdo odškrtne.';
+    // ⚠ Migrace 107 (Albert 5. 12. 2026 ~23:25: „if Mikolas unticks it, then it should last until he ticks it again“): odškrtnutí
+    // člověkem trvá, automatizace (schvalování týmu, brzda architektů) kontrolu sama znovu nezapne; NAHRAZUJE větu bez toho
+    return 'Když je zapnuto, automatizace tomuhle klientovi nic nepošle sama: každý e-mail připraví a pošle sem ke schválení. Vypne se, jen když ji někdo odškrtne, a když ji někdo odškrtne, automatizace ji sama znovu nezapne, dokud ji někdo nezaškrtne.';
   }
   const ceka = k.cekajici === 0 ? 'nic nečeká' : `čeká na schválení: ${k.cekajici}`;
   const zaklad = `Zapnul/a ${k.zapnul ?? '?'} ${casKontroly(k.zapnuto_at)} · ${ceka}. Klientovi nic neodejde bez schválení; sama se nevypne.`;
@@ -121,6 +123,37 @@ export function kontrolaPravo(k: Pick<KontrolaOdpovedi, 'zapnuto' | 'zapnul'>): 
   if (!k.zapnuto) return 'Zapnout ji smí super admin, který tohoto klienta smí upravovat.';
   const jmena = [...new Set([k.zapnul ?? 'ten, kdo ji zapnul', 'Mikuláš', 'PavelB', 'Albert'])];
   return `Vypnout ji smí jen ${jmena.slice(0, -1).join(', ')} nebo ${jmena[jmena.length - 1]}. Schválit a vrátit návrh smí každý super admin.`;
+}
+
+/**
+ * Souhrn ke schválení (migrace 107, Albert 5. 12. 2026 ~23:25: „he should get only one reminder for all the emails, but he should be
+ * able to like click on it and view all the emails, which. Need him and need his approval … It shouldn't be like thirty messages“):
+ * jednou denně zpráva „Kontrola odpovědí“ ve vlákně „Souhrn ke schválení (<jméno>)“, poslední řádky „Otevřít: /ke-schvaleni?schvaluje=N“
+ * a věta, že chodí nejvýš jednou denně. Zprávy z řádku „Otevřít: …“ udělají tlačítko SOUHRN_TLACITKO na stránku Ke schválení jen s
+ * e-maily toho schvalovatele (schvalujeZAdresy). Jen zpráva agenta a jen přesný tvar řádku; jinak null (bublina beze změny).
+ */
+export const SOUHRN_TLACITKO = 'Otevřít e-maily ke schválení';
+export function souhrnOdkaz(m: Pick<ChatMessage, 'sender_type' | 'body'>): { text: string; odkaz: string } | null {
+  if (m.sender_type !== 'agent' || typeof m.body !== 'string') return null;
+  const radky = m.body.split('\n');
+  const i = radky.findIndex((r) => /^Otevřít: \/ke-schvaleni\?schvaluje=[1-9]\d{0,9}$/.test(r.trim()));
+  if (i < 0) return null;
+  return { text: radky.filter((_, j) => j !== i).join('\n').trim(), odkaz: radky[i].trim().slice('Otevřít: '.length) };
+}
+
+/** Číslo schvalovatele z adresy stránky Ke schválení (?schvaluje=N, migrace 107); jiný tvar = null (stránka jako dřív). */
+export function schvalujeZAdresy(p: Pick<URLSearchParams, 'get'>): number | null {
+  const v = p.get('schvaluje');
+  return v !== null && /^[1-9]\d{0,9}$/.test(v) ? Number(v) : null;
+}
+
+/** Věta nad e-maily jednoho schvalovatele (migrace 107): kolik jich schvaluje, kolik déle než 2 dny, kdo je smí schválit. */
+export function schvalujeBanner(d: { schvaluje: string | null; pocet: number; pocet_stare: number }): string {
+  const kdo = d.schvaluje ?? '?';
+  if (!d.pocet) return `E-maily, které schvaluje ${kdo}: teď nic nečeká.`;
+  const slovo = d.pocet === 1 ? 'e-mail' : d.pocet >= 2 && d.pocet <= 4 ? 'e-maily' : 'e-mailů';
+  const stare = d.pocet_stare > 0 ? (d.pocet_stare === d.pocet && d.pocet > 1 ? ', všechny déle než 2 dny' : d.pocet === 1 ? ', déle než 2 dny' : `, z toho ${d.pocet_stare} déle než 2 dny`) : '';
+  return `E-maily, které schvaluje ${kdo}: ${d.pocet} ${slovo}${stare}. Nejstarší napřed; schválit je smí každý super admin.`;
 }
 
 /** Karta návrhu místo bubliny zprávy „KE SCHVÁLENÍ…“ (jen super admin, který dostal návrhy ze serveru). */

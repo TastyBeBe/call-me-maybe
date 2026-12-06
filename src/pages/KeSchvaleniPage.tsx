@@ -34,17 +34,22 @@
  * a tlačítko „Schválit vše (N)“ pro každého super admina: pošle serveru jen id karet, které stránka s filtry ukazuje a které jde
  * schválit (kSchvaleniVse), napřed potvrzení „Schválit N zobrazených e-mailů?“; výsledek řekne, kolik se schválilo a co se přeskočilo
  * a proč. Server bez 105 (bez typu u návrhů) řadu ani tlačítko nemá.
+ * ⚠ Migrace 107 (Albert 5. 12. 2026 ~23:25: „he should get only one reminder for all the emails, but he should be able to like click on
+ * it and view all the emails, which. Need him and need his approval … just make sure that he can view all of them“): odkaz ze souhrnu
+ * ke schválení (/ke-schvaleni?schvaluje=N, schvalujeZAdresy) ukáže jen čekající e-maily, které schvaluje N (ke_schvaleni_schvaluje),
+ * nejstarší napřed, bez filtrů, s větou kolik jich je a „Schválit vše (N)“ jen pro ty zobrazené; odkaz „Celé Ke schválení“ vede
+ * zpátky. Server bez 107 = věta BEZ_107_SCHVALUJE a odkaz na celou stránku. Karta říká „schvaluje“ podle 107, bez něj kdo zapnul.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type Kontakt, type SchvalitVseVysledek } from '../api';
+import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type KeSchvaleniSchvaluje, type Kontakt, type SchvalitVseVysledek } from '../api';
 import { useSession } from '../auth';
 import KontaktDrawer from '../components/KontaktDrawer';
 import { NavrhKarta } from '../components/KontrolaOdpovedi';
 import PrehledPanel from '../components/PrehledPanel';
 import { WebNaMiruOdznak } from '../components/WebNaMiru';
 import { gmailOdkaz } from '../gmail';
-import { casKontroly } from '../kontrola';
+import { casKontroly, schvalujeBanner, schvalujeZAdresy } from '../kontrola';
 import { poradiKaret, vlastnikRadek } from '../superKlient';
 import { ConfirmModal, ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
@@ -56,6 +61,123 @@ import {
 } from '../zpravyFiltr';
 
 export default function KeSchvaleniPage() {
+  // ⚠ Migrace 107: ?schvaluje=N (odkaz ze souhrnu ke schválení) = jen e-maily toho schvalovatele, jinak celá stránka jako dřív
+  const [adresa] = useSearchParams();
+  const schvaluje = schvalujeZAdresy(adresa);
+  return schvaluje !== null ? <KeSchvaleniJeden key={schvaluje} schvaluje={schvaluje} /> : <KeSchvaleniVse />;
+}
+
+/** Ke schválení jen s e-maily jednoho schvalovatele (migrace 107): bez filtrů, nejstarší napřed, „Schválit vše“ jen pro zobrazené. */
+function KeSchvaleniJeden({ schvaluje }: { schvaluje: number }) {
+  const session = useSession();
+  const [data, setData] = useState<KeSchvaleniSchvaluje | null>(null);
+  const [chyba, setChyba] = useState('');
+  const [profil, setProfil] = useState<Kontakt | null>(null);
+  const [potvrdit, setPotvrdit] = useState<number[] | null>(null);
+  const [hromadne, setHromadne] = useState(false);
+  const [vysledek, setVysledek] = useState<SchvalitVseVysledek | null>(null);
+  const nacti = useCallback(async () => {
+    try {
+      setData(await getApi().keSchvaleniSchvaluje(session.token, schvaluje));
+      setChyba('');
+    } catch (e) {
+      setChyba(errMsg(e));
+    }
+  }, [session.token, schvaluje]);
+  useEffect(() => {
+    void nacti();
+  }, [nacti]);
+  const karty = data ? data.navrhy : [];
+  const kSchvaleni = kSchvaleniVse(karty);
+  const schvalVse = async (ids: number[]) => {
+    setHromadne(true);
+    try {
+      setVysledek(await getApi().navrhySchvalitVse(session.token, ids));
+      setChyba('');
+    } catch (e) {
+      setVysledek(null);
+      setChyba(errMsg(e));
+    } finally {
+      setHromadne(false);
+      setPotvrdit(null);
+      void nacti();
+    }
+  };
+  return (
+    <div className="page ke-schvaleni" data-schvaluje={schvaluje}>
+      <h1>Ke schválení</h1>
+      {data && <p className="muted" data-schvaluje-veta>{schvalujeBanner(data)}</p>}
+      {data && data.navrhy.length < data.pocet && (
+        <p className="muted">Ukázáno nejstarších {data.navrhy.length}; další se ukážou, až se tyhle vyřídí.</p>
+      )}
+      <p>
+        <Link className="btn" to="/ke-schvaleni" data-cele-ke-schvaleni>
+          Celé Ke schválení
+        </Link>
+      </p>
+      {data && kSchvaleni.length > 0 && (
+        <div className="ke-schvaleni-hromadne" data-schvalit-vse>
+          <button
+            type="button"
+            className="pill-btn go"
+            disabled={hromadne || kSchvaleni.length > SCHVALIT_VSE_MAX}
+            title={FILTR_VYSVETLENI.schvalitVse}
+            onClick={() => {
+              setVysledek(null);
+              setPotvrdit(kSchvaleni);
+            }}
+          >
+            {FILTR_TEXTY.schvalitVse} ({kSchvaleni.length})
+          </button>
+          <span className="muted">Schválí jen e-maily, které teď vidíš na téhle stránce.</span>
+        </div>
+      )}
+      {vysledek && (
+        <div className="ke-schvaleni-vysledek" data-schvalit-vse-vysledek aria-live="polite">
+          {schvalitVseVysledekText(vysledek)}
+          {vysledek.preskocene.length > 0 && (
+            <ul>
+              {vysledek.preskocene.map((x) => (
+                <li key={x.id}>
+                  #{x.id}: {x.duvod}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {potvrdit && (
+        <ConfirmModal
+          title={schvalitVseOtazka(potvrdit.length)}
+          confirmLabel={FILTR_TEXTY.schvalitVse}
+          confirmClass="go"
+          busy={hromadne}
+          onCancel={() => setPotvrdit(null)}
+          onConfirm={() => void schvalVse(potvrdit)}
+        >
+          <p>{FILTR_VYSVETLENI.schvalitVse}</p>
+        </ConfirmModal>
+      )}
+      <ErrorBox>{chyba}</ErrorBox>
+      {!data && !chyba && <p className="muted">Načítám…</p>}
+      {karty.map((p) => (
+        <Karta key={p.navrh.id} p={p} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
+      ))}
+      {profil && (
+        <KontaktDrawer
+          kontakt={profil}
+          onSaved={(k) => setProfil(k)}
+          onClose={() => {
+            setProfil(null);
+            void nacti();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function KeSchvaleniVse() {
   const session = useSession();
   const [data, setData] = useState<KeSchvaleni | null>(null);
   const [chyba, setChyba] = useState('');
@@ -219,7 +341,7 @@ function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () =>
         </strong>{' '}
         {p.kontakt.segment && <span className="muted">{p.kontakt.segment}</span>} <WebNaMiruOdznak kontaktId={p.kontakt.id} />
         <div className="muted ke-schvaleni-meta">
-          {p.super_klient ? `${p.super_klient.faze_text}; ` : ''}schvaluje {p.schvalovatel ?? '?'}; čeká od {casKontroly(p.navrh.vytvoreno)}
+          {p.super_klient ? `${p.super_klient.faze_text}; ` : ''}schvaluje {p.schvaluje ?? p.schvalovatel ?? '?'}; čeká od {casKontroly(p.navrh.vytvoreno)}
         </div>
         {vlastnik && (
           <div className="muted ke-schvaleni-vlastnik" data-super-vlastnik>
