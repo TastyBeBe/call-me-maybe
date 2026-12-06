@@ -656,8 +656,24 @@ export interface KeSchvaleniPolozka {
    *  vlastní (kdo ho označil), nebo obyčejný klient, kterému volal on nebo jeho Volající (bez volajícího Albert); server bez 099 pole nemá */
   muj?: boolean;
   schvalovatel: string | null;
+  /** migrace 107: kdo e-mail schvaluje a dostává souhrn (kontrola_schvaluje_id: kdo kontrolu zapnul, když je aktivní super admin,
+   *  jinak Albert); jen ve výsledku keSchvaleniSchvaluje, seznam Ke schválení je nemá */
+  schvaluje_id?: number | null;
+  schvaluje?: string | null;
   gmail_thread_id: string | null;
   kontakt: Kontakt;
+}
+/**
+ * Ke schválení jen pro jednoho schvalovatele (ke_schvaleni_schvaluje, migrace 107, Albert 5. 12. 2026 ~23:25: „he should be able to
+ * like click on it and view all the emails, which. Need him and need his approval“): odkaz ze souhrnu ke schválení. Čekající návrhy,
+ * které schvaluje schvaluje_id, nejstarší napřed (nejvýš 200); pocet a pocet_stare (déle než 48 h) počítají všechny.
+ */
+export interface KeSchvaleniSchvaluje {
+  schvaluje_id: number;
+  schvaluje: string | null;
+  pocet: number;
+  pocet_stare: number;
+  navrhy: KeSchvaleniPolozka[];
 }
 export interface KeSchvaleni {
   pocet_ceka: number;
@@ -2439,6 +2455,9 @@ export interface Api {
   superKlientNastav(token: string, kontaktId: number, zapnout: boolean, chceNahled: boolean | null): Promise<SuperKlientDetail>;
   /** Stránka Ke schválení: návrhy e-mailů, o kterých super admin smí rozhodnout, super klienti napřed (jen super admin). */
   keSchvaleni(token: string): Promise<KeSchvaleni>;
+  /** Ke schválení jen s e-maily jednoho schvalovatele (odkaz ze souhrnu, migrace 107; jen super admin). Server bez 107 = chyba
+   *  BEZ_107_SCHVALUJE. */
+  keSchvaleniSchvaluje(token: string, schvaluje: number): Promise<KeSchvaleniSchvaluje>;
   /** Jen počet čekajících návrhů (horní lišta; super admin) */
   keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet>;
   /** Odznaky Web na míru do seznamů: super admin všechny, Volající jen svoje. */

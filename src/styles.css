@@ -7013,6 +7013,11 @@ table.kontakty.kompakt .mlceni-bunka > * {
   text-align: center;
   line-height: 1.25;
 }
+/* migrace 107: tlačítko ze souhrnu ke schválení ve Zprávách */
+.souhrn-odkaz {
+  margin-top: 8px;
+  white-space: normal;
+}
 .ke-schvaleni-hromadne {
   display: flex;
   flex-wrap: wrap;

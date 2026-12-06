@@ -64,6 +64,7 @@ import type {
   NavrhKeKontrole,
   KeSchvaleni,
   KeSchvaleniPocet,
+  KeSchvaleniSchvaluje,
   SchvalitVseVysledek,
   SuperKlientDetail,
   SuperKlientOdznak,
@@ -207,6 +208,12 @@ export const BEZ_092_POZNAMKY = 'Soukromé poznámky potřebují migraci 092. Se
  */
 export const BEZ_105_SCHVALIT_VSE =
   'Hromadné schválení potřebuje migraci 105. Server ji zatím nemá; e-maily schvaluj jednotlivě tlačítkem u každého návrhu.';
+/**
+ * Migrace 107 (Albert 5. 12. 2026: jeden souhrn ke schválení s odkazem na e-maily schvalovatele): stránka Ke schválení s ?schvaluje=N
+ * proti serveru bez 107 (PGRST202). Stránka pod větou nabídne celé Ke schválení.
+ */
+export const BEZ_107_SCHVALUJE =
+  'E-maily jednoho schvalovatele potřebují migraci 107. Server ji zatím nemá; všechny e-maily ke schválení jsou na celé stránce Ke schválení.';
 /** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
 async function prehled087<T>(volani: Promise<T>): Promise<T> {
   try {
@@ -795,6 +802,16 @@ export const supabaseApi: Api = {
 
   async keSchvaleni(token: string) {
     return rpc<KeSchvaleni>('ke_schvaleni_seznam', { p_token: token });
+  },
+
+  // migrace 107 (Albert 5. 12. 2026 ~23:25): odkaz ze souhrnu ke schválení, jen e-maily jednoho schvalovatele; server bez 107 = BEZ_107_SCHVALUJE
+  async keSchvaleniSchvaluje(token: string, schvaluje: number) {
+    try {
+      return await rpc<KeSchvaleniSchvaluje>('ke_schvaleni_schvaluje', { p_token: token, p_schvaluje: schvaluje });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_107_SCHVALUJE);
+      throw e;
+    }
   },
 
   // jen počet pro pilulku (oprava 28. 11. 2026): horní lišta netahá celé návrhy; server bez ní (PGRST202) = 0
