@@ -1388,7 +1388,11 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
   `src/filtrWebu.ts`). Zaškrtnuté pošle `next_contact` navíc `p_jen_s_webem: true` (server vynechá kontakty bez vlastního webu
   kromě vlastní karty a vlastního naplánovaného hovoru), odškrtnuté přesně dřívější tělo. Přepnutí bez karty hned načte další,
   karta na obrazovce zůstává (filtr platí od dalšího kontaktu); prázdná fronta se zaškrtnutým filtrem řekne, že odškrtnutí dá
-  i kontakty bez webu. Server bez 110 se zaškrtnutým filtrem = hláška `BEZ_110_FILTR` (nikdy tiše bez filtru). DEMO zrcadlí
+  i kontakty bez webu (⚠ od 7. 12. 2026 večer, S54, dodělávka po 110: místo „Fronta je prázdná! … Dej si kafe“, „Architekti jsou
+  obvolaní“ a „Fronta je prázdná.“ ve všech segmentech nadpis „Kontakty s webem jsou obvolané.“ a rada „Odškrtni nahoře „Jen
+  kontakty s webem“ a dostaneš i chaty / architekty / firmy bez webu.“, `prazdnaFrontaSFiltrem` v `src/filtrWebu.ts`; nika, která
+  neběží, a odškrtnutý filtr mají dosavadní texty; test bloky E a F, e2e FW2 a FWP; NAHRAZUJE dodatečnou větu „Zapnutý filtr …
+  nedává kontakty bez webu“ pod dosavadním nadpisem). Server bez 110 se zaškrtnutým filtrem = hláška `BEZ_110_FILTR` (nikdy tiše bez filtru). DEMO zrcadlí
   server (`kontaktMaVlastniWeb` v `src/api/mock.ts`), test `tests/filtrwebu.test.mjs` (tabulka testu 110b), e2e blok FW;
   ostatní scénáře e2e volají s odškrtnutým filtrem (`novaStranka`), ať měří frontu jako dřív.
 - Karta architekta: jméno (jinak studio), studio, telefon, e-mail, město, web a „obrat“

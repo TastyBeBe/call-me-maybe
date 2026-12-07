@@ -59,6 +59,9 @@
 // trades“): blok FW (filtr „Jen kontakty s webem“ ve volání: výchozí zaškrtnutý, příznak pro next_contact, věta u prázdné fronty,
 // odškrtnutí dá kontakt bez webu, volba každého člověka zvlášť a po znovunačtení, chaty, 390 px, snímky do E2E_SNIMKY). Ostatní
 // bloky volají s odškrtnutým filtrem (novaStranka), ať měří frontu jako před 110.
+// S54, dodělávka po 110 (7. 12. 2026): blok FWP (prázdná fronta se zaškrtnutým filtrem na chatách a u architektů: „Kontakty s webem
+// jsou obvolané.“ a rada filtr odškrtnout, odškrtnutí dá kontakt bez webu; s odškrtnutým filtrem dosavadní „Fronta je prázdná!“
+// a „Architekti jsou obvolaní.“).
 
 import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
@@ -6910,7 +6913,8 @@ await blok050('WA hodnocení webu architekta', async () => {
 // Albert 7. 12. 2026: „when anyone is calling, add a filter, which by default stops giving you contacts which don't have websites.
 // And essentially, when you're calling, you can untick this filter, but. By default, this filter should be turned on“. Blok běží
 // bez odškrtnutí z harnessu (filtrWebu: true): zaškrtnutý filtr u člověka bez uložené volby a příznak pro next_contact, prázdná
-// fronta jen kvůli filtru to řekne, odškrtnutí bez karty hned dá firmu bez webu, změna u karty na obrazovce kartu nechá, volba se
+// fronta jen kvůli filtru to řekne („Kontakty s webem jsou obvolané.“ a rada filtr odškrtnout, ne „Fronta je prázdná.“; S54,
+// dodělávka po 110, 7. 12. 2026), odškrtnutí bez karty hned dá firmu bez webu, změna u karty na obrazovce kartu nechá, volba se
 // uloží jen tomu člověku (reload ji drží, kolega ve stejném prohlížeči má výchozí zaškrtnutý), filtr platí i na chatách, 390 px
 // bez posouvání do strany. Pravidla „má vlastní web“ měří tests/filtrwebu.test.mjs (tabulka testu 110b), server test 110.
 // E2E_SNIMKY=/složka uloží snímky prázdné fronty a karty.
@@ -6934,9 +6938,10 @@ await blok050('FW filtr jen s webem', async () => {
     && (await ulozeno(UID.petra)) === null && n1?.args?.[0] === 'autoservis' && n1?.args?.[1] === true,
     'bez uložené volby je filtr zaškrtnutý a next_contact dostane příznak', JSON.stringify({ args: n1?.args, ulozeno: await ulozeno(UID.petra) }));
   const prazdna = txt(await page.locator('.empty-state').innerText().catch(() => ''));
-  over('FW2', (await kartaId(page)) === null && prazdna.includes('Fronta je prázdná.')
-    && prazdna.includes('Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu. Když ho nahoře odškrtneš, dostaneš i je.'),
-    'prázdná fronta se zapnutým filtrem řekne, že kontakty bez webu nedává', prazdna.slice(0, 300));
+  over('FW2', (await kartaId(page)) === null && prazdna.includes('Kontakty s webem jsou obvolané.')
+    && prazdna.includes('V oboru autoservisy teď nikdo s webem k volání není. Odškrtni nahoře „Jen kontakty s webem“ a dostaneš i firmy bez webu.')
+    && !prazdna.includes('Fronta je prázdná.') && (await page.locator('.empty-state .filtr-webu-prazdno').count()) === 1,
+    'prázdná fronta niky se zapnutým filtrem řekne, že došly kontakty s webem, a poradí filtr odškrtnout', prazdna.slice(0, 300));
   await snimek(page, 'filtr-webu-prazdna-1280');
   // odškrtnutí bez karty: hned další kontakt s novou volbou, volba se uloží
   await filtr.uncheck();
@@ -6986,6 +6991,69 @@ await blok050('FW filtr jen s webem', async () => {
     'telefon (390 px): filtr se vejde na řádek, bez posouvání do strany', JSON.stringify({ sirka, box }));
   await snimek(page, 'filtr-webu-karta-390');
   await ctx.close();
+});
+
+/* ============ FWP) prázdná fronta se zaškrtnutým filtrem na chatách a u architektů (S54, dodělávka po 110) ============ */
+// S54 7. 12. 2026 večer: se zaškrtnutým filtrem a prázdnou frontou psala appka „Fronta je prázdná! … Dej si kafe“ nebo „Architekti
+// jsou obvolaní“, ačkoli tisíce kontaktů bez webu čekají. Teď „Kontakty s webem jsou obvolané.“ a rada filtr odškrtnout (chaty,
+// architekti; nika v bloku FW), odškrtnutí hned dá kontakt bez webu; s odškrtnutým filtrem a prázdnou frontou dosavadní texty.
+// Honza: Petra má na chatě naplánovaný hovor, jehož čas nastal (průchod 0b ho dá i se zaškrtnutým filtrem).
+await blok050('FWP prázdná fronta s filtrem', async () => {
+  const RADA = 'Odškrtni nahoře „Jen kontakty s webem“ a dostaneš i';
+  const { ctx, page } = await novaStranka('honza', { filtrWebu: true, ls: { volacka_segment: 'chata' } });
+  const filtr = page.locator('label.filtr-webu input[type="checkbox"]');
+  const prazdnaText = async () => txt(await page.locator('.empty-state').innerText().catch(() => ''));
+  // ve frontě segmentu nechá jen kontakty bez vlastního webu
+  const nechBezWebu = async (seg) => {
+    const ids = (await stav(page)).kontakty.filter((k) => k.segment === seg && ['nekontaktovano', 'nedovolano'].includes(k.status) && !sWebemFW(k)).map((k) => k.id);
+    await page.evaluate(([s, n]) => globalThis.__volackaDemoTest.vyprazdniNiku(s, n), [seg, ids]);
+    return ids;
+  };
+  const chatyBez = await nechBezWebu('chata');
+  await jdi(page, '#/call', 600);
+  const p1 = await prazdnaText();
+  over('FWP1', chatyBez.length > 0 && (await filtr.isChecked()) && (await kartaId(page)) === null && p1.includes('Kontakty s webem jsou obvolané.')
+    && p1.includes(`Teď není žádná chata s webem k obvolání. ${RADA} chaty bez webu.`) && !p1.includes('Fronta je prázdná!') && !p1.includes('Dej si kafe'),
+    'chaty se zaškrtnutým filtrem: došly kontakty s webem, rada filtr odškrtnout (ne „Fronta je prázdná!“)', JSON.stringify({ chatyBez: chatyBez.length, p1: p1.slice(0, 300) }));
+  await snimek(page, 'filtr-webu-prazdne-chaty-1280');
+  await filtr.uncheck();
+  await klid(page, 500);
+  over('FWP2', chatyBez.includes(await kartaId(page)) && (await page.locator('.empty-state').count()) === 0,
+    'odškrtnutí hned dá chatu bez webu', JSON.stringify({ karta: await kartaId(page) }));
+  // architekti: filtr zase zaškrtnutý (karta chaty zůstává), přepnutí na architekty s frontou jen bez webu
+  await filtr.check();
+  await klid(page, 300);
+  const archBez = await nechBezWebu('architekt');
+  await prepinac(page, 'architekt').click();
+  await klid(page, 600);
+  const p3 = await prazdnaText();
+  over('FWP3', archBez.length > 0 && (await filtr.isChecked()) && (await kartaId(page)) === null && p3.includes('Kontakty s webem jsou obvolané.')
+    && p3.includes(`Teď není žádný architekt s webem k obvolání: buď jsou obvolaní, nebo je má kolega rozdělané (zámek platí 2 hodiny). ${RADA} architekty bez webu.`)
+    && !p3.includes('Architekti jsou obvolaní.') && (await page.locator('.empty-state .filtr-webu-prazdno').count()) === 1,
+    'architekti se zaškrtnutým filtrem: došli architekti s webem, rada filtr odškrtnout (ne „Architekti jsou obvolaní.“)', JSON.stringify({ archBez: archBez.length, p3: p3.slice(0, 300) }));
+  await filtr.uncheck();
+  await klid(page, 500);
+  over('FWP4', archBez.includes(await kartaId(page)), 'odškrtnutí hned dá architekta bez webu', JSON.stringify({ karta: await kartaId(page) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await filtr.check();
+  await klid(page, 300);
+  await ctx.close();
+  // odškrtnutý filtr (harness) a celá fronta prázdná: dosavadní texty, žádná věta o filtru
+  const v = await novaStranka('honza', { ls: { volacka_segment: 'chata' } });
+  await v.page.evaluate(() => { globalThis.__volackaDemoTest.vyprazdniNiku('chata', []); globalThis.__volackaDemoTest.vyprazdniNiku('architekt', []); });
+  await jdi(v.page, '#/call', 600);
+  const p5 = txt(await v.page.locator('.empty-state').innerText().catch(() => ''));
+  over('FWP5', !(await v.page.locator('label.filtr-webu input[type="checkbox"]').isChecked()) && p5.includes('Fronta je prázdná!')
+    && p5.includes('Žádný kontakt k obvolání. Dej si kafe, nebo mrkni na svoje statistiky.') && !p5.includes('Kontakty s webem')
+    && (await v.page.locator('.filtr-webu-prazdno').count()) === 0,
+    'chaty s odškrtnutým filtrem a prázdnou frontou: dosavadní „Fronta je prázdná!“ bez věty o filtru', p5.slice(0, 300));
+  await prepinac(v.page, 'architekt').click();
+  await klid(v.page, 600);
+  const p6 = txt(await v.page.locator('.empty-state').innerText().catch(() => ''));
+  over('FWP6', p6.includes('Architekti jsou obvolaní.') && p6.includes('Teď není žádný architekt k obvolání.') && !p6.includes('Kontakty s webem')
+    && (await v.page.locator('.filtr-webu-prazdno').count()) === 0,
+    'architekti s odškrtnutým filtrem a prázdnou frontou: dosavadní „Architekti jsou obvolaní.“', p6.slice(0, 300));
+  await v.ctx.close();
 });
 
 await browser.close();
