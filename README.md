@@ -1382,6 +1382,15 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
   nenajdou; 1. 12. 2026, e2e ZV a LP3a). Scénář e2e V4 (přepnutí s rozdělanou kartou) přepínač vypne háčkem
   `__volackaDemoTest.frontaPodleWebu('architekt', false)` (jen DEMO), ať po přepnutí přijde čerstvý architekt bez webu jako
   před 101 a V4p (tlačítka výsledku na 1280×900 bez posouvání) neměří náhodou jednu ze tří karet.
+- ⚠ Od migrace 110 (Albert 7. 12. 2026: „when anyone is calling, add a filter, which by default stops giving you contacts which
+  don't have websites … you can untick this filter“) má volání pod přepínačem „Koho voláš“ zaškrtávátko „Jen kontakty s webem“
+  pro všechny segmenty, výchozí zaškrtnuté, volba každého přihlášeného zvlášť v localStorage (`volacka_jen_s_webem_<id>`,
+  `src/filtrWebu.ts`). Zaškrtnuté pošle `next_contact` navíc `p_jen_s_webem: true` (server vynechá kontakty bez vlastního webu
+  kromě vlastní karty a vlastního naplánovaného hovoru), odškrtnuté přesně dřívější tělo. Přepnutí bez karty hned načte další,
+  karta na obrazovce zůstává (filtr platí od dalšího kontaktu); prázdná fronta se zaškrtnutým filtrem řekne, že odškrtnutí dá
+  i kontakty bez webu. Server bez 110 se zaškrtnutým filtrem = hláška `BEZ_110_FILTR` (nikdy tiše bez filtru). DEMO zrcadlí
+  server (`kontaktMaVlastniWeb` v `src/api/mock.ts`), test `tests/filtrwebu.test.mjs` (tabulka testu 110b), e2e blok FW;
+  ostatní scénáře e2e volají s odškrtnutým filtrem (`novaStranka`), ať měří frontu jako dřív.
 - Karta architekta: jméno (jinak studio), studio, telefon, e-mail, město, web a „obrat“
   (⚠ odkud máme číslo už ne: migrace 043, Albert 19. 10. 2026). IČO architekta volající nevidí (Albert 3. 10. 2026, migrace 037; ⚠ od 042
   role `caller` není a Volající = `admin` IČO vidí, viz níž):

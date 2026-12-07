@@ -2302,8 +2302,11 @@ export interface Api {
   /**
    * Další kontakt z fronty volání v daném segmentu (migrace 028). Server bez segmentu vrací
    * chaty (výchozí 'chata'), na neznámou hodnotu hází chybu.
+   * Od migrace 110 (Albert 7. 12. 2026, filtr „Jen kontakty s webem“): `jenSWebem` = true nedá kontakt bez vlastního webu
+   * (průchody 0c, 1 a 2; vlastní zamčená karta a vlastní naplánovaný hovor přijdou i bez webu). Výchozí false = fronta
+   * přesně jako před 110 (jako výchozí hodnota serveru); appka posílá volbu filtru z volání (src/filtrWebu.ts).
    */
-  nextContact(token: string, segment: Segment): Promise<Kontakt | null>;
+  nextContact(token: string, segment: Segment, jenSWebem?: boolean): Promise<Kontakt | null>;
   /**
    * Registr nik pro přepínač „Koho voláš“ (app_obor_niky, migrace 064). Server bez migrace 064 funkci nemá: appka pak
    * dostane prázdný seznam a vypadá jako dřív (jen chaty a architekti).

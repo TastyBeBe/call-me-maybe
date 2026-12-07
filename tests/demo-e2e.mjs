@@ -55,6 +55,10 @@
 // „Schválit N zobrazených e-mailů?“: schválí jen dva zobrazené první návrhy, odpověď, připomínka a první návrh, který přišel po
 // načtení stránky, čekají; „Zpět“ nic neschválí; „Zrušit filtry“ typ vypne; Mikuláš řadu i tlačítko má taky; 1280 a 390 px, snímky
 // do E2E_SNIMKY).
+// Migrace 110 (Albert 7. 12. 2026: „By default, this filter should be turned on, for all the cottages, architects, and all the
+// trades“): blok FW (filtr „Jen kontakty s webem“ ve volání: výchozí zaškrtnutý, příznak pro next_contact, věta u prázdné fronty,
+// odškrtnutí dá kontakt bez webu, volba každého člověka zvlášť a po znovunačtení, chaty, 390 px, snímky do E2E_SNIMKY). Ostatní
+// bloky volají s odškrtnutým filtrem (novaStranka), ať měří frontu jako před 110.
 
 import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
@@ -145,7 +149,7 @@ const chybyStranky = [];
 const UID = { admin: 1, petra: 2, honza: 3, mikulas: 4, eva: 5 };
 const HESLO = { admin: 'admin', petra: 'volam', honza: 'volam', mikulas: 'mikulas', eva: 'eva' };
 
-async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = false } = {}) {
+async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = false, filtrWebu = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: sirka, height: vyska } });
   // hodiny: falešné hodiny prohlížeče (Playwright clock) PŘED načtením appky; čas běží dál sám, test ho posune clock.runFor
   // (Přehled vedení úkol 12: tep časovače práce každých 60 s, blok T12)
@@ -153,14 +157,23 @@ async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = f
   if (hodiny) await ctx.clock.install({ time: Date.now() });
   else await ctx.addInitScript(hodinyProStranku(POSUN_MS));
   // ls: další klíče localStorage před načtením appky (migrace 064: volacka_demo_obory zapne ukázkové niky, blok OB)
-  await ctx.addInitScript((dalsi) => {
+  // ⚠ Od migrace 110 (Albert 7. 12. 2026): filtr „Jen kontakty s webem“ je u člověka bez uložené volby zapnutý. Scénáře psané
+  // před 110 měří frontu jako dřív (bez filtru): harness každému ukázkovému člověku volbu odškrtne (volacka_jen_s_webem_<uid> = '0',
+  // jen když tam ještě žádná není, takže reload volbu z testu nepřepíše). filtrWebu: true nechá výchozí stav appky (blok FW).
+  // Klíč z ls má přednost.
+  await ctx.addInitScript(({ dalsi, bezFiltru }) => {
     localStorage.setItem('volacka_supabase_url', ' ');
     localStorage.setItem('volacka_sfx_enabled', '0');
     localStorage.setItem('volacka_music_enabled', '0');
     localStorage.setItem('volacka_pig_enabled', '0');
+    if (bezFiltru) {
+      for (let uid = 1; uid <= 40; uid += 1) {
+        if (localStorage.getItem(`volacka_jen_s_webem_${uid}`) === null) localStorage.setItem(`volacka_jen_s_webem_${uid}`, '0');
+      }
+    }
     for (const [k, v] of Object.entries(dalsi)) localStorage.setItem(k, v);
     globalThis.__volackaDemoTest = { volani: [], zpozdeni: () => 0 };
-  }, ls);
+  }, { dalsi: ls, bezFiltru: !filtrWebu });
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
     if (u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:')) return route.continue();
@@ -6890,6 +6903,88 @@ await blok050('WA hodnocení webu architekta', async () => {
   await d2.locator('.jejich-web').scrollIntoViewIfNeeded().catch(() => undefined);
   over('WA7', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'detail architekta na telefonu bez posouvání do strany');
   await snimek(page, 'web-architekta-detail-390');
+  await ctx.close();
+});
+
+/* ============ FW) filtr „Jen kontakty s webem“ (migrace 110) ============ */
+// Albert 7. 12. 2026: „when anyone is calling, add a filter, which by default stops giving you contacts which don't have websites.
+// And essentially, when you're calling, you can untick this filter, but. By default, this filter should be turned on“. Blok běží
+// bez odškrtnutí z harnessu (filtrWebu: true): zaškrtnutý filtr u člověka bez uložené volby a příznak pro next_contact, prázdná
+// fronta jen kvůli filtru to řekne, odškrtnutí bez karty hned dá firmu bez webu, změna u karty na obrazovce kartu nechá, volba se
+// uloží jen tomu člověku (reload ji drží, kolega ve stejném prohlížeči má výchozí zaškrtnutý), filtr platí i na chatách, 390 px
+// bez posouvání do strany. Pravidla „má vlastní web“ měří tests/filtrwebu.test.mjs (tabulka testu 110b), server test 110.
+// E2E_SNIMKY=/složka uloží snímky prázdné fronty a karty.
+const sWebemFW = (k) => !!k && (/\S\.\S/.test(k.web ?? '') || ['má web', 'ma web', 'ano'].includes((k.ma_web ?? '').trim().toLowerCase()))
+  && !['zadny', 'jen_socialni', 'katalog', 'jiny_web', 'zaparkovany'].includes(k.web_stav ?? '');
+await blok050('FW filtr jen s webem', async () => {
+  const { ctx, page } = await novaStranka('petra', { filtrWebu: true, ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'autoservis' } });
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
+  const filtr = page.locator('label.filtr-webu input[type="checkbox"]');
+  const ulozeno = (uid) => page.evaluate((k) => localStorage.getItem(k), `volacka_jen_s_webem_${uid}`);
+  const nexty = async () => (await volani(page)).filter((v) => v.fn === 'nextContact');
+  const kartaFW = async () => {
+    const id = await kartaId(page);
+    return id === null ? null : (await stav(page)).kontakty.find((k) => k.id === id) ?? { id };
+  };
+  // ve frontě autoservisu zůstane jen firma 400 bez webu (web_stav zadny): zapnutý filtr ji nedá
+  await page.evaluate(() => globalThis.__volackaDemoTest.vyprazdniNiku('autoservis', [400]));
+  await jdi(page, '#/call', 600);
+  const n1 = (await nexty()).pop();
+  over('FW1', (await filtr.count()) === 1 && (await filtr.isChecked()) && txt(await page.locator('label.filtr-webu').innerText()) === 'Jen kontakty s webem'
+    && (await ulozeno(UID.petra)) === null && n1?.args?.[0] === 'autoservis' && n1?.args?.[1] === true,
+    'bez uložené volby je filtr zaškrtnutý a next_contact dostane příznak', JSON.stringify({ args: n1?.args, ulozeno: await ulozeno(UID.petra) }));
+  const prazdna = txt(await page.locator('.empty-state').innerText().catch(() => ''));
+  over('FW2', (await kartaId(page)) === null && prazdna.includes('Fronta je prázdná.')
+    && prazdna.includes('Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu. Když ho nahoře odškrtneš, dostaneš i je.'),
+    'prázdná fronta se zapnutým filtrem řekne, že kontakty bez webu nedává', prazdna.slice(0, 300));
+  await snimek(page, 'filtr-webu-prazdna-1280');
+  // odškrtnutí bez karty: hned další kontakt s novou volbou, volba se uloží
+  await filtr.uncheck();
+  await klid(page, 500);
+  const n2 = (await nexty()).pop();
+  over('FW3', (await kartaId(page)) === 400 && !(await filtr.isChecked()) && (await ulozeno(UID.petra)) === '0' && n2?.args?.[1] === false,
+    'odškrtnutý filtr hned dá firmu bez webu a volba se uloží', JSON.stringify({ karta: await kartaId(page), args: n2?.args, ulozeno: await ulozeno(UID.petra) }));
+  over('FW4', (await page.locator('.filtr-webu-prazdno').count()) === 0, 'u karty věta o filtru není');
+  // změna s kartou na obrazovce: karta zůstává, filtr platí od dalšího kontaktu (server se neptá)
+  const pred = (await nexty()).length;
+  await filtr.check();
+  await klid(page, 300);
+  over('FW5', (await kartaId(page)) === 400 && (await filtr.isChecked()) && (await ulozeno(UID.petra)) === '1' && (await nexty()).length === pred,
+    'zaškrtnutí u karty na obrazovce kartu nechá a server se neptá', JSON.stringify({ karta: await kartaId(page), ulozeno: await ulozeno(UID.petra) }));
+  // reload: odškrtnutá volba drží (ukázková data se načtou znovu, celá fronta autoservisu)
+  await filtr.uncheck();
+  await klid(page, 300);
+  await page.reload();
+  await klid(page, 900);
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
+  const n3 = (await nexty()).pop();
+  over('FW6', (await filtr.count()) === 1 && !(await filtr.isChecked()) && n3?.args?.[1] === false && (await ulozeno(UID.petra)) === '0',
+    'po znovunačtení stránky zůstal filtr odškrtnutý', JSON.stringify({ args: n3?.args, ulozeno: await ulozeno(UID.petra) }));
+  // kolega ve stejném prohlížeči: jeho filtr je zaškrtnutý (volba patří Petře) a karta má vlastní web
+  await jdi(page, '#/moji', 500);
+  await prihlasZnovuPL(page, 'honza');
+  await jdi(page, '#/call', 700);
+  const n4 = (await nexty()).pop();
+  const k4 = await kartaFW();
+  const v4 = { zaskrtnuto: await filtr.isChecked(), honza: await ulozeno(UID.honza), petra: await ulozeno(UID.petra) };
+  over('FW7', v4.zaskrtnuto && v4.honza === null && v4.petra === '0' && n4?.args?.[0] === 'autoservis' && n4?.args?.[1] === true && sWebemFW(k4),
+    'Honza ve stejném prohlížeči: filtr zaškrtnutý, Petřina volba beze změny, karta autoservisu s vlastním webem',
+    JSON.stringify({ ...v4, args: n4?.args, karta: k4?.id, web: k4?.web, ma_web: k4?.ma_web, web_stav: k4?.web_stav }));
+  // filtr platí na každém segmentu: na chatách stejně zaškrtnutý, karta s vlastním webem
+  await prepinac(page, 'chata').click();
+  await klid(page, 600);
+  const n5 = (await nexty()).pop();
+  const k5 = await kartaFW();
+  over('FW8', (await filtr.isChecked()) && n5?.args?.[0] === 'chata' && n5?.args?.[1] === true && sWebemFW(k5),
+    'na chatách filtr zůstává zaškrtnutý a karta má vlastní web',
+    JSON.stringify({ args: n5?.args, karta: k5?.id, web: k5?.web, ma_web: k5?.ma_web, web_stav: k5?.web_stav }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await klid(page, 300);
+  const sirka = await page.evaluate(() => document.documentElement.scrollWidth);
+  const box = await page.locator('label.filtr-webu').boundingBox();
+  over('FW9', sirka <= 390 && !!box && box.x >= 0 && box.x + box.width <= 390 && box.height < 60,
+    'telefon (390 px): filtr se vejde na řádek, bez posouvání do strany', JSON.stringify({ sirka, box }));
+  await snimek(page, 'filtr-webu-karta-390');
   await ctx.close();
 });
 

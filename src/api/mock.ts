@@ -2787,6 +2787,27 @@ export function maVlastniWeb(web: string | null | undefined, maWeb: string | nul
   return /\S\.\S/.test(web ?? '') || ['má web', 'ma web', 'ano'].includes((maWeb ?? '').trim().toLowerCase());
 }
 
+/** Adresa sociální sítě, mapy, alba, videa, inzerátu nebo našeho náhledu (kontakt_ma_vlastni_web, migrace 110); mezery jako [[:space:]]. */
+const WEB_NENI_VLASTNI_MOCK =
+  /^[ \t\n\r\f\v]*([a-z][a-z0-9+.-]*:\/\/)?([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|linkedin\.com|twitter\.com|x\.com|rajce\.idnes\.cz|maps\.app\.goo\.gl|goo\.gl|bazos\.cz|sbazar\.cz|tastybebe\.github\.io|lovable\.app|lovable\.dev)([/?#: \t\n\r\f\v]|$)/i;
+const WEB_MAPA_MOCK = /^[ \t\n\r\f\v]*([a-z][a-z0-9+.-]*:\/\/)?(([a-z0-9-]+\.)*google\.[a-z.]+\/maps|maps\.google\.)/i;
+
+/**
+ * kontakt_ma_vlastni_web (db/migration_110_filtr_jen_s_webem.sql, Albert 7. 12. 2026, filtr ve volání „Jen kontakty s webem“):
+ * má kontakt vlastní web? maVlastniWeb (054) a zároveň kontrola webu nenašla žádný web, jen sociální sítě, katalog, web jiné
+ * firmy ani zaparkovanou doménu (web_stav zadny, jen_socialni, katalog, jiny_web, zaparkovany) a adresa nezačíná sociální sítí,
+ * mapou, albem, videem, inzerátem ani naším náhledem. Nenačtený web (nenacten), roboti, nepotvrzený a bezplatný hosting web JE.
+ * live_url se nečte. Musí zůstat shodné se serverem (kontrola 361, test appky filtrwebu.test.mjs = tabulka testu 110b).
+ */
+export function kontaktMaVlastniWeb(c: { web?: string | null; ma_web?: string | null; web_stav?: string | null }): boolean {
+  return (
+    maVlastniWeb(c.web, c.ma_web) &&
+    !['zadny', 'jen_socialni', 'katalog', 'jiny_web', 'zaparkovany'].includes(c.web_stav ?? '') &&
+    !WEB_NENI_VLASTNI_MOCK.test(c.web ?? '') &&
+    !WEB_MAPA_MOCK.test(c.web ?? '')
+  );
+}
+
 /**
  * Vrstva kontaktu v průchodech 1 a 2 next_contact (db/migration_054_fronta_bez_webu.sql; Albert 25. 10. 2026 večer: po
  * druhém nedovolání jde architekt bez webu za architekty s webem). Menší napřed, v ní náhodně. Chata vždy 0. Architekt:
@@ -7712,9 +7733,12 @@ const mockApiZaklad: Api = {
     };
   },
 
-  async nextContact(token: string, segment: Segment = 'chata'): Promise<Kontakt | null> {
+  async nextContact(token: string, segment: Segment = 'chata', jenSWebem = false): Promise<Kontakt | null> {
     await delay();
     const user = auth(token);
+    // Od migrace 110 (Albert 7. 12. 2026, filtr „Jen kontakty s webem“): jenSWebem = true vynechá v průchodech 1 a 2 kontakty
+    // bez vlastního webu (kontaktMaVlastniWeb) a pořadí vrstev počítá jen z kandidátů, které filtr pustí (pick nad filtrovaným
+    // callable); vlastní karta (0) a vlastní naplánovaný hovor (0b) přijdou i bez webu. Výchozí false = jako před 110 (server).
     // Výchozí 'chata' jako server: starý bundle volá bez segmentu a nesmí dostat architekta.
     // Výslovné null nebo smetí = chyba (migrace 028).
     checkSegment(segment, false);
@@ -7777,7 +7801,8 @@ const mockApiZaklad: Api = {
           c.lock_at === null ||
           new Date(c.lock_at).getTime() < cutoff ||
           c.lock_by === user.id) &&
-        !blokuje(c.id)
+        !blokuje(c.id) &&
+        (!jenSWebem || kontaktMaVlastniWeb(c)) // ⚠ od migrace 110: se zapnutým filtrem jen kontakt s vlastním webem
     );
     const lastCall = (c: Kontakt) =>
       Math.max(
@@ -10513,6 +10538,9 @@ function sDemoTestem(api: Api): Api {
       // migrace 064 (obory): stav a hodnocení webu firmy (e2e blok OB: věta na kartě a v detailu)
       web_stav: c.web_stav ?? null,
       web_hodnoceni: c.web_hodnoceni ?? null,
+      // migrace 110: adresa webu a „má web“ (e2e blok FW: karta se zapnutým filtrem „Jen kontakty s webem“ má vlastní web)
+      web: c.web ?? null,
+      ma_web: c.ma_web ?? null,
       email: c.email,
       firma: c.firma ?? null,
       // migrace 051 (22. 10. 2026): jméno a ceny (e2e blok A: zájem bez ceny uloží null, ne prázdný text)

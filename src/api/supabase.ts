@@ -159,6 +159,13 @@ const neniNaServeru = (e: unknown): boolean => e instanceof RpcChyba && e.kod ==
  */
 export const BEZ_064_OBOR = 'Server ještě neumí volat tenhle obor (chybí na něm migrace 064). Chaty volat jde.';
 /**
+ * Migrace 110 (Albert 7. 12. 2026, filtr ve volání „Jen kontakty s webem“): zapnutý filtr proti serveru bez 110 (PGRST202 na
+ * p_jen_s_webem). Appka pak nevolá tiše bez filtru (dostal by kontakt bez webu, ačkoli filtr říká opak): řekne tuhle větu a
+ * odškrtnutý filtr volá dál jako dřív.
+ */
+export const BEZ_110_FILTR =
+  'Filtr „Jen kontakty s webem“ server ještě neumí (chybí na něm migrace 110). Odškrtni ho a volání pojede jako dřív.';
+/**
  * Migrace 072 (Přehled vedení, Albert 17. 11. 2026, D8): důvod odmítnutí návrhu proti serveru bez 072 (PGRST202). Appka ho
  * ukládá až po výsledku hovoru nebo změně stavu, takže výsledek je uložený a hláška jen řekne, co server neumí (stránka
  * k ní připíše „Důvod odmítnutí se ale neuložil:“). Časovač práce (prace_tep) na serveru bez 072 nic neříká, jen se zastaví.
@@ -349,17 +356,21 @@ export const supabaseApi: Api = {
     return rpc<MeInfo>('me', { p_token: token });
   },
 
-  async nextContact(token: string, segment: Segment): Promise<Kontakt | null> {
+  async nextContact(token: string, segment: Segment, jenSWebem = false): Promise<Kontakt | null> {
     // Segment se posílá VŽDY (migrace 028). Server bez něj vrací chaty, takže přepínač
     // „Architekti" by jinak tiše volal chaty (kontrola 75).
+    // Od migrace 110 (filtr „Jen kontakty s webem“, Albert 7. 12. 2026): p_jen_s_webem jde jen zapnutý, vypnutý filtr pošle
+    // přesně dřívější tělo (server bez parametru = bez filtru, kontrola 361).
     try {
-      return await rpc<Kontakt | null>('next_contact', { p_token: token, p_segment: segment });
+      return await rpc<Kontakt | null>('next_contact', { p_token: token, p_segment: segment, ...(jenSWebem ? { p_jen_s_webem: true } : {}) });
     } catch (e) {
       // Server bez migrace 028 (appka pushnutá dřív, nebo 028 vrácená dřív než appka) zná jen
       // next_contact(p_token) a na p_segment odpoví PGRST202. Ten starý server má jen chaty,
       // takže chaty se zkusí znovu bez segmentu a volání nestojí. Architekty NIKDY: dostali by
       // chatu pod přepínačem „Architekti" (revize 28. 9.).
       if (!(e instanceof RpcChyba) || e.kod !== 'PGRST202') throw e;
+      // Od migrace 110: zapnutý filtr na serveru bez 110 nikdy tiše bez filtru (ani druhým pokusem níž), jen hláška
+      if (jenSWebem) throw new Error(BEZ_110_FILTR);
       if (segment === 'architekt') {
         throw new Error('Server ještě neumí volat architekty (chybí na něm migrace 028). Chaty volat jde.');
       }

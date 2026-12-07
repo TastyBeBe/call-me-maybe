@@ -5,6 +5,7 @@ import { audio } from '../audio';
 import { useSession } from '../auth';
 import { jeObor, loadCallSegment, rodinaOf, saveCallSegment, segmentOf, ulozenaNika, vychoziNikaRelace, vychoziNikaVyrizena } from '../segment';
 import { jeChybaZastaraleNiky, klicNikKVolani, nactiNiky, nikaInfo, nikaVolatelna, registrNacten, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from '../obory';
+import { nactiJenSWebem, ulozJenSWebem } from '../filtrWebu';
 import JejichWeb from '../components/JejichWeb';
 import {
   ConfirmModal,
@@ -166,6 +167,11 @@ export default function CallPage() {
     return loadCallSegment(klicNikKVolani());
   });
   const segmentRef = useRef<Segment>(segment);
+  // Filtr „Jen kontakty s webem“ (migrace 110, Albert 7. 12. 2026: „By default, this filter should be turned on, for all the
+  // cottages, architects, and all the trades“): výchozí zapnutý, volba každého přihlášeného v localStorage (src/filtrWebu.ts).
+  // Jako segment ve stavu kvůli vykreslení a v refu kvůli loadNext; do závislostí loadNext nesmí (kontrola 75).
+  const [jenSWebem, setJenSWebem] = useState<boolean>(() => nactiJenSWebem(session.user_id));
+  const jenSWebemRef = useRef<boolean>(jenSWebem);
   // Počítadlo požadavků: odpověď, která dorazí po přepnutí, se zahodí a její zámek vrátí.
   const reqId = useRef(0);
   const doneId = useRef(0);
@@ -213,6 +219,7 @@ export default function CallPage() {
   const loadNext = useCallback(async (hlaska = '', zavolatId: number | null = null) => {
     const my = ++reqId.current;
     const seg = segmentRef.current;
+    const sWebem = jenSWebemRef.current;
     /** Vrátí do fronty karty, které přišly pozdě (po přepnutí). Tu zobrazenou nikdy. */
     const vratitZahozene = (ids: number[]) => {
       for (const id of ids) {
@@ -250,10 +257,10 @@ export default function CallPage() {
           if (my !== reqId.current) return;
           // hovor už je vyřízený, klient není ve frontě nebo ho volá kolega: hláška a další karta jako obvykle
           hlaska = [hlaska, `Naplánovaný hovor teď nejde otevřít: ${errMsg(e)}`].filter(Boolean).join(' ');
-          next = await getApi().nextContact(session.token, seg);
+          next = await getApi().nextContact(session.token, seg, sWebem);
         }
       } else {
-        next = await getApi().nextContact(session.token, seg);
+        next = await getApi().nextContact(session.token, seg, sWebem);
       }
       if (my !== reqId.current) {
         // Mezitím se přepnulo (nebo načetlo znovu): odpověď zahodit a zámek vrátit. Když
@@ -413,6 +420,18 @@ export default function CallPage() {
   };
 
   /**
+   * Filtr „Jen kontakty s webem“ (migrace 110): volba se uloží tomuhle člověku. Bez karty (načítání, prázdná fronta, chyba)
+   * se hned načte další s novou volbou; karta na obrazovce zůstává a filtr platí od dalšího kontaktu.
+   */
+  const zmenitFiltrWebu = (zapnuto: boolean) => {
+    if (busy || zapnuto === jenSWebemRef.current) return;
+    jenSWebemRef.current = zapnuto;
+    setJenSWebem(zapnuto);
+    ulozJenSWebem(session.user_id, zapnuto);
+    if (!kontakt || loading) void loadNext();
+  };
+
+  /**
    * Od migrace 064 (návrh 6.2, záměrná změna 0.2 bod 4): vlastní naplánované hovory, jejichž čas nastal, v jiném segmentu
    * (app_zavolat_jinde). next_contact je dává jen ve zvoleném segmentu (u niky z celé rodiny obor), takže řádek nad kartou
    * řekne, kde čekají, a přepne jedním klepnutím. Jen přidaná informace, fronta chat a architektů se nemění.
@@ -452,6 +471,11 @@ export default function CallPage() {
   const hlavicka = (
     <>
       <SegmentSwitch value={segment} onChange={zvolitSegment} disabled={busy} />
+      {/* Migrace 110 (Albert 7. 12. 2026): filtr pro všechny segmenty, výchozí zapnutý; odškrtnutý dá i kontakty bez webu */}
+      <label className="checkbox-row filtr-webu">
+        <input type="checkbox" checked={jenSWebem} disabled={busy} onChange={(e) => zmenitFiltrWebu(e.target.checked)} />
+        Jen kontakty s webem
+      </label>
       {jinde.length > 0 && (
         <div className="zavolat-jinde" role="note">
           {jinde.map((j) => (
@@ -645,6 +669,12 @@ export default function CallPage() {
                 Žádný kontakt k obvolání. Dej si kafe, nebo mrkni na svoje statistiky.
               </p>
             </>
+          )}
+          {/* migrace 110: se zapnutým filtrem může být fronta prázdná jen kvůli němu */}
+          {jenSWebem && !nikaStoji && (
+            <p className="muted filtr-webu-prazdno">
+              Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu. Když ho nahoře odškrtneš, dostaneš i je.
+            </p>
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="pill-btn hot" onClick={() => void loadNext()}>

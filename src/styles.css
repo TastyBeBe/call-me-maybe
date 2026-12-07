@@ -1628,6 +1628,20 @@ body.pig-layer .drawer {
   cursor: default;
 }
 
+/* filtr „Jen kontakty s webem“ pod přepínačem ve volání (migrace 110, Albert 7. 12. 2026); klikací jen popisek, ne celý řádek */
+.checkbox-row.filtr-webu {
+  width: fit-content;
+  margin: -4px 0 14px;
+}
+
+.checkbox-row.filtr-webu input:disabled {
+  cursor: default;
+}
+
+.filtr-webu-prazdno {
+  margin-top: 4px;
+}
+
 .segmented.segment-filter button {
   font-size: 13px;
   padding: 5px 12px;
