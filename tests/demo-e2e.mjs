@@ -6956,6 +6956,7 @@ await blok050('FW filtr jen s webem', async () => {
   await klid(page, 300);
   await page.reload();
   await klid(page, 900);
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
   const n3 = (await nexty()).pop();
   over('FW6', (await filtr.count()) === 1 && !(await filtr.isChecked()) && n3?.args?.[1] === false && (await ulozeno(UID.petra)) === '0',
     'po znovunačtení stránky zůstal filtr odškrtnutý', JSON.stringify({ args: n3?.args, ulozeno: await ulozeno(UID.petra) }));
@@ -6965,17 +6966,18 @@ await blok050('FW filtr jen s webem', async () => {
   await jdi(page, '#/call', 700);
   const n4 = (await nexty()).pop();
   const k4 = await kartaFW();
-  over('FW7', (await filtr.isChecked()) && (await ulozeno(UID.honza)) === null && (await ulozeno(UID.petra)) === '0'
-    && n4?.args?.[0] === 'autoservis' && n4?.args?.[1] === true && sWebemFW(k4),
+  const v4 = { zaskrtnuto: await filtr.isChecked(), honza: await ulozeno(UID.honza), petra: await ulozeno(UID.petra) };
+  over('FW7', v4.zaskrtnuto && v4.honza === null && v4.petra === '0' && n4?.args?.[0] === 'autoservis' && n4?.args?.[1] === true && sWebemFW(k4),
     'Honza ve stejném prohlížeči: filtr zaškrtnutý, Petřina volba beze změny, karta autoservisu s vlastním webem',
-    JSON.stringify({ args: n4?.args, karta: k4?.id, web: k4?.web, web_stav: k4?.web_stav }));
+    JSON.stringify({ ...v4, args: n4?.args, karta: k4?.id, web: k4?.web, ma_web: k4?.ma_web, web_stav: k4?.web_stav }));
   // filtr platí na každém segmentu: na chatách stejně zaškrtnutý, karta s vlastním webem
   await prepinac(page, 'chata').click();
   await klid(page, 600);
   const n5 = (await nexty()).pop();
   const k5 = await kartaFW();
   over('FW8', (await filtr.isChecked()) && n5?.args?.[0] === 'chata' && n5?.args?.[1] === true && sWebemFW(k5),
-    'na chatách filtr zůstává zaškrtnutý a karta má vlastní web', JSON.stringify({ args: n5?.args, karta: k5?.id, web: k5?.web, web_stav: k5?.web_stav }));
+    'na chatách filtr zůstává zaškrtnutý a karta má vlastní web',
+    JSON.stringify({ args: n5?.args, karta: k5?.id, web: k5?.web, ma_web: k5?.ma_web, web_stav: k5?.web_stav }));
   await page.setViewportSize({ width: 390, height: 844 });
   await klid(page, 300);
   const sirka = await page.evaluate(() => document.documentElement.scrollWidth);

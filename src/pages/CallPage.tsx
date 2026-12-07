@@ -5,7 +5,7 @@ import { audio } from '../audio';
 import { useSession } from '../auth';
 import { jeObor, loadCallSegment, rodinaOf, saveCallSegment, segmentOf, ulozenaNika, vychoziNikaRelace, vychoziNikaVyrizena } from '../segment';
 import { jeChybaZastaraleNiky, klicNikKVolani, nactiNiky, nikaInfo, nikaVolatelna, registrNacten, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from '../obory';
-import { nactiJenSWebem, ulozJenSWebem } from '../filtrWebu';
+import { nactiJenSWebem, prazdnaFrontaSFiltrem, ulozJenSWebem } from '../filtrWebu';
 import JejichWeb from '../components/JejichWeb';
 import {
   ConfirmModal,
@@ -635,6 +635,12 @@ export default function CallPage() {
     // Od migrace 064 (návrh 6.2 a 6.7): prázdná fronta niky má obecný text z registru a odkaz na „Jak volat“
     const nika = jeObor(segment) ? nikaInfo(segment) : undefined;
     const nikaStoji = !!nika && !nika.smi_volat;
+    // S54, dodělávka po 110 (7. 12. 2026): se zaškrtnutým filtrem došly jen kontakty s webem, kontakty bez webu čekají, proto
+    // ne „Fronta je prázdná!“ ani „Architekti jsou obvolaní“, ale proč a jak dostat i je (ve všech segmentech). Odškrtnutý
+    // filtr a nika, která neběží, mají dosavadní texty.
+    const sFiltrem = jenSWebem && !nikaStoji
+      ? prazdnaFrontaSFiltrem(segment, jeObor(segment) ? (nika?.nazev_mnozne ?? segmentMnozne(segment)) : undefined)
+      : null;
     return (
       <div>
         <p className="eyebrow">{eyebrow}</p>
@@ -645,7 +651,12 @@ export default function CallPage() {
           <div className="big-emoji">
             {jeObor(segment) ? <BriefcaseIcon size={56} /> : arch ? <CompassIcon size={56} /> : <PartyIcon size={56} />}
           </div>
-          {jeObor(segment) ? (
+          {sFiltrem ? (
+            <>
+              <h2>{sFiltrem.nadpis}</h2>
+              <p className="muted filtr-webu-prazdno">{sFiltrem.text}</p>
+            </>
+          ) : jeObor(segment) ? (
             <>
               <h2>{nikaStoji ? `Obor ${nika?.nazev ?? ''} ještě neběží.` : 'Fronta je prázdná.'}</h2>
               <p className="muted">
@@ -669,12 +680,6 @@ export default function CallPage() {
                 Žádný kontakt k obvolání. Dej si kafe, nebo mrkni na svoje statistiky.
               </p>
             </>
-          )}
-          {/* migrace 110: se zapnutým filtrem může být fronta prázdná jen kvůli němu */}
-          {jenSWebem && !nikaStoji && (
-            <p className="muted filtr-webu-prazdno">
-              Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu. Když ho nahoře odškrtneš, dostaneš i je.
-            </p>
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="pill-btn hot" onClick={() => void loadNext()}>

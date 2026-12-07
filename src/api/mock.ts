@@ -10538,6 +10538,9 @@ function sDemoTestem(api: Api): Api {
       // migrace 064 (obory): stav a hodnocení webu firmy (e2e blok OB: věta na kartě a v detailu)
       web_stav: c.web_stav ?? null,
       web_hodnoceni: c.web_hodnoceni ?? null,
+      // migrace 110: adresa webu a „má web“ (e2e blok FW: karta se zapnutým filtrem „Jen kontakty s webem“ má vlastní web)
+      web: c.web ?? null,
+      ma_web: c.ma_web ?? null,
       email: c.email,
       firma: c.firma ?? null,
       // migrace 051 (22. 10. 2026): jméno a ceny (e2e blok A: zájem bez ceny uloží null, ne prázdný text)

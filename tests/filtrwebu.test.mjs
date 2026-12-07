@@ -9,8 +9,9 @@
 // a vlastní naplánovaný hovor (0b) přijdou i bez webu, vypnutý filtr a volání bez parametru dá kontakty bez webu jako před 110;
 // supabase.ts posílá p_jen_s_webem jen zapnutý (vypnutý = přesně dřívější tělo) a server bez 110 = hláška BEZ_110_FILTR (nikdy
 // tiše bez filtru); volba v localStorage pro každého zvlášť, výchozí zapnutá (src/filtrWebu.ts); CallPage: zaškrtávátko ve
-// hlavičce pro všechny segmenty, volba v refu (loadNext bez nových závislostí), obě volání nextContact s volbou. Nikdy nesahá
-// na živou DB. Spuštění:
+// hlavičce pro všechny segmenty, volba v refu (loadNext bez nových závislostí), obě volání nextContact s volbou; prázdná fronta
+// se zaškrtnutým filtrem má ve všech segmentech „Kontakty s webem jsou obvolané.“ a radu filtr odškrtnout (prazdnaFrontaSFiltrem,
+// S54, dodělávka po 110, 7. 12. 2026), odškrtnutý filtr dosavadní texty (bloky E a F). Nikdy nesahá na živou DB. Spuštění:
 //   node tests/filtrwebu.test.mjs            (kořen appky = složka nad tests/)
 //   APP_ROOT=/cesta/ke/kopii node tests/filtrwebu.test.mjs   (mutace v kopii, kontrola 361)
 // Výsledek: řádek „ALL OK (N kontrol)“, jinak řádky „FAIL <id>: <česky> (…)“ a kód 1.
@@ -53,7 +54,7 @@ let bundle;
       contents: [
         "export { mockApi, kontaktMaVlastniWeb, zapniDemoObory, nastavStavNikyDemo } from './src/api/mock.ts';",
         "export { supabaseApi, BEZ_110_FILTR, BEZ_064_OBOR } from './src/api/supabase.ts';",
-        "export { nactiJenSWebem, ulozJenSWebem, LS_JEN_S_WEBEM } from './src/filtrWebu.ts';",
+        "export { nactiJenSWebem, ulozJenSWebem, LS_JEN_S_WEBEM, prazdnaFrontaSFiltrem } from './src/filtrWebu.ts';",
       ].join('\n'),
       resolveDir: ROOT,
       loader: 'ts',
@@ -76,7 +77,7 @@ let bundle;
   rmSync(dir, { recursive: true, force: true });
 }
 const { mockApi: api, kontaktMaVlastniWeb, zapniDemoObory, nastavStavNikyDemo, supabaseApi, BEZ_110_FILTR, BEZ_064_OBOR,
-  nactiJenSWebem, ulozJenSWebem, LS_JEN_S_WEBEM } = bundle;
+  nactiJenSWebem, ulozJenSWebem, LS_JEN_S_WEBEM, prazdnaFrontaSFiltrem } = bundle;
 
 let pocet = 0;
 let chyby = 0;
@@ -255,7 +256,7 @@ await blok('D', async () => {
 await blok('E', async () => {
   const t = cti('src/pages/CallPage.tsx');
   const h = t.slice(t.indexOf('const hlavicka = ('), t.indexOf('const vzitHovor = '));
-  over('E1', /import \{ nactiJenSWebem, ulozJenSWebem \} from '\.\.\/filtrWebu';/.test(t)
+  over('E1', /import \{ nactiJenSWebem, prazdnaFrontaSFiltrem, ulozJenSWebem \} from '\.\.\/filtrWebu';/.test(t)
     && /const \[jenSWebem, setJenSWebem\] = useState<boolean>\(\(\) => nactiJenSWebem\(session\.user_id\)\);/.test(t)
     && /const jenSWebemRef = useRef<boolean>\(jenSWebem\);/.test(t),
     'CallPage: volba filtru z localStorage přihlášeného (výchozí zapnuto) ve stavu i v refu');
@@ -268,8 +269,37 @@ await blok('E', async () => {
     'CallPage: obě volání nextContact (i po neúspěšném „Zavolat teď“) s volbou z refu, závislosti loadNext beze změny (kontrola 75)');
   over('E4', /ulozJenSWebem\(session\.user_id, zapnuto\);/.test(t) && /if \(!kontakt \|\| loading\) void loadNext\(\);\n {2}\};/.test(t),
     'CallPage: přepnutí volbu uloží přihlášenému a bez karty hned načte další (karta na obrazovce zůstává)');
-  over('E5', /Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu/.test(t),
-    'CallPage: prázdná fronta se zapnutým filtrem řekne, že odškrtnutí dá i kontakty bez webu');
+  // S54, dodělávka po 110 (7. 12. 2026): prázdná fronta se zaškrtnutým filtrem má vlastní nadpis a radu ve všech segmentech,
+  // odškrtnutý filtr a nika, která neběží, dosavadní texty
+  const pr = t.slice(t.indexOf('  if (empty) {'), t.indexOf('  if (!kontakt) {'));
+  over('E5', /const sFiltrem = jenSWebem && !nikaStoji\n\s*\? prazdnaFrontaSFiltrem\(segment, jeObor\(segment\) \? \(nika\?\.nazev_mnozne \?\? segmentMnozne\(segment\)\) : undefined\)\n\s*: null;/.test(pr)
+    && /\{sFiltrem \? \(\s*<>\s*<h2>\{sFiltrem\.nadpis\}<\/h2>\s*<p className="muted filtr-webu-prazdno">\{sFiltrem\.text\}<\/p>\s*<\/>\s*\) : jeObor\(segment\) \? \(/.test(pr)
+    && !/nedává kontakty bez webu/.test(t),
+    'CallPage: prázdná fronta se zaškrtnutým filtrem (mimo niku, která neběží) ukáže texty prazdnaFrontaSFiltrem místo dosavadních');
+  over('E6', ['Fronta je prázdná!', 'Dej si kafe, nebo mrkni na svoje statistiky.', 'Architekti jsou obvolaní.',
+    'teď nikdo k volání není.', 'ještě neběží.'].every((x) => pr.includes(x)),
+    'CallPage: s odškrtnutým filtrem dosavadní texty prázdné fronty (chaty, architekti, nika, nika mimo provoz)');
+});
+
+/* ---------------- F) texty prázdné fronty se zaškrtnutým filtrem (S54, dodělávka po 110, 7. 12. 2026) ---------------- */
+await blok('F', async () => {
+  const c = prazdnaFrontaSFiltrem('chata');
+  const a = prazdnaFrontaSFiltrem('architekt');
+  const o = prazdnaFrontaSFiltrem('autoservis', 'autoservisy');
+  const o2 = prazdnaFrontaSFiltrem('elektro');
+  const RADA = 'Odškrtni nahoře „Jen kontakty s webem“ a dostaneš i';
+  over('F1', c.nadpis === 'Kontakty s webem jsou obvolané.'
+    && c.text === `Teď není žádná chata s webem k obvolání. ${RADA} chaty bez webu.`,
+    'chaty: nadpis „Kontakty s webem jsou obvolané.“ a rada odškrtnout filtr pro chaty bez webu', sl(c));
+  over('F2', a.nadpis === 'Kontakty s webem jsou obvolané.'
+    && a.text === `Teď není žádný architekt s webem k obvolání: buď jsou obvolaní, nebo je má kolega rozdělané (zámek platí 2 hodiny). ${RADA} architekty bez webu.`,
+    'architekti: proč (obvolaní nebo zámek kolegy) a rada odškrtnout filtr', sl(a));
+  over('F3', o.nadpis === 'Kontakty s webem jsou obvolané.'
+    && o.text === `V oboru autoservisy teď nikdo s webem k volání není. ${RADA} firmy bez webu.`
+    && o2.text === `V oboru elektro teď nikdo s webem k volání není. ${RADA} firmy bez webu.`,
+    'obory: název niky v množném čísle (bez názvu klíč niky) a rada odškrtnout filtr', sl({ o, o2 }));
+  over('F4', [c, a, o].every((x) => !/Fronta je prázdná|Dej si kafe|Architekti jsou obvolaní/.test(x.nadpis + x.text)),
+    'se zaškrtnutým filtrem žádný z dosavadních textů celé prázdné fronty');
 });
 
 if (chyby) process.exit(1);

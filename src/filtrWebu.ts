@@ -24,3 +24,24 @@ export function ulozJenSWebem(uid: number, zapnuto: boolean): void {
     // localStorage nedostupné: volba platí do reloadu
   }
 }
+
+/**
+ * Texty prázdné fronty se zaškrtnutým filtrem (S54, dodělávka po migraci 110, 7. 12. 2026). Prázdná je jen fronta kontaktů
+ * s webem, kontakty bez webu dál čekají: proto ne „Fronta je prázdná! … Dej si kafe“ ani „Architekti jsou obvolaní“, ale proč
+ * a co s tím, ve všech segmentech. segment = chata, architekt nebo klíč niky oboru; nazevMnozne = název niky v množném čísle
+ * („autoservisy“). S odškrtnutým filtrem má CallPage dosavadní texty.
+ */
+export function prazdnaFrontaSFiltrem(segment: string, nazevMnozne?: string): { nadpis: string; text: string } {
+  const nadpis = 'Kontakty s webem jsou obvolané.';
+  const rada = 'Odškrtni nahoře „Jen kontakty s webem“ a dostaneš i';
+  if (segment === 'chata') {
+    return { nadpis, text: `Teď není žádná chata s webem k obvolání. ${rada} chaty bez webu.` };
+  }
+  if (segment === 'architekt') {
+    return {
+      nadpis,
+      text: `Teď není žádný architekt s webem k obvolání: buď jsou obvolaní, nebo je má kolega rozdělané (zámek platí 2 hodiny). ${rada} architekty bez webu.`,
+    };
+  }
+  return { nadpis, text: `V oboru ${nazevMnozne || segment} teď nikdo s webem k volání není. ${rada} firmy bez webu.` };
+}
