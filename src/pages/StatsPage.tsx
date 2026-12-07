@@ -17,6 +17,7 @@ import {
 } from '../api';
 import { useSession } from '../auth';
 import LidePicker from '../components/LidePicker';
+import HodnoceniWebuStatistiky from '../components/HodnoceniWebuStatistiky';
 import { ArrowLeftIcon, ArrowRightIcon } from '../icons';
 import { VYBER_JA, clovekZ, odkazPrehleduLidi, rozbalVyber, shrnutiVyberu, type Vyber } from '../lide';
 import { dayWord, topDaysFor } from '../pig/progress';
@@ -24,6 +25,7 @@ import { posunDen, prahaDen } from '../praha';
 import { isSuperAdmin } from '../roles';
 import { datumKratce } from '../rozvrh';
 import { nikaInfo } from '../obory';
+import { KlientJmeno } from '../components/KartaKlienta';
 import {
   ALL_STATUSES,
   ErrorBox,
@@ -383,6 +385,8 @@ export default function StatsPage() {
               {volani && <Vydelano v={volani.vydelek} ja={ja} jmeno={shownName} jaSuper={isSuper} />}
               {/* migrace 069 (Albert 15. 11. 2026): klienti se zájmem po volajících, jen super admin (045) */}
               {isSuper && <ZajemVolajicich token={session.token} />}
+              {/* migrace 101 (Albert 1. 12. 2026): úspěšnost podle hodnocení webu, jen super admin (045) */}
+              {isSuper && <HodnoceniWebuStatistiky token={session.token} />}
               {isSuper && <KlientiFunnel token={session.token} />}
             </>
           ) : (
@@ -585,7 +589,8 @@ function Vydelano({ v, ja, jmeno, jaSuper }: { v: Vydelek; ja: boolean; jmeno: s
           {v.prodeje.map((p) => (
             <li key={p.kontakt_id} className={p.tento_tyden ? 'tento-tyden' : ''}>
               <span className="vydelek-datum">{formatDatumPraha(p.prodano_at)}</span>
-              <span className="vydelek-jmeno">{p.jmeno}</span>
+              {/* migrace 091: jméno klienta otevře jeho profil (Volající má ve výdělku jen svoje klienty, server to drží sám) */}
+              <KlientJmeno className="vydelek-jmeno" kontaktId={p.kontakt_id} jmeno={p.jmeno} vlastni />
               <span
                 className="vydelek-cena"
                 title={

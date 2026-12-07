@@ -16,6 +16,15 @@ import type {
   DataDodani,
   DataFinance,
   DataKlienti,
+  DataKombinace,
+  DataNavazani,
+  PoctyKombinace,
+  RadekKombinace,
+  RadekNavazani,
+  SablonaZdroj,
+  SkupinaNavazani,
+  VolbyNavazani,
+  ZnamkaNavazani,
   DataKomunikace,
   DataKontakt,
   DataKvalita,
@@ -31,6 +40,10 @@ import type {
   JednotkaMetriky,
   KategorieVyuctovani,
   KrokPoNavrhu,
+  KanalPoNavrhu,
+  KanalyPoNavrhu,
+  BunkaKanalu,
+  RadekKanalu,
   KrokTrychtyre,
   MetrikaRadyKlic,
   ObnovaHostingu,
@@ -120,6 +133,17 @@ import type {
   Session,
   StatistikyVolani,
   ThreadDetail,
+  KontrolaOdpovedi,
+  NavrhKeKontrole,
+  KeSchvaleni,
+  KeSchvaleniPocet,
+  KeSchvaleniPolozka,
+  KeSchvaleniSchvaluje,
+  SchvalitVseVysledek,
+  SuperKlientDetail,
+  SuperKlientFaze,
+  SuperKlientOdznak,
+  NavrhStav,
   ThreadScope,
   ThreadStatus,
   UpdatedUser,
@@ -133,6 +157,10 @@ import type {
   VysledekHovoru,
   ZajemPocty,
   ZajemPodleVolajicich,
+  HodnoceniKategorie,
+  HodnoceniPocty,
+  HodnoceniRadek,
+  StatistikyHodnoceniWebu,
   ZajemRadek,
   ZapisHovoruVysledek,
   ZobrazenyStav,
@@ -141,6 +169,9 @@ import type {
   ZavolatSeznam,
   ZavolatStav,
   ZnamkaFiltr,
+  ZpravyPriznaky,
+  PoznamkaLidiCizi,
+  PoznamkyLidi,
 } from './types';
 
 interface MockUser {
@@ -385,6 +416,9 @@ const kontakty: Kontakt[] = [
     rating: 'C',
     cena_web: '4 900 Kč',
     last_caller: 'Mikuláš',
+    // migrace 106: klient Honzy (Volající pod Mikulášem), který přišel o přístup; vede ho Mikuláš, značka říká, čí byl
+    puvodni_volajici: 'Honza',
+    predano_at: daysAgo(2),
     first_proposal_at: daysAgo(35),
     last_our_reply_at: daysAgo(15),
   }),
@@ -632,6 +666,13 @@ const kontakty: Kontakt[] = [
     ico_firma: '22222222',
     dph_firma: 'platce',
     note: 'Město: Brno, Žabovřesky',
+    // migrace 100 (Albert 1. 12. 2026): hodnocení vlastního webu architekta jako u firem oborů (šest klíčů vždy, i null)
+    web_hodnoceni: 'C',
+    web_stav: 'potvrzeny',
+    web_priorita: 4,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: 'Web působí zastarale. Text na webu je špatně čitelný.',
+    web_socialni: null,
   }),
   k({
     // volatelný, jen studio (bez jména), bez e-mailu, bez webu, bez města, zdroj neznámý
@@ -644,6 +685,13 @@ const kontakty: Kontakt[] = [
     ma_web: 'nemá web',
     ico_firma: '22222222',
     dph_firma: 'neovereno',
+    // migrace 100: bez webu klíče hodnocení null (server je architektovi posílá vždy)
+    web_hodnoceni: null,
+    web_stav: null,
+    web_priorita: null,
+    web_hodnoceno_do: null,
+    web_duvod: null,
+    web_socialni: null,
   }),
   k({
     // nedovoláno, s příznakem, bez e-mailu, web jen profil; volala Petra
@@ -664,6 +712,13 @@ const kontakty: Kontakt[] = [
     flag_note: 'Na architekta nemáme e-mail. Zjistit při hovoru.',
     flagged_at: daysAgo(2),
     flagged_by: 'Petra',
+    // migrace 100: web se při kontrole neotevřel (priorita 3, bez písmene)
+    web_hodnoceni: null,
+    web_stav: 'nenacten',
+    web_priorita: 3,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: null,
+    web_socialni: null,
   }),
   k({
     // návrh odeslán, čeká na první odpověď; volal Honza
@@ -687,6 +742,13 @@ const kontakty: Kontakt[] = [
     live_url: 'https://arch-prikladny-tabor.example.cz',
     first_proposal_at: daysAgo(15),
     last_our_reply_at: daysAgo(15),
+    // migrace 100: dobrý web (A), bez vět o nedostatcích
+    web_hodnoceni: 'A',
+    web_stav: 'potvrzeny',
+    web_priorita: 5,
+    web_hodnoceno_do: '2026-12-01',
+    web_duvod: null,
+    web_socialni: null,
   }),
 ];
 
@@ -1000,6 +1062,25 @@ const chatThreads: MockThread[] = [
     last_message_at: hoursAgo(6),
     created_at: hoursAgo(6),
   },
+  // Filtry zpráv (migrace 091): ukázky pro „Čeká na vstup“, „E-mail“ a „Znovu poslané“ (zprávy 9 a 10)
+  {
+    id: 6,
+    kontakt_id: 22,
+    subject: 'Otázka pro Alberta: faktura Roubenka Mlýnek',
+    status: 'open',
+    created_by: 'agent',
+    last_message_at: hoursAgo(8),
+    created_at: hoursAgo(8),
+  },
+  {
+    id: 7,
+    kontakt_id: 23,
+    subject: 'Apartmán Alpský výhled: návrh znovu',
+    status: 'open',
+    created_by: 'agent',
+    last_message_at: hoursAgo(10),
+    created_at: hoursAgo(10),
+  },
 ];
 
 const chatMessages: MockChatMessage[] = [
@@ -1076,10 +1157,30 @@ const chatMessages: MockChatMessage[] = [
     apply_always: false,
     created_at: hoursAgo(6),
   },
+  // Filtry zpráv (migrace 091): otázka automatizace bez odpovědi o Honzově klientovi (Čeká na vstup a E-mail) a znovu poslaný
+  // návrh Evině klientce (Znovu poslané a E-mail); vlákna 6 a 7
+  {
+    id: 9,
+    thread_id: 6,
+    sender_type: 'agent',
+    sender_name: 'Agent — Roubenka Mlýnek',
+    body: 'Otázka pro Alberta: Faktura se vrátila jako nedoručená (e-mail neexistuje). Poslat ji na adresu z hovoru?\n\nRozhodne Albert nebo super admin.',
+    apply_always: false,
+    created_at: hoursAgo(8),
+  },
+  {
+    id: 10,
+    thread_id: 7,
+    sender_type: 'agent',
+    sender_name: 'Agent — Apartmán Alpský výhled',
+    body: 'Návrh webu jsem paní Alpské poslal znovu e-mailem. Odkaz zůstal stejný.',
+    apply_always: false,
+    created_at: hoursAgo(10),
+  },
 ];
 
-let nextThreadId = 6;
-let nextChatMessageId = 9;
+let nextThreadId = 8;
+let nextChatMessageId = 11;
 
 const sessions = new Map<string, number>(); // token -> user_id
 
@@ -1183,9 +1284,10 @@ function visibleThreadIds(u: MockUser): Set<number> {
 }
 
 /** app_vlakna_moje (migrace 027): vlákna, do kterých smí PSÁT a která smí VYŘEŠIT —
- *  svých lidí + o klientovi, kterého smí upravit (systémová ne). Od migrace 077 (Albert 20. 11. 2026 večer) smí Albert,
- *  Mikuláš a Pavel upravit každého klienta, takže píšou do každého vlákna o klientovi; ostatní super admini jen o klientech,
- *  které smí upravit (027); vlákno bez klienta jen svých lidí, systémová jen Albert. ⚠ NAHRAZUJE 076 „každý super admin“. */
+ *  svých lidí + o klientovi, kterého smí upravit (systémová ne). Od migrace 089 (Albert 29. 11. 2026 večer) smí každý super
+ *  admin kromě Kryštofa upravit každého klienta, takže píše do každého vlákna o klientovi; Kryštof jen o klientech, které smí
+ *  upravit (027); vlákno bez klienta jen svých lidí, systémová jen Albert. ⚠ NAHRAZUJE 077 „Albert, Mikuláš a Pavel“ (077
+ *  nahradila 076 „každý super admin“). */
 function writableThreadIds(u: MockUser): Set<number> {
   const out = threadIdsFor(u, ownPeopleIds(u));
   for (const t of chatThreads) {
@@ -1530,39 +1632,409 @@ function maskedName(u: MockUser, name: string | null): string | null {
 }
 
 /**
- * Super admini s přístupem ke všem klientům (migrace 077, Albert 20. 11. 2026 večer: „every super admin except for Krystof.
- * Krystof shouldn't have this access. Only me, Pavel and Mikulas.“). Server je pozná podle id (1 Albert, 2 Mikuláš, 2211
- * PavelB); demo má jiná id, proto majitel (OWNER_ID) a přihlašovací jméno. Pavel v demu není, Kryštof taky ne (test si ho
- * zakládá sám jako super admina mimo seznam).
+ * Super admini s přístupem ke všem klientům. ⚠ Od migrace 089 (Albert 29. 11. 2026 večer: „all super admins except Kryštof
+ * edit every client“) každý super admin kromě Kryštofa; NAHRAZUJE 077 („Only me, Pavel and Mikulas“: jen Albert, Mikuláš
+ * a PavelB). Server Kryštofa pozná podle users.id 4; demo má jiná id (id 4 je v demu Mikuláš), proto ho mock pozná podle
+ * přihlašovacího jména. Kryštof v demu není, test si ho zakládá sám (přihlašovací jméno „krystof“): smí svoje, svých lidí
+ * a klienty bez volajícího (024, 027, jako od 077). Každý jiný super admin, i nový, smí všechny klienty.
  */
-const PLNY_PRISTUP_JMENA: readonly string[] = ['mikulas'];
+const BEZ_PLNEHO_PRISTUPU_JMENA: readonly string[] = ['krystof'];
 
 function plnyPristup(u: MockUser): boolean {
-  return u.role === 'super_admin' && (u.id === OWNER_ID || PLNY_PRISTUP_JMENA.includes(u.username));
+  return u.role === 'super_admin' && !BEZ_PLNEHO_PRISTUPU_JMENA.includes(u.username);
 }
 
 /**
- * app_smi_upravit (migrace 024, 027, 077): obsah kontaktu (údaje, stav, poznámka, hvězda, zápis hovoru, vzkaz agentovi a psaní
- * do vlákna o klientovi) smí měnit Albert, Mikuláš a Pavel u všech klientů, ať patří komukoli (plnyPristup); ostatní super
- * admini (Kryštof, každý nový) jen u svých, svých lidí a klientů bez volajícího (027, 024); Volající (role admin) jen
- * u svých klientů (app_rozsah_upravit); jiná role nikde. Stejné tělo jako app_smi_upravit_v na serveru od migrace 077.
- * ⚠ NAHRAZUJE 076 „každý super admin u všech klientů“ (Albert 20. 11. 2026 ráno: „full access to all clients for all the
- * super admins“). Beze změny: přeřadit klienta smí super admin jen sobě nebo svým lidem (updateKontakt), systémová vlákna
- * jen Albert (writableThreadIds) a lidi zakládá a přesouvá jen super admin podle pravidel lidí.
+ * app_smi_upravit (migrace 024, 027, 077, 089): obsah kontaktu (údaje, stav, poznámka, hvězda, zápis hovoru, vzkaz agentovi
+ * a psaní do vlákna o klientovi) smí měnit každý super admin kromě Kryštofa u všech klientů, ať patří komukoli (plnyPristup);
+ * Kryštof jen u svých, svých lidí a klientů bez volajícího (027, 024); Volající (role admin) jen u svých klientů
+ * (app_rozsah_upravit); jiná role nikde. Stejné tělo jako app_smi_upravit_v na serveru od migrace 089.
+ * ⚠ 089 NAHRAZUJE 077 (Albert 20. 11. 2026 večer: všechny klienty jen Albert, Mikuláš a Pavel, ostatní super admini jen svoje,
+ * svých lidí a bez volajícího); 077 nahradila 076 „každý super admin u všech klientů“. Beze změny: přeřadit klienta smí super
+ * admin jen sobě nebo svým lidem (updateKontakt), systémová vlákna jen Albert (writableThreadIds) a lidi zakládá a přesouvá jen
+ * super admin podle pravidel lidí.
  */
+/* ---- kontrola odpovědí (migrace 083, Albert 26. 11. 2026) — zrcadlí db/migration_083_kontrola_odpovedi.sql ----
+   Na serveru návrh ukládá brána odeslání (orchestrator/lib.sh); v DEMO ho založí háček __volackaDemoTest.kontrolaNavrh. */
+interface MockKontrola { zapnul_id: number; zapnul_jmeno: string; zapnuto_at: string; duvod: string | null }
+type MockNavrh = Omit<NavrhKeKontrole, 'stav_text' | 'zastaraly' | 'smi_rozhodnout'> & { videno_do: string };
+const kontrolaZapnuta = new Map<number, MockKontrola>();
+const navrhyKeKontrole: MockNavrh[] = [];
+let nextNavrhId = 1;
+const NAVRH_STAV_TEXT: Record<NavrhStav, string> = {
+  ceka: 'čeká na schválení', schvaleno: 'schváleno', odesila: 'odesílá se', odeslano: 'odesláno',
+  vraceno: 'vráceno k úpravě', nahrazeno: 'nahrazeno novějším návrhem', zruseno: 'zrušeno', neodeslano: 'neodesláno',
+  chyba: 'chyba při odesílání',
+};
+const casPraha = (iso: string) =>
+  new Date(iso).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+/**
+ * Kdo dostane odkaz na koncept v Gmailu (migrace 095, Albert 30. 11. 2026 večer: „any of the super admins can just click on the
+ * draft“): každý aktivní super admin, který kartu návrhu vidí. Jediná podmínka jako kontrola_koncept_smi na serveru.
+ */
+function konceptSmi(user: MockUser): boolean {
+  return user.role === 'super_admin' && user.active;
+}
+/**
+ * Typ e-mailu návrhu (migrace 105, Albert 5. 12. 2026): názvy doslova jako kontrola_navrh_typ_text na serveru (parita s TYPY_NAVRHU
+ * v src/zpravyFiltr.ts měří npm test filtryzprav, FZ21). Neznámý typ = null.
+ */
+export const TYP_NAVRHU_TEXT_MOCK: Record<string, string> = {
+  prvni_navrh: 'První návrh webu', web_na_miru: 'Web na míru (SK1)', jiny_vzhled: 'Jiný vzhled', pripominka: 'Připomínka',
+  po_odmitnuti: 'Po odmítnutí', odpoved: 'Odpověď klientovi', pokyn: 'Na pokyn týmu', faktura: 'Faktura a platba', ostatni: 'Ostatní',
+};
+/**
+ * Typ návrhu při uložení v DEMO: pravidla kontrola_navrh_typ_urci (migrace 105), která nepotřebují job (DEMO joby nemá): předmět
+ * faktury = faktura, nový e-mail s rámcem SK1 = web na míru, nový e-mail „Návrh …“ = první návrh, odpověď = odpověď klientovi,
+ * jinak ostatní. Háčky e2e a ukázky dávají typ rovnou (jako job na serveru).
+ */
+export function demoTypNavrhu(druh: 'odpoved' | 'nova', predmet: string): string {
+  const v = predmet.trim().replace(/^((re|fw|fwd|odp|aw)\s*:\s*)+/i, '');
+  if (/^web je hotov\s*[-–—]\s*faktura/i.test(v) || /^faktura za web/i.test(v)) return 'faktura';
+  if (druh === 'nova' && /^návrh webu a inspirace/i.test(v)) return 'web_na_miru';
+  if (druh === 'nova' && /^návrh\s/i.test(v)) return 'prvni_navrh';
+  if (druh === 'odpoved') return 'odpoved';
+  return 'ostatni';
+}
+function navrhVen(n: MockNavrh, smi: boolean, koncept: boolean = smi): NavrhKeKontrole {
+  const { videno_do, ...rest } = n;
+  const c = kontakty.find((x) => x.id === n.kontakt_id);
+  const kl = c?.last_client_reply_at ? new Date(c.last_client_reply_at).getTime() : null;
+  return {
+    ...rest,
+    stav_text: NAVRH_STAV_TEXT[n.stav],
+    zastaraly: n.stav === 'ceka' && kl !== null && kl > new Date(videno_do).getTime(),
+    smi_rozhodnout: smi,
+    // migrace 093 a 095 (jako kontrola_navrh_ven): odkaz na koncept jen u čekajícího a schváleného návrhu se živým konceptem
+    // a jen tomu, komu ho dává koncept (detail: konceptSmi, jinak kdo smí rozhodnout)
+    koncept_mid: koncept && (n.stav === 'ceka' || n.stav === 'schvaleno') && n.koncept_stav === 'zalozen' ? n.koncept_mid ?? null : null,
+    koncept_duvod: n.koncept_stav === 'nejde' || n.koncept_stav === 'chyba' ? n.koncept_duvod ?? null : null,
+    // migrace 105: typ e-mailu a jeho název (jako kontrola_navrh_ven); typ má na serveru od 105 každý návrh
+    typ: n.typ ?? 'ostatni',
+    typ_text: TYP_NAVRHU_TEXT_MOCK[n.typ ?? 'ostatni'] ?? null,
+  };
+}
+/** zpráva automatizace (sender_type agent, „Kontrola odpovědí“); vlákno se otevře a vyskočí nahoru */
+function kontrolaZprava(threadId: number, body: string): number {
+  const msg: MockChatMessage = {
+    id: nextChatMessageId++, thread_id: threadId, sender_type: 'agent', sender_name: 'Kontrola odpovědí', body,
+    apply_always: false, created_at: now(),
+  };
+  chatMessages.push(msg);
+  const t = chatThreads.find((x) => x.id === threadId);
+  if (t) { t.last_message_at = msg.created_at; t.status = 'open'; }
+  return msg.id;
+}
+/**
+ * Kdo smí schválit a vrátit návrh (migrace 097, Albert 30. 11. 2026 noc: „all the super admins should be able to approve all the
+ * emails“): každý aktivní super admin u každého klienta, jako kontrola_smi_rozhodnout na serveru. ⚠ NAHRAZUJE 085 „ten, kdo
+ * kontrolu zapnul, Mikuláš a Albert“ (to platí dál pro vypnutí, kontrolaSmiVypnout). kid zůstává kvůli podpisu.
+ */
+function kontrolaSmiRozhodnout(user: MockUser, kid: number): boolean {
+  void kid;
+  return user.role === 'super_admin' && user.active;
+}
+/** Kdo e-mail schvaluje a dostává souhrn (migrace 107, kontrola_schvaluje_id): kdo kontrolu zapnul, když je aktivní super admin,
+ *  jinak Albert (users.id 1). */
+function kontrolaSchvalujeId(kid: number): number {
+  const z = kontrolaZapnuta.get(kid)?.zapnul_id;
+  const u = z === undefined ? undefined : users.find((x) => x.id === z);
+  return u && u.role === 'super_admin' && u.active ? u.id : 1;
+}
+/** Kdo smí vypnout kontrolu (migrace 097, kontrola_smi_vypnout): ten, kdo ji zapnul, Mikuláš, PavelB a Albert (v DEMO podle účtu). */
+function kontrolaSmiVypnout(user: MockUser, kid: number): boolean {
+  if (user.role !== 'super_admin' || !user.active) return false;
+  return user.username === 'admin' || user.username === 'mikulas' || user.display_name === 'PavelB'
+    || kontrolaZapnuta.get(kid)?.zapnul_id === user.id;
+}
+/** Jména do hlášky jako kontrola_trojice_text (097): schvalovatel, Mikuláš, PavelB (je-li v DEMO) a Albert bez opakování. */
+function kontrolaTrojice(kid: number): string {
+  const pavel = users.some((u) => u.display_name === 'PavelB') ? 'PavelB' : null;
+  const j = [...new Set([kontrolaZapnuta.get(kid)?.zapnul_jmeno, 'Mikuláš', pavel, 'Albert'].filter((x): x is string => !!x))];
+  return j.length === 1 ? j[0] : `${j.slice(0, -1).join(', ')} nebo ${j[j.length - 1]}`;
+}
+function kontrolaDetailMock(user: MockUser, kid: number): KontrolaOdpovedi {
+  const smi = canEdit(user, kid);
+  const rozh = kontrolaSmiRozhodnout(user, kid);
+  const ko = kontrolaZapnuta.get(kid) ?? null;
+  const moje = navrhyKeKontrole.filter((n) => n.kontakt_id === kid).sort((a, b) => b.id - a.id);
+  return {
+    kontakt_id: kid,
+    zapnuto: ko !== null,
+    zapnul: ko?.zapnul_jmeno ?? null,
+    zapnul_id: ko?.zapnul_id ?? null,
+    zapnuto_at: ko?.zapnuto_at ?? null,
+    duvod: ko?.duvod ?? null,
+    smi_menit: ko ? kontrolaSmiVypnout(user, kid) : smi,   // 097: vypnout jen schvalovatel, Mikuláš, PavelB, Albert
+    pozastaveno: false,
+    pozastaveno_at: null,
+    stav_pred: null,
+    stav: kontakty.find((c) => c.id === kid)?.status ?? null,
+    cekajici: moje.filter((n) => n.stav === 'ceka' || n.stav === 'schvaleno' || n.stav === 'odesila').length,
+    // migrace 095: odkaz na koncept každému super adminovi, který kartu vidí (rozhodovat dál jen rozh)
+    navrhy: moje.slice(0, 30).map((n) => navrhVen(n, rozh, rozh || konceptSmi(user))),
+  };
+}
+function navrhKRozhodnuti(user: MockUser, navrhId: number, sloveso: 'schvaluje' | 'vrací'): MockNavrh {
+  if (user.role !== 'super_admin') fail(`Návrh e-mailu ${sloveso} jen super admin.`);
+  const n = navrhyKeKontrole.find((x) => x.id === navrhId);
+  if (!n) fail(`Návrh e-mailu #${navrhId} neexistuje.`);
+  if (!kontrolaSmiRozhodnout(user, n.kontakt_id)) fail(`Návrh e-mailu u tohoto klienta ${sloveso} jen ${kontrolaTrojice(n.kontakt_id)}.`);
+  if (n.stav !== 'ceka') fail(`Návrh e-mailu #${navrhId} už není ke schválení (${NAVRH_STAV_TEXT[n.stav]}).`);
+  return n;
+}
+/** Jedno schválení jako kontrola_navrh_schvalit (083): tlačítko u návrhu i každé id „Schválit vše“ (105) jdou touhle cestou. */
+function schvalNavrhMock(user: MockUser, navrhId: number): MockNavrh {
+  const n = navrhKRozhodnuti(user, navrhId, 'schvaluje');
+  if (navrhVen(n, true).zastaraly) fail('Klient mezitím napsal znovu; agent připraví nový návrh, který odpoví na všechno.');
+  n.stav = 'schvaleno';
+  n.rozhodl = user.display_name;
+  n.rozhodnuto_at = now();
+  n.odeslat_po = now();
+  return n;
+}
+
 function canEdit(u: MockUser, kid: number): boolean {
   if (u.role !== 'admin' && u.role !== 'super_admin') return false;
-  if (plnyPristup(u)) return true;   // migrace 077: Albert, Mikuláš a Pavel
+  if (plnyPristup(u)) return true;   // migrace 089: každý super admin kromě Kryštofa (do 089 jen Albert, Mikuláš a Pavel)
   if (kontaktyOf(ownPeopleIds(u)).has(kid)) return true;   // 027: svoje a svých lidí (Volající jen svoje)
   return u.role === 'super_admin' && kontaktBezMajitele(kid);   // 024: ostatní super admini i klienty bez volajícího
+}
+
+/* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026) — zrcadlí db/migration_092_poznamky_lidi.sql ----
+   Jedna poznámka na člověka a klienta (klíč „kontakt:člověk“). Autor ji čte vždy, poznámky ostatních jen super admin s plným
+   přístupem ke klientovi (canEdit = app_smi_upravit), Volající cizí nikdy. Píše super admin u každého klienta, Volající u svého,
+   u karty, kterou volá (zámek do 2 h), a kde ji už má. Automatizace v demu není; na serveru ji nečte (kontrola 317). */
+interface MockPoznamkaLidi { text: string; vytvoreno_at: string; upraveno_at: string }
+const poznamkyLidi = new Map<string, MockPoznamkaLidi>();
+const POZNAMKA_LIDI_MAX_MOCK = 4000;
+const POZNAMKA_LIDI_VETA = 'Soukromou poznámku si napíšeš jen u svého klienta nebo u karty, kterou právě voláš.';
+const klicPoznamky = (kid: number, uid: number) => `${kid}:${uid}`;
+/** app_poznamky_lidi_smi (092) */
+function poznamkySmiPsat(u: MockUser, kid: number): boolean {
+  if (!u.active || !kontakty.some((c) => c.id === kid)) return false;
+  if (u.role === 'super_admin') return true;
+  if (u.role !== 'admin') return false;
+  const c = kontakty.find((x) => x.id === kid);
+  const zamek = !!c && c.lock_by === u.id && !!c.lock_at && Date.now() - new Date(c.lock_at).getTime() < 2 * 3600000;
+  return canEdit(u, kid) || zamek || poznamkyLidi.has(klicPoznamky(kid, u.id));
+}
+/** app_poznamky_lidi_ven (092): vlastní poznámka, ostatní jen super adminovi s plným přístupem (jinak null), smi_psat */
+function poznamkyVen(u: MockUser, kid: number): PoznamkyLidi {
+  const moje = poznamkyLidi.get(klicPoznamky(kid, u.id));
+  let ostatni: PoznamkaLidiCizi[] | null = null;
+  if (u.role === 'super_admin' && canEdit(u, kid)) {
+    ostatni = [...poznamkyLidi.entries()]
+      .map(([klic, p]) => ({ kid: Number(klic.split(':')[0]), uid: Number(klic.split(':')[1]), p }))
+      .filter((x) => x.kid === kid && x.uid !== u.id)
+      .map((x) => ({ autor_id: x.uid, autor: users.find((y) => y.id === x.uid)?.display_name ?? '?', ...x.p }))
+      .sort((a, b) => new Date(b.upraveno_at).getTime() - new Date(a.upraveno_at).getTime() || a.autor_id - b.autor_id);
+  }
+  return { verze: 92, kontakt_id: kid, max: POZNAMKA_LIDI_MAX_MOCK, smi_psat: poznamkySmiPsat(u, kid), moje: moje ? { ...moje } : null, ostatni };
+}
+
+/** Uloží návrh e-mailu ke schválení jako brána odeslání (DEMO; háček __volackaDemoTest.kontrolaNavrh a ukázka Web na míru). */
+function ulozDemoNavrh(kid: number, predmet: string, telo: string, typ?: string): number | null {
+  const ko = kontrolaZapnuta.get(kid);
+  const c = kontakty.find((x) => x.id === kid);
+  if (!ko || !c) return null;
+  let t = chatThreads
+    .filter((x) => x.kontakt_id === kid && x.status === 'open' && mockScope(x) !== 'automatizace' && !x.alert_key)
+    .sort((a, b) => new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime() || b.id - a.id)[0];
+  if (!t) {
+    t = { id: nextThreadId++, kontakt_id: kid, subject: `Kontrola odpovědí: ${c.name ?? `#${kid}`}`, status: 'open',
+          created_by: 'agent', last_message_at: now(), created_at: now() };
+    chatThreads.push(t);
+  }
+  const komu = c.email ?? `klient${kid}@example.cz`;
+  const id = nextNavrhId++;
+  const nahr = navrhyKeKontrole.filter((n) => n.kontakt_id === kid && (n.stav === 'ceka' || n.stav === 'schvaleno') && n.komu === komu);
+  for (const n of nahr) { n.stav = 'nahrazeno'; n.nahrazen_id = id; n.duvod = `nahrazeno návrhem #${id}`; }
+  const zid = kontrolaZprava(t.id, `KE SCHVÁLENÍ: návrh e-mailu #${id}. Kontrolu odpovědí u tohoto klienta zapnul/a ${ko.zapnul_jmeno} `
+    + `(${casPraha(ko.zapnuto_at)}), takže mu automatizace nic nepošle sama. E-mail odejde, až ho super admin schválí tlačítkem `
+    + '„Schválit a odeslat“ u návrhu; tlačítkem „Vrátit s poznámkou“ napíšeš agentovi, co změnit.'
+    + (nahr.length ? `\nNahrazuje návrh #${nahr[nahr.length - 1].id}, ten se už neodešle.` : '')
+    + `\n\nKomu: ${komu}\nPředmět: ${predmet}\n\n${telo}`);
+  navrhyKeKontrole.push({
+    id, kontakt_id: kid, stav: 'ceka', druh: 'odpoved', komu, predmet, telo, priloha_nazev: null, chat_thread_id: t.id,
+    zadost_zprava_id: zid, vytvoreno: now(), pripominek: 0, pripomenuto_at: null, rozhodl: null, rozhodnuto_at: null,
+    poznamka: null, odeslat_po: null, odeslano_at: null, duvod: null, nahrazen_id: null,
+    nahrazuje_id: nahr.length ? nahr[nahr.length - 1].id : null, videno_do: now(),
+    // migrace 093: na serveru koncept v Gmailu založí automatizace (lib.sh kontrola_koncepty); v DEMO je hned a id zprávy je
+    // vymyšlené (odkaz otevře Gmail, koncept tam není)
+    koncept_mid: `18c${(0xd3a50 + id).toString(16)}e7`, koncept_stav: 'zalozen', koncept_duvod: null,
+    upraveno_v_gmailu: false, odeslano_rucne: false,
+    // migrace 105: typ e-mailu určí server při uložení (spoušť navrhy_ke_kontrole_typ); v DEMO ho dá háček, jinak pravidla bez jobu
+    typ: typ && TYP_NAVRHU_TEXT_MOCK[typ] ? typ : demoTypNavrhu('odpoved', predmet),
+  });
+  return id;
+}
+
+/* ---- super klienti, web na míru (migrace 086, Albert 27. 11. 2026) ----
+   Stejná pravidla jako db/migration_086_super_klienti.sql: označí Volající svého klienta nebo kartu, kterou právě volá, a super
+   admin kohokoli; kontrola odpovědí se zapne se schvalovatelem = odpovědný super admin (⚠ od migrace 099 VLASTNÍK = kdo klienta
+   označil: super admin sám, Volající svému super adminovi, jinak Albert; NAHRAZUJE „nadřízený volajícího, volající super admin,
+   jinak Albert“) a odškrtnout ji nejde, dokud je klient označený; Ke schválení vidí jen super admin. DEMO má jednoho
+   super klienta (Petřin kontakt 95, „nechce náš náhled“, zadání přijato) s čekajícím návrhem e-mailu. */
+interface MockSuperKlient {
+  chce_nahled: boolean;
+  faze: SuperKlientFaze;
+  oznacil: string;
+  oznaceno_at: string;
+  zadani_shrnuti: string | null;
+  zadani_at: string | null;
+  web_url: string | null;
+}
+const superKlienti = new Map<number, MockSuperKlient>();
+let superUkazka = false;
+const SUPER_FAZE_TEXT: Record<SuperKlientFaze, string> = {
+  ceka_na_zadani: 'čeká na zadání od klienta',
+  zadani_prijato: 'zadání přijato, web na míru staví Albert',
+  prvni_verze: 'první verze webu na míru hotová, úpravy dělá automatizace',
+};
+function superSmiOznacit(u: MockUser, kid: number): boolean {
+  if (!u.active) return false;
+  if (u.role === 'super_admin') return true;
+  if (u.role !== 'admin') return false;
+  const c = kontakty.find((x) => x.id === kid);
+  return canEdit(u, kid) || (!!c && c.lock_by !== null && c.lock_by === u.id);
+}
+/**
+ * super_klient_vlastnik_z (migrace 099): aktivní super admin sám, Volající prvnímu aktivnímu super adminovi nahoru po manager_id.
+ * ⚠ Večer 1. 12. 2026 (Albert: „No super clients are under me … Even if I mark someone, you should just ask me under whom he is“):
+ * Albert (1) vlastníkem není: Albert sám, řetěz k němu a řetěz bez super admina = null (bez vlastníka). NAHRAZUJE „jinak Albert“.
+ */
+function superVlastnikZ(u: MockUser | undefined): MockUser | null {
+  let x = u;
+  const videno = new Set<number>();
+  while (x && x.id !== 1 && !videno.has(x.id) && videno.size < 50) {
+    if (x.role === 'super_admin' && x.active) return x;
+    videno.add(x.id);
+    const mid = x.manager_id;
+    x = mid !== null ? users.find((y) => y.id === mid) : undefined;
+  }
+  return null;
+}
+/** Skutečný vlastník super klienta (099 večer): kdo ho označil, null = bez vlastníka; neoznačený kontakt undefined. */
+function superVlastnik(kid: number): MockUser | null | undefined {
+  const s = superKlienti.get(kid);
+  if (!s) return undefined;
+  return superVlastnikZ(users.find((x) => x.display_name === s.oznacil));
+}
+/**
+ * super_klient_odpovedny: ⚠ od migrace 099 (Albert 1. 12. 2026: „if Mikuláš marks a client a super client, regardless of under whom
+ * was the client before, it should be Mikuláš's client“) vlastník = podle toho, kdo klienta označil; u neoznačeného kontaktu náhled
+ * pro `volajici` (přihlášený: super admin on sám, Volající jeho super admin). NAHRAZUJE „nadřízený posledního volajícího“ (086).
+ */
+function superOdpovedny(kid: number, volajici: MockUser | null): MockUser {
+  const s = superKlienti.get(kid);
+  // 099 večer: super klient bez vlastníka (označil Albert nebo jeho Volající) = schvaluje Albert („You can still ask me to approve“)
+  const v = s ? superVlastnikZ(users.find((x) => x.display_name === s.oznacil)) : superVlastnikZ(volajici ?? undefined);
+  return v ?? (users.find((y) => y.id === 1) as MockUser);
+}
+/** super_klient_volal_prvni (migrace 099): kdo klientovi volal první (nejstarší hovor), bez hovoru poslední volající. */
+function superVolalPrvni(kid: number): string | null {
+  const prvni = callLog.filter((r) => r.kontakt_id === kid).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)[0];
+  const u = prvni ? users.find((x) => x.id === prvni.user_id) : undefined;
+  return u?.display_name ?? kontakty.find((x) => x.id === kid)?.last_caller ?? null;
+}
+/**
+ * ke_schvaleni_muj: ⚠ od migrace 099 (Albert 1. 12. 2026: „it should only show the clients Pavel called and, or like Pavel
+ * marked“) super klient jen vlastníkovi (kdo ho označil, superOdpovedny), obyčejný klient super adminovi svého Volajícího
+ * (last_caller nebo hovor, superVlastnikZ), bez volajícího Albertovi. NAHRAZUJE 097 (označil on nebo jeho Volající, odpovědný,
+ * schvalovatel; obyčejný klient false = vidět všem).
+ */
+function keSchvaleniMuj(user: MockUser, kid: number): boolean {
+  if (user.role !== 'super_admin') return false;
+  const s = superKlienti.get(kid);
+  if (!s) {
+    const c = kontakty.find((x) => x.id === kid);
+    const volajici = new Set<number>();
+    const lc = c?.last_caller ? users.find((x) => x.display_name === c.last_caller) : undefined;
+    if (lc) volajici.add(lc.id);
+    for (const r of callLog) if (r.kontakt_id === kid) volajici.add(r.user_id);
+    if (volajici.size === 0) return user.id === 1;
+    // 099 večer: Volající bez super admina nad sebou kromě Alberta (Petra, Eva) je Albertův tým
+    return [...volajici].some((id) => (superVlastnikZ(users.find((x) => x.id === id))?.id ?? 1) === user.id);
+  }
+  return superOdpovedny(kid, null).id === user.id;
+}
+/**
+ * Schvalování týmu (migrace 104, Albert 4. 12. 2026 ~22:25: „Miklas had a request that all of his clients' emails … need to be
+ * approved by him“): super admini se zapnutým přepínačem (kontrola_tym). Jako na serveru zapnuté jen Mikulášovi (users.id 4 v DEMO);
+ * háček e2e schvalujeTym ho přepne (blok MK tím měří super admina bez přepínače, jako je PavelB). Bránu odeslání, která klientům týmu
+ * zapíná kontrolu odpovědí, DEMO nemá (návrhy zakládají háčky); appka čte jen schvaluje_tym.
+ */
+const kontrolaTymZapnuto = new Set<number>([4]);
+/**
+ * Počty čekajících návrhů pro pilulku a stránku Ke schválení jako server (ke_schvaleni_pocet a ke_schvaleni_seznam): pocet_ceka
+ * a pocet_moje (097/099) a ⚠ od migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“) super klienti a běžní
+ * klienti zvlášť: pocet_super_ceka, pocet_super_moje, pocet_bezni_ceka, pocet_bezni_moje; ⚠ od migrace 104 schvaluje_tym.
+ */
+function keSchvaleniPocty(user: MockUser, ceka: { kontakt_id: number }[]): KeSchvaleniPocet {
+  const muj = ceka.map((n) => ({ muj: keSchvaleniMuj(user, n.kontakt_id), sup: superKlienti.has(n.kontakt_id) }));
+  return {
+    pocet_ceka: muj.length,
+    pocet_moje: muj.filter((x) => x.muj).length,
+    pocet_super_ceka: muj.filter((x) => x.sup).length,
+    pocet_super_moje: muj.filter((x) => x.sup && x.muj).length,
+    pocet_bezni_ceka: muj.filter((x) => !x.sup).length,
+    pocet_bezni_moje: muj.filter((x) => !x.sup && x.muj).length,
+    schvaluje_tym: kontrolaTymZapnuto.has(user.id),   // 104
+  };
+}
+/** Ukázka pro DEMO: jeden super klient s čekajícím návrhem (založí se při prvním dotazu na Web na míru nebo kontrolu). */
+function superUkazkaZaloz(): void {
+  if (superUkazka) return;
+  superUkazka = true;
+  const kid = 95;
+  if (!kontakty.some((c) => c.id === kid)) return;
+  superKlienti.set(kid, {
+    chce_nahled: false, faze: 'zadani_prijato', oznacil: 'Petra', oznaceno_at: now(),
+    zadani_shrnuti: 'Chce jednoduchý web s galerií chalupy, rezervačním kalendářem a mapou; líbí se mu weby s velkými fotkami. '
+      + 'Poslal skicu úvodní stránky (příloha skica-uvod.jpg).', zadani_at: now(), web_url: null,
+  });
+  if (!kontrolaZapnuta.has(kid)) {
+    kontrolaZapnuta.set(kid, { zapnul_id: 1, zapnul_jmeno: 'Albert', zapnuto_at: now(), duvod: 'Web na míru (označila Petra)' });
+  }
+  ulozDemoNavrh(kid, 'Re: Nový web chalupy', 'Dobrý den,\n\nděkuji za zadání i skicu. Podle nich vám připravím nový náhled zdarma a ozvu '
+    + 'se, jakmile bude hotový.\n\nS pozdravem,\nAlbert Brunda\n775 300 309');
+}
+/** Volajícímu jméno jiného Volajícího „jiný volající“ (jako app_jmena_kolegu v 045; super admini a Albert zůstávají). */
+function oznacilPro(u: MockUser, jmeno: string): string {
+  if (u.role === 'super_admin' || jmeno === u.display_name) return jmeno;
+  const o = users.find((x) => x.display_name === jmeno);
+  return o && o.role !== 'super_admin' && o.id !== 1 ? 'jiný volající' : jmeno;
+}
+function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
+  const smi = superSmiOznacit(u, kid);
+  const sa = u.role === 'super_admin' && u.active;
+  if (!sa && !smi) return { kontakt_id: kid, viditelne: false, smi_menit: false };
+  const s = superKlienti.get(kid);
+  const ko = kontrolaZapnuta.get(kid) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
+  const odp = superOdpovedny(kid, u);   // 099: označeného vlastní, kdo ho označil; neoznačený = náhled pro přihlášeného
+  const vl = s ? superVlastnik(kid) ?? null : superVlastnikZ(u);   // 099 večer: skutečný vlastník, null = bez vlastníka
+  const d: SuperKlientDetail = {
+    kontakt_id: kid, viditelne: true, smi_menit: smi, oznacen: !!s, chce_nahled: s ? s.chce_nahled : null,
+    faze: s ? s.faze : null, faze_text: s ? SUPER_FAZE_TEXT[s.faze] : null, oznacil: s ? oznacilPro(u, s.oznacil) : null,
+    oznaceno_at: s ? s.oznaceno_at : null, odpovedny: odp.display_name, odpovedny_id: odp.id,
+    vlastnik: vl ? vl.display_name : null, vlastnik_id: vl ? vl.id : null, kontrola_zapnuta: !!ko,
+    schvalovatel: ko ? ko.zapnul_jmeno : null, pozastaveno: !!ko?.pozastaveno_at,
+  };
+  if (sa) {
+    Object.assign(d, { zadani_shrnuti: s ? s.zadani_shrnuti : null, zadani_at: s ? s.zadani_at : null, zadani_prilohy: [],
+                       web_url: s ? s.web_url : null, prvni_verze_at: null, volal_prvni: superVolalPrvni(kid) });   // 099
+  }
+  return d;
 }
 
 /**
  * app_kontakt_klice_cizi (migrace 045, Albert 20. 10. 2026: Volající vidí stav jen u svých klientů): klíče, které
  * Volající dostane u kontaktu, kterému nevolal (identifikace a kontakt pro hovor). Stejný seznam jako na serveru;
  * nic o průběhu (stav, známka, ceny, poznámky, příznak, kdo volal, nový web, čekání, data změn).
- * Od migrace 064 (Albert 7. 11. 2026, obory) i šest klíčů hodnocení webu firmy (u chat a architektů NULL, mock je u nich
- * nemá a smyčka níž chybějící klíč přeskočí); zbytek oborů v mocku (checkSegment, ukázkové niky) doplní krok B9.
+ * Od migrace 064 (Albert 7. 11. 2026, obory) i šest klíčů hodnocení webu firmy (u chat NULL, mock je u nich nemá a smyčka
+ * níž chybějící klíč přeskočí); zbytek oborů v mocku (checkSegment, ukázkové niky) doplní krok B9. Od migrace 100 (Albert
+ * 1. 12. 2026) je mají i ukázkoví architekti (hodnocení jejich vlastního webu, server je posílá architektovi vždy).
  */
 export const KLICE_CIZI = ['id', 'segment', 'name', 'firma', 'phone', 'email', 'web', 'ma_web', 'obor', 'mesto',
   'ico_osobni', 'ico_firma', 'dph_osobni', 'dph_firma',
@@ -1611,6 +2083,12 @@ function forViewer(u: MockUser, c: Kontakt): Kontakt {
     smi_upravit: canEdit(u, c.id),
     zamceno: c.lock_by !== null,
   };
+  // app_kontakt_ven (migrace 106, Albert 5. 12. 2026): značku předání (čí klient byl a kdy přešel k super adminovi) nese
+  // řádek jen tomu, kdo to jméno vidí (Albert, super admin, ten Volající sám); jinak oba klíče chybí jako na serveru
+  if (c.puvodni_volajici && maskedName(u, c.puvodni_volajici) !== c.puvodni_volajici) {
+    delete r.puvodni_volajici;
+    delete r.predano_at;
+  }
   // app_kontakt_ven (migrace 045, Albert 20. 10. 2026): kdo nevidí všechny lidi (Volající), dostane jména
   // kolegů v poznámkách jako „jiný volající“, kdo z kolegů dal příznak taky, a u cizího zámku jen zamceno
   if (cizi.length > 0) {
@@ -2309,6 +2787,27 @@ export function maVlastniWeb(web: string | null | undefined, maWeb: string | nul
   return /\S\.\S/.test(web ?? '') || ['má web', 'ma web', 'ano'].includes((maWeb ?? '').trim().toLowerCase());
 }
 
+/** Adresa sociální sítě, mapy, alba, videa, inzerátu nebo našeho náhledu (kontakt_ma_vlastni_web, migrace 110); mezery jako [[:space:]]. */
+const WEB_NENI_VLASTNI_MOCK =
+  /^[ \t\n\r\f\v]*([a-z][a-z0-9+.-]*:\/\/)?([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|linkedin\.com|twitter\.com|x\.com|rajce\.idnes\.cz|maps\.app\.goo\.gl|goo\.gl|bazos\.cz|sbazar\.cz|tastybebe\.github\.io|lovable\.app|lovable\.dev)([/?#: \t\n\r\f\v]|$)/i;
+const WEB_MAPA_MOCK = /^[ \t\n\r\f\v]*([a-z][a-z0-9+.-]*:\/\/)?(([a-z0-9-]+\.)*google\.[a-z.]+\/maps|maps\.google\.)/i;
+
+/**
+ * kontakt_ma_vlastni_web (db/migration_110_filtr_jen_s_webem.sql, Albert 7. 12. 2026, filtr ve volání „Jen kontakty s webem“):
+ * má kontakt vlastní web? maVlastniWeb (054) a zároveň kontrola webu nenašla žádný web, jen sociální sítě, katalog, web jiné
+ * firmy ani zaparkovanou doménu (web_stav zadny, jen_socialni, katalog, jiny_web, zaparkovany) a adresa nezačíná sociální sítí,
+ * mapou, albem, videem, inzerátem ani naším náhledem. Nenačtený web (nenacten), roboti, nepotvrzený a bezplatný hosting web JE.
+ * live_url se nečte. Musí zůstat shodné se serverem (kontrola 361, test appky filtrwebu.test.mjs = tabulka testu 110b).
+ */
+export function kontaktMaVlastniWeb(c: { web?: string | null; ma_web?: string | null; web_stav?: string | null }): boolean {
+  return (
+    maVlastniWeb(c.web, c.ma_web) &&
+    !['zadny', 'jen_socialni', 'katalog', 'jiny_web', 'zaparkovany'].includes(c.web_stav ?? '') &&
+    !WEB_NENI_VLASTNI_MOCK.test(c.web ?? '') &&
+    !WEB_MAPA_MOCK.test(c.web ?? '')
+  );
+}
+
 /**
  * Vrstva kontaktu v průchodech 1 a 2 next_contact (db/migration_054_fronta_bez_webu.sql; Albert 25. 10. 2026 večer: po
  * druhém nedovolání jde architekt bez webu za architekty s webem). Menší napřed, v ní náhodně. Chata vždy 0. Architekt:
@@ -2332,6 +2831,83 @@ export function poradiFronty(segment: string, priorita: number | null | undefine
   if (!jeOborMock(segment)) return 0;
   const skupina = priorita === 1 || priorita === 2 || priorita === 3 ? 0 : priorita === 4 ? 1 : priorita === 5 && hodnoceni === 'A' ? 4 : priorita === 5 ? 3 : 2;
   return skupina * 2 + (nedovolani >= 2 ? 1 : 0);
+}
+
+/**
+ * fronta_podle_webu (db/migration_101_fronta_podle_webu.sql, Albert 1. 12. 2026): přepínač řazení fronty podle hodnocení
+ * webu ve vrstvách 90/10 pro rodinu architekt a obor (všechny niky); jako server výchozí zapnuto s podílem boční vrstvy 0,1.
+ * Vypnutý = přesně pořadí před 101 (vrstvaFronty u architektů, poradiFronty u nik). Testy ho mění nastavFrontuPodleWebuDemo.
+ */
+const frontaPodleWebuMock: Record<'architekt' | 'obor', { zapnuto: boolean; podil_bocni: number }> = {
+  architekt: { zapnuto: true, podil_bocni: 0.1 },
+  obor: { zapnuto: true, podil_bocni: 0.1 },
+};
+export function nastavFrontuPodleWebuDemo(rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni = 0.1): void {
+  frontaPodleWebuMock[rodina] = { zapnuto, podil_bocni: podilBocni };
+}
+
+/** Pole kontaktu, která čte vrstva fronty (fronta_vrstva_webu). */
+type KontaktFronty = {
+  web?: string | null;
+  ma_web?: string | null;
+  web_stav?: string | null;
+  web_hodnoceni?: string | null;
+  web_priorita?: number | null;
+};
+
+/**
+ * fronta_vrstva_webu (migrace 101): vrstva kontaktu podle hodnocení webu. Architekt 1 = bez vlastního webu (maVlastniWeb),
+ * stav webu zaparkovany, jiny_web nebo nenacten, nebo známka D, E či F; 3 = A; jinak 2 (B, C, web bez známky). Nika oboru
+ * 1 = priorita 1, 2 nebo 3, nebo známka D, E či F; 3 = A; jinak 2. Chata 0. Musí zůstat shodné se serverem (kontrola 350).
+ */
+export function vrstvaWebu(segment: string, c: KontaktFronty): number {
+  const h = c.web_hodnoceni ?? null;
+  if (segment === 'architekt') {
+    if (!maVlastniWeb(c.web, c.ma_web) || ['zaparkovany', 'jiny_web', 'nenacten'].includes(c.web_stav ?? '') || ['D', 'E', 'F'].includes(h ?? '')) return 1;
+    return h === 'A' ? 3 : 2;
+  }
+  if (jeOborMock(segment)) {
+    if ([1, 2, 3].includes(c.web_priorita ?? 0) || ['D', 'E', 'F'].includes(h ?? '')) return 1;
+    return h === 'A' ? 3 : 2;
+  }
+  return 0;
+}
+
+/**
+ * fronta_poradi_vrstev (migrace 101): pořadí vrstev pro jednu kartu. Vrstva 1 má kandidáty: [1, 2, 3], boční hod [2, 1, 3];
+ * jinak vrstva 2: [2, 3, 1], boční [3, 2, 1]; jinak [3, 2, 1]. Musí zůstat shodné se serverem (kontrola 350).
+ */
+export function poradiVrstev(t1: boolean, t2: boolean, bocni: boolean): number[] {
+  if (t1) return bocni ? [2, 1, 3] : [1, 2, 3];
+  if (t2) return bocni ? [3, 2, 1] : [2, 3, 1];
+  return [3, 2, 1];
+}
+
+/**
+ * fronta_poradi_karty (migrace 101): pořadí vrstev pro kartu z kandidátů průchodu (pool) a jednoho hodu (0 až 1); null =
+ * segment bez hodnocení (chata) nebo vypnutý přepínač rodiny (pak dřívější pořadí).
+ */
+export function poradiKarty(segment: string, pool: KontaktFronty[], hod: number): number[] | null {
+  const rodina = segment === 'architekt' ? 'architekt' : jeOborMock(segment) ? 'obor' : null;
+  if (!rodina || !frontaPodleWebuMock[rodina].zapnuto) return null;
+  const t1 = pool.some((c) => vrstvaWebu(segment, c) === 1);
+  const t2 = !t1 && pool.some((c) => vrstvaWebu(segment, c) === 2);
+  return poradiVrstev(t1, t2, hod < frontaPodleWebuMock[rodina].podil_bocni);
+}
+
+/**
+ * Klíč pořadí v průchodech 1 a 2 next_contact (migrace 101, výraz ORDER BY): s pořadím vrstev 2 × pozice vrstvy kontaktu
+ * + 1 za dvě a víc nedovolání (prázdná vrstva nic nezastaví), bez něj přesně dřív: architekt vrstvaFronty (054), nika
+ * poradiFronty (R7), chata 0. Menší napřed, v něm náhodně. Musí zůstat shodné se serverem (kontroly 214, 255 a 350).
+ */
+export function klicFronty(segment: string, c: KontaktFronty, poradi: number[] | null, nedovolani: number): number {
+  if (poradi) {
+    const i = poradi.indexOf(vrstvaWebu(segment, c));
+    return 2 * (i < 0 ? 4 : i + 1) + (nedovolani >= 2 ? 1 : 0);
+  }
+  if (segment === 'architekt') return vrstvaFronty(segment, c.web, c.ma_web, nedovolani);
+  if (jeOborMock(segment)) return poradiFronty(segment, c.web_priorita, c.web_hodnoceni, nedovolani);
+  return 0;
 }
 
 export function cenaNezadanaMock(p: string | null | undefined): boolean {
@@ -2505,6 +3081,17 @@ const rucniOdmitnuti = new Set<number>();
  * řádků označení (dovolání bez označení by kandidáti jinak neviděli).
  */
 const dovolaniUspesna = new Map<number, string[]>();
+/**
+ * Výsledky dovolání (na serveru události dovolani, výsledek = první slovo detailu; migrace 096, Albert 30. 11. 2026): Přehled z nich
+ * bere odpověď, odmítnutí a přijetí telefonem po návrhu (kanály trychtýře po návrhu). Zapisuje je zapisHovor (každý výsledek, jako
+ * server); dvě ukázky dema jen pro Přehled (časovač práce a označení je nečtou): „Chce web“ u architekta 303 a „Nechce web“
+ * u odmítnutého klienta 4.
+ */
+interface MockDovolani { kontakt_id: number; vysledek: VysledekDovolani; at: string }
+const dovolaniVysledky: MockDovolani[] = [
+  { kontakt_id: 303, vysledek: 'chce_web', at: daysAgo(3) },
+  { kontakt_id: 4, vysledek: 'nechce', at: daysAgo(25) },
+];
 /**
  * kontakty.prehled (migrace 060): mimo řádek kontaktu, protože seznamy ho neposílají (jen kontakt_prehled). ⚠ prehled_at
  * je na řádku kontaktu jako na serveru (seznamy a update_kontakt ho posílají; recenze 2. 11. 2026, NAHRAZUJE „i prehled_at
@@ -3872,7 +4459,7 @@ const VYBER_PODLE_ZDROJE: Record<RadkyZdroj, string[]> = {
 };
 const ZDROJE_RADKU = Object.keys(VYBER_PODLE_ZDROJE) as RadkyZdroj[];
 const VYBER_KLICE = ['metrika', 'krok', 'status', 'pasmo', 'segment', 'obor', 'kraj', 'znamka', 'user_id', 'bez_prirazeni', 'duvod', 'faze', 'kategorie', 'mena',
-  'mesic', 'od', 'do', 'signal', 'smer', 'druh', 'sablona', 'hvezda'];
+  'mesic', 'od', 'do', 'signal', 'smer', 'druh', 'sablona', 'hvezda', 'kanal'];
 
 /** vyber (§7 Vyber): jen prehled_radky; neznámý klíč nebo špatná hodnota = „Neplatný filtr: vyber.<klíč>“. */
 function vyberFiltru(v: unknown): Record<string, unknown> {
@@ -3889,6 +4476,12 @@ function vyberFiltru(v: unknown): Record<string, unknown> {
     if (o[k] !== undefined && typeof o[k] !== 'string') fail(`Neplatný filtr: vyber.${k}`);
   }
   if (o.mena !== undefined && o.mena !== 'CZK' && o.mena !== 'EUR') fail('Neplatný filtr: vyber.mena');
+  // migrace 096 (app_prehled_vyber): kanál jen u trychtýře po návrhu s krokem odpovedel, odmitl nebo prijal, odpověď bez nezjisteno;
+  // ⚠ od migrace 102 (Albert 1. 12. 2026 ~22:10) ani odmítnutí (bez e-mailu je telefonem): nezjisteno jen s krokem prijal
+  if (o.kanal !== undefined && (o.metrika !== 'po_navrhu' || !['email', 'telefon', 'nezjisteno'].includes(String(o.kanal))
+      || !['odpovedel', 'odmitl', 'prijal'].includes(String(o.krok ?? '')) || (o.krok !== 'prijal' && o.kanal === 'nezjisteno'))) {
+    fail('Neplatný filtr: vyber.kanal');
+  }
   return { ...o };
 }
 
@@ -4734,6 +5327,8 @@ function sDalsimDuvodem<T extends { kvalita: Metrika['kvalita']; duvod: string |
 const SLA_JEN_DNES = 'Komu označení patří, se nezaznamenává; doba do zavolání je jen pro dnešek.';
 const PO_TERMINU_JEN_DNES = 'Termín naplánovaného hovoru se nezaznamenává; hovory po termínu jsou jen pro dnešek.';
 const ODPOVED_JEN_DNES = 'Poslední odpověď klienta se nezaznamenává; odpovědi po návrhu jsou jen pro dnešek.';
+/** Krok Odpověděl a řádek kanálů Odpověděli (096) v demu vždy částečně: demo nemá pokrytí Gmailem po dnech jako server. */
+const ODPOVED_CASTECNE = 'Odpověď z Gmailu, jinak z posledního data odpovědi klienta (částečně).';
 /** Výplaty mají člověka, ne klienta (kontrakt §9, 18. 11. 2026, úkol 4, bod 17): s filtrem segmentu, oboru nebo kraje nedostupné. */
 const VYPLATY_BEZ_KLIENTU = 'Výplaty provizí nejsou rozdělené podle klientů; zrušte filtr.';
 const filtrKlientu = (f: PrehledFiltr): boolean => !!(f.segment || f.obor || f.kraj);
@@ -5409,19 +6004,86 @@ function duvodyRadky(): { id: number; kontakt_id: number; faze: FazeOdmitnuti; d
   }
   return [...nejnovejsi.values()];
 }
-/** Kontakty kroku po návrhu (D8). */
-function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu['klic']): Kontakt[] {
+/* ---- migrace 096 (Albert 30. 11. 2026, otázka 10: „… how many people answered with email and how many people we had to call, and how
+   many people refused us via email and how many people refused us via call. And how many people approved us via email, and how many
+   people approved us via call?“): odmítnutí při dovolání je odpověď a kanály odpovědi, odmítnutí a přijetí po návrhu jako server
+   (db/migration_096_prehled_kanaly.sql: app_prehled_navrhy, app_prehled_po_navrhu, app_prehled_trychtyr); věty doslova jako server
+   (kontrola 332). ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10: odmítnutí s neznámým kanálem se počítá jako odmítnutí telefonem;
+   db/migration_102_odmitnuti_telefon.sql): odmítnutí bez e-mailu je telefonem, řádek Odmítli bez buňky Kanál nezjištěn, nové pravidlo
+   Odmítli doslova jako server; NAHRAZUJE nezjisteno u odmítnutí z 096 ---- */
+export const KANALY_POPIS = 'Kohorta trychtýře po návrhu (první návrh v období). V řádku je každý klient jednou; v různých řádcích může být víckrát (třeba odpověděl a potom odmítl).';
+export const RADKY_KANALU: { klic: RadekKanalu['klic']; nazev: string; pravidlo: string }[] = [
+  { klic: 'odpovedel', nazev: 'Odpověděli', pravidlo: 'Rozhoduje první odpověď po návrhu: e-mail od klienta, nebo hovor, při kterém to klient zvedl (výsledek „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“, „Mluvili jsme“ nebo „Nic z toho výše“), podle toho, co bylo dřív. „Nedovolal/a jsem se“ odpověď není.' },
+  { klic: 'odmitl', nazev: 'Odmítli', pravidlo: 'Klient sám odmítl (hovor, důvod, stav Odmítnuto nebo Nekontaktovat; samotná nabídka za polovinu ne). E-mailem = volajícímu to neřekl a e-mailem nám napsal dřív, než se odmítnutí zapsalo. Telefonem = každé jiné odmítnutí: řekl to volajícímu („Nechce web“, „Nechce, abychom ho kontaktovali“), nebo odmítl bez takového e-mailu.' },
+  { klic: 'prijal', nazev: 'Přijali', pravidlo: 'Při hovoru řekl „Chce web“, nebo web schválil (prodej). Telefonem = „Chce web“ dřív, než web schválil. E-mailem = schválil a předtím nám po návrhu napsal. Jinak kanál nezjištěn.' },
+];
+export const BUNKY_KANALU: { kanal: KanalPoNavrhu; nazev: string }[] = [
+  { kanal: 'email', nazev: 'E-mailem' }, { kanal: 'telefon', nazev: 'Telefonem' }, { kanal: 'nezjisteno', nazev: 'Kanál nezjištěn' },
+];
+/**
+ * Výsledky dovolání, které jsou odpověď klienta (090 chce_web, 096 i nechce a nekontaktovat; ⚠ od 1. 12. 2026 večer i mluvili a jine,
+ * Albert: „if the person who was calling the client uses any of these two options … that means that the client picked up“); jen
+ * nedovolano ne. Poznámka se nečte (výsledek je první slovo). NAHRAZUJE „mluvili, jine a nedovolano ne“.
+ */
+const DOVOLANI_ODPOVED: VysledekDovolani[] = ['chce_web', 'nechce', 'nekontaktovat', 'mluvili', 'jine'];
+const nejdriv = (casy: (string | null | undefined)[]): string | null => casy.filter((t): t is string => !!t).sort()[0] ?? null;
+/**
+ * Časy po návrhu do k_datu (app_prehled_navrhy od 096): první odpověď telefonem (dovolání chce_web, nechce, nekontaktovat, od
+ * 1. 12. 2026 večer i mluvili a jine; hovor s výsledkem jiným než nedovolano), první odpověď e-mailem (lidská příchozí zpráva s jasnou vazbou, když Gmail čas návrhu pokrývá,
+ * jinak živě last_client_reply_at), první odmítnutí telefonem (dovolání nechce nebo nekontaktovat, hovor odmitnuto) a první
+ * „Chce web“.
+ */
+function casyPoNavrhu(x: KontextPrehledu, c: Kontakt): { telefon: string | null; email: string | null; odmitlTelefon: string | null; prijalTelefon: string | null } {
+  const n = navrhAt(c) ?? '';
+  const po = (t: string) => t > n && x.doKDatu(t);
+  const dv = dovolaniVysledky.filter((d) => d.kontakt_id === c.id && po(d.at));
+  const hv = callLog.filter((l) => l.kontakt_id === c.id && po(l.created_at));
+  const gmailPokryva = !!n && Date.parse(n) >= Date.parse(GMAIL_OD);
+  const email = gmailPokryva
+    ? nejdriv(PREHLED_ZPRAVY.filter((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && z.vazba !== 'nejasne' && po(z.prijato_at)).map((z) => z.prijato_at))
+    : !x.f.k_datu && !!c.last_client_reply_at && po(c.last_client_reply_at) ? c.last_client_reply_at : null;
+  return {
+    telefon: nejdriv([...dv.filter((d) => DOVOLANI_ODPOVED.includes(d.vysledek)).map((d) => d.at), ...hv.filter((l) => l.outcome !== 'nedovolano').map((l) => l.created_at)]),
+    email,
+    odmitlTelefon: nejdriv([...dv.filter((d) => d.vysledek === 'nechce' || d.vysledek === 'nekontaktovat').map((d) => d.at), ...hv.filter((l) => l.outcome === 'odmitnuto').map((l) => l.created_at)]),
+    prijalTelefon: nejdriv(dv.filter((d) => d.vysledek === 'chce_web').map((d) => d.at)),
+  };
+}
+/**
+ * Kanály klienta po návrhu (app_prehled_po_navrhu od 096; null = klient neodpověděl, neodmítl, nepřijal): odpověď podle PRVNÍ
+ * odpovědi; odmítnutí telefonem má přednost, e-mailem jen napsaným nejpozději v čase zápisu odmítnutí (nejdřívější z důvodu
+ * zapsaného živě, ztráty a změny na nekontaktovat po návrhu, jinak k_datu; zpětný důvod čas neurčí), jinak (⚠ od migrace 102, Albert
+ * 1. 12. 2026) telefonem, dřív nezjištěno; přijetí
+ * telefonem, když „Chce web“ bylo nejpozději v čase prodeje, e-mailem, když prodej byl první a klient napsal nejpozději v jeho čase.
+ */
+function kanalyKlienta(x: KontextPrehledu, c: Kontakt, duvody: ReturnType<typeof duvodyRadky>): Record<RadekKanalu['klic'], KanalPoNavrhu | null> {
+  const n = navrhAt(c) ?? '';
+  const t = casyPoNavrhu(x, c);
+  const odpovedel = !t.telefon && !t.email ? null : t.telefon && (!t.email || t.telefon < t.email) ? 'telefon' : 'email';
+  const d = duvody.filter((r) => r.kontakt_id === c.id && x.doKDatu(r.at));
+  const z = ztrataAt(c);
+  const ztrata = z && z > n && x.doKDatu(z) ? z : null;
+  const nk = c.status === 'nekontaktovat' ? c.status_changed_at ?? null : null;
+  const odmitlVse = !!t.odmitlTelefon || d.length > 0 || !!ztrata || c.status === 'nekontaktovat';
+  const zapsano = nejdriv([...d.filter((r) => r.zdroj !== 'zpetne').map((r) => r.at), ztrata, nk && nk > n ? nk : null]) ?? new Date(x.kMs).toISOString();
+  const odmitl = !odmitlVse ? null : t.odmitlTelefon ? 'telefon' : t.email && t.email <= zapsano ? 'email' : 'telefon';
+  const p = PRODANO_STAVY.includes(c.status) && x.doKDatu(datumProdeje(c)) && datumProdeje(c) > n ? datumProdeje(c) : null;
+  const prijal = !t.prijalTelefon && !p ? null : t.prijalTelefon && (!p || t.prijalTelefon <= p) ? 'telefon' : t.email && p && t.email <= p ? 'email' : 'nezjisteno';
+  return { odpovedel, odmitl, prijal };
+}
+/** Kontakty kroku po návrhu (D8); od migrace 096 i kroky odmitl a prijal a kanál (vyber.kanal) z kanalyKlienta. */
+function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu['klic'] | RadekKanalu['klic'], kanal: KanalPoNavrhu | null = null): Kontakt[] {
   const duvody = duvodyRadky();
   const sleva = (c: Kontakt) => (slevy.get(c.id) ?? []).filter((e) => x.doKDatu(e.created_at) && e.created_at > (navrhAt(c) ?? '')).map((e) => e.created_at).sort()[0] ?? null;
   const prodano = (c: Kontakt) => (PRODANO_STAVY.includes(c.status) && x.doKDatu(datumProdeje(c)) ? datumProdeje(c) : null);
-  const odpovedel = (c: Kontakt) => {
-    const n = navrhAt(c) ?? '';
-    return PREHLED_ZPRAVY.some((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && z.prijato_at > n && x.doKDatu(z.prijato_at))
-      || (!!c.last_client_reply_at && c.last_client_reply_at > n) || callLog.some((l) => l.kontakt_id === c.id && l.outcome !== 'nedovolano' && l.created_at > n && x.doKDatu(l.created_at));
-  };
+  // odpověď po návrhu jako app_prehled_navrhy (od 096 i odmítnutí při dovolání; ⚠ NAHRAZUJE e-mail nebo last_client_reply_at bez
+  // pokrytí Gmailem a hovor jen z call_log)
+  const kan = (c: Kontakt, k: RadekKanalu['klic']) => { const v = kanalyKlienta(x, c, duvody)[k]; return v !== null && (kanal === null || v === kanal); };
   switch (krok) {
     case 'navrh': return kohorta;
-    case 'odpovedel': return kohorta.filter(odpovedel);
+    case 'odpovedel': return kohorta.filter((c) => kan(c, 'odpovedel'));
+    case 'odmitl': return kohorta.filter((c) => kan(c, 'odmitl'));
+    case 'prijal': return kohorta.filter((c) => kan(c, 'prijal'));
     case 'odmitl_nahled': return kohorta.filter((c) => duvody.some((d) => d.kontakt_id === c.id && d.faze === 'nahled') || (!!ztrataAt(c) && !sleva(c)) || !!sleva(c));
     case 'nabidka': return kohorta.filter((c) => !!sleva(c));
     case 'prijal_nabidku': return kohorta.filter((c) => { const s = sleva(c); const p = prodano(c); return !!s && !!p && p > s; });
@@ -5432,6 +6094,37 @@ function krokPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], krok: KrokPoNavrhu
   }
 }
 const kohortaPoNavrhu = (x: KontextPrehledu): Kontakt[] => kontakty.filter((c) => x.vObdobi(navrhAt(c)) && x.sedi(c) && x.lidi(x.osoba(c)));
+/**
+ * po_navrhu.kanaly (app_prehled_trychtyr od 096): řádky Odpověděli, Odmítli, Přijali s počtem, pravidlem, kvalitou a buňkami E-mailem,
+ * Telefonem a (⚠ od migrace 102 jen u Přijali) Kanál nezjištěn, každá s proklikem po_navrhu krok a kanal. Kvalita: Odpověděli jako krok
+ * Odpověděl (se zadaným k_datu nedostupne); Odmítli a Přijali potřebují stav k datu (před začátkem historie nedostupne).
+ */
+function kanalyPoNavrhu(x: KontextPrehledu, kohorta: Kontakt[], proklik: (vyber: Record<string, unknown>) => PrehledProklik, dim: string | null): KanalyPoNavrhu {
+  const duvody = duvodyRadky();
+  const kanaly = kohorta.map((c) => kanalyKlienta(x, c, duvody));
+  return {
+    popis: KANALY_POPIS,
+    radky: RADKY_KANALU.map((r): RadekKanalu => {
+      // Odpověděli jako krok Odpověděl (server: tatáž kvalita a důvod), Odmítli a Přijali dostupné, dokud je stav k datu známý
+      const nedostupne = r.klic === 'odpovedel' ? !!x.f.k_datu : stavNeznamy(x);
+      const castecne = !nedostupne && r.klic === 'odpovedel';
+      const duvod = castecne ? ODPOVED_CASTECNE : !nedostupne ? null : r.klic === 'odpovedel' ? ODPOVED_JEN_DNES : historieText();
+      // ⚠ migrace 102: Kanál nezjištěn jen u Přijali (odpověď ho nemá nikdy, odmítnutí bez e-mailu je telefonem)
+      const bunky = BUNKY_KANALU.filter((b) => b.kanal !== 'nezjisteno' || r.klic === 'prijal');
+      return sDalsimDuvodem({
+        klic: r.klic, nazev: r.nazev, pravidlo: r.pravidlo,
+        n: nedostupne ? null : kanaly.filter((k) => k[r.klic] !== null).length,
+        kvalita: nedostupne ? 'nedostupne' as const : castecne ? 'castecne' as const : 'dostupne' as const, duvod,
+        proklik: nedostupne ? null : proklik({ metrika: 'po_navrhu', krok: r.klic }),
+        kanaly: bunky.map((b): BunkaKanalu => ({
+          kanal: b.kanal, nazev: b.nazev,
+          n: nedostupne ? null : kanaly.filter((k) => k[r.klic] === b.kanal).length,
+          proklik: nedostupne ? null : proklik({ metrika: 'po_navrhu', krok: r.klic, kanal: b.kanal }),
+        })),
+      }, dim);
+    }),
+  };
+}
 /** prehled_trychtyr (§5.4). */
 function prehledTrychtyrMock(me: MockUser, vstup: unknown): PrehledObalka<DataTrychtyr> {
   const x = kontextPrehledu(me, vstup);
@@ -5463,10 +6156,11 @@ function prehledTrychtyrMock(me: MockUser, vstup: unknown): PrehledObalka<DataTr
         // „odpověděl“ stojí na poslední odpovědi klienta, která se nehistorizuje: se zadaným k_datu nedostupné (R11, §9 bod 5; úkol 14b)
         if (k.klic === 'odpovedel' && x.f.k_datu) return { klic: k.klic, nazev: k.nazev, n: null, podil: null, kvalita: 'nedostupne', duvod: ODPOVED_JEN_DNES, proklik: null };
         const n = krokPoNavrhu(x, poNavrhu, k.klic).length;
-        const castecne = k.klic === 'odpovedel' ? 'Odpověď z Gmailu, jinak z posledního data odpovědi klienta (částečně).' : k.klic === 'nereagoval_na_nabidku' ? 'Události sleva_vyprsela jsou jen od 2. 11. 2026.' : null;
+        const castecne = k.klic === 'odpovedel' ? ODPOVED_CASTECNE : k.klic === 'nereagoval_na_nabidku' ? 'Události sleva_vyprsela jsou jen od 2. 11. 2026.' : null;
         return sDalsimDuvodem({ klic: k.klic, nazev: k.nazev, n, podil: poNavrhu.length === 0 ? null : zaokr(n / poNavrhu.length, 6), kvalita: castecne ? 'castecne' as const : 'dostupne' as const,
           duvod: castecne, proklik: proklik({ metrika: 'po_navrhu', krok: k.klic }) }, dim);
       }),
+      kanaly: kanalyPoNavrhu(x, poNavrhu, proklik, dim),
     },
   };
   return obalkaPrehledu(x, data, ['hovory', 'kontakty', 'prodeje', 'navrhy', 'slevy', 'faktury', 'platby', 'historie', 'gmail', 'duvody'],
@@ -6330,7 +7024,8 @@ function kontaktyProVyber(x: KontextPrehledu, v: Record<string, unknown> | null)
       const kohorta = kohortaTrychtyre(x);
       return typeof v.krok === 'string' && v.krok !== 'osloven' ? krokTrychtyre(x, kohorta, v.krok as KrokTrychtyre['klic']).v : kohorta;
     }
-    case 'po_navrhu': return typeof v.krok === 'string' ? krokPoNavrhu(x, kohortaPoNavrhu(x), v.krok as KrokPoNavrhu['klic']) : kohortaPoNavrhu(x);
+    case 'po_navrhu': return typeof v.krok === 'string'
+      ? krokPoNavrhu(x, kohortaPoNavrhu(x), v.krok as KrokPoNavrhu['klic'], typeof v.kanal === 'string' ? v.kanal as KanalPoNavrhu : null) : kohortaPoNavrhu(x);
     case 'stavy_kohorty': return kohortaTrychtyre(x).filter((c) => !v.status || c.status === v.status);
     case 'pipeline_faze': return pasmo(otevreneKDatu(x).map((j) => j.c).filter((c) => !v.status || c.status === v.status));
     case 'kohorta_mesic': return (kohortyMesicu(x).find((k) => k.mesic === v.mesic)?.cs ?? []).map((k) => k.c);
@@ -6530,6 +7225,223 @@ function otiskFiltru(s: string): string {
   return (h >>> 0).toString(36);
 }
 /** prehled_radky (§5.15): pevné pořadí, stránky po limit řádků s kurzorem. */
+/* ---- Pavlovy reporty (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026; spec docs/superpowers/specs/2026-11-28-pavel-reporty-design.md
+   §2 a §3): kombinace a navázání po návrhu jako server. Demo nemá záznamy šablon webu ani testovací kontakty: šablonu dostane kontakt
+   s návrhem podle id (sablonaDemo; každý pátý bez šablony, ať je vidět „bez šablony“), testovacích je 0, joby automatizace demo nevede. ---- */
+const SLOUPCE_KOMBINACE: DataKombinace['sloupce'] = {
+  navrhy: 'Klienti, kterým v období odešel první návrh webu (bez testovacích kontaktů).',
+  odpovedelo: 'Odpověděli po návrhu: hovor s výsledkem, lidská zpráva v Gmailu, jinak poslední odpověď klienta. Odpověď může být i odmítnutí; za zájem se nepočítá.',
+  odpovedi_neznamo: 'Odpověď nejde zjistit: stav k datu u návrhu, který Gmail nepokrývá a po kterém do té doby nebyl hovor.',
+  zajem: 'Doložený zájem po návrhu: hovor s výsledkem „Mají zájem“ nebo zápis „Zavolal/a jsem“ s výsledkem „Chce web“.',
+  upravy: 'Po návrhu se dostal do stavu „Úpravy ve výrobě“ (chtěl úpravy). Stav, ne potvrzený zájem.',
+  prodano: 'Prodáno k datu (pravidlo Přehledu: stav Schváleno a dál).',
+  odmitlo: 'Stav k datu Odmítnuto.',
+  osoba: 'Komu se návrh připíše podle atribuce filtru (výchozí: poslední hovor se zájmem); bez doloženého volajícího = nikdo.',
+  sablona: 'Dnešní záznam šablony webu (architekti, obory, chaty), ne historický stav při odeslání; chybí = bez šablony.',
+  varianta: 'Dnešní varianta: u architektů kresba úvodu, u oborů varianta, barva, podtyp a úvod, u chat řada šablon.',
+  bez_sablony: 'Návrhy bez zapsané šablony (údaj chybí, nedopočítává se).',
+  web_upraven_po_navrhu: 'Záznam webu se změnil po prvním návrhu; nemusí to být změna šablony.',
+  zmena_webu_neznama: 'U chat a návrhů bez šablony se změna záznamu webu nezaznamenává.',
+  jiny_vzhled_odeslan: 'Po návrhu odešel jiný vzhled webu (druhá šablona).',
+  web_zrusen: 'Náhled webu byl později zrušen.',
+};
+const POPIS_KOMBINACI = 'Pozorování, ne důkaz účinku šablony ani volajícího. Šablona a varianta jsou dnešní záznam webu; odpověď může být i odmítnutí, zájem je jen doložený po návrhu.';
+const POPIS_NAVAZANI = 'Úplný seznam klientů po prvním návrhu (bez testovacích kontaktů). Období filtru se nepoužije; skupina říká, jestli navázat, napřed ověřit, nebo nenavazovat. Jen pro dnešek.';
+/** Šablona dema k návrhu (na serveru dnešní architekt_weby, obor_weby nebo web_sablony). */
+function sablonaDemo(c: Kontakt): { zdroj: SablonaZdroj; sablona: string; varianta: Record<string, string | number | null>; text: string } | null {
+  if (c.id % 5 === 0) return null;
+  const s = segmentOf(c);
+  if (s === 'chata') return { zdroj: 'web_sablony', sablona: ['02 chata-hradek', '06 u-pohodare', '12 viktorka'][c.id % 3], varianta: { rodina: 'stara' }, text: 'stará řada' };
+  if (s === 'architekt') { const k = 1 + (c.id % 3); return { zdroj: 'architekt_weby', sablona: String(13 + (c.id % 4)).padStart(2, '0'), varianta: { kresba: k }, text: `kresba ${k}` }; }
+  const foto = c.id % 2 === 0;
+  return { zdroj: 'obor_weby', sablona: `0${1 + (c.id % 3)}-demo${foto ? '-foto' : ''}`, varianta: { varianta: 1, barva: 'V0', podtyp: 'obecny', uvod: foto ? 'foto' : 'kresba' },
+    text: `1/V0, obecny, ${foto ? 'úvod s fotkou' : 'úvod s kresbou'}` };
+}
+/** Doložený zájem po návrhu do kMs (087 app_prehled_zajem_po_navrhu): hovor „Mají zájem“ nebo dovolání „Chce web“; odpověď nikdy. */
+function zajemPoNavrhu(c: Kontakt, kMs: number): boolean {
+  const n = casMs(navrhAt(c));
+  if (n === null) return false;
+  return callLog.some((l) => l.kontakt_id === c.id && l.outcome === 'zajem' && Date.parse(l.created_at) > n && Date.parse(l.created_at) <= kMs)
+    || oznaceniRadky.some((o) => o.kontakt_id === c.id && o.vysledek === 'chce_web' && !!o.zavolano_at && Date.parse(o.zavolano_at) > n && Date.parse(o.zavolano_at) <= kMs);
+}
+const podil6 = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 1e6) / 1e6 : null);
+interface JednotkaKombinace { c: Kontakt; at: string; osoba: number | null; sab: ReturnType<typeof sablonaDemo>; odp: boolean | null; zajem: boolean; upravy: boolean; prodano: boolean; odmitlo: boolean }
+function poctyKombinace(j: JednotkaKombinace[], znamy: boolean): PoctyKombinace {
+  const n = j.length;
+  const nez = j.filter((u) => u.odp === null).length;
+  const pocet = (f: (u: JednotkaKombinace) => boolean) => j.filter(f).length;
+  const casy = j.map((u) => u.at).sort();
+  return {
+    navrhy: n, odpovedelo: pocet((u) => u.odp === true), odpovedi_neznamo: nez, zajem: pocet((u) => u.zajem),
+    upravy: znamy ? pocet((u) => u.upravy) : null, prodano: znamy ? pocet((u) => u.prodano) : null, odmitlo: znamy ? pocet((u) => u.odmitlo) : null,
+    podil_odpovedi: podil6(pocet((u) => u.odp === true), n - nez), podil_zajmu: podil6(pocet((u) => u.zajem), n), podil_prodeje: znamy ? podil6(pocet((u) => u.prodano), n) : null,
+    bez_sablony: pocet((u) => u.sab === null), web_upraven_po_navrhu: 0, zmena_webu_neznama: pocet((u) => u.sab === null || u.sab.zdroj === 'web_sablony'),
+    jiny_vzhled_odeslan: 0, web_zrusen: 0, prvni_navrh_at: casy[0] ?? null, posledni_navrh_at: casy[casy.length - 1] ?? null,
+  };
+}
+/** prehled_kombinace (087): kohorta prvních návrhů období, lidé podle atribuce, šablona dema, odpověď ≠ zájem. */
+function prehledKombinaceMock(me: MockUser, vstup: unknown): PrehledObalka<DataKombinace> {
+  const x = kontextPrehledu(me, vstup);
+  const znamy = !stavNeznamy(x);
+  const jednotky: JednotkaKombinace[] = kontakty.flatMap((c) => {
+    const at = navrhAt(c);
+    if (!at || !x.vObdobi(at) || !x.sedi(c)) return [];
+    const osoba = x.osoba(c);
+    if (!x.lidi(osoba)) return [];
+    const n = Date.parse(at);
+    const hovor = callLog.some((l) => l.kontakt_id === c.id && l.outcome !== 'nedovolano' && Date.parse(l.created_at) > n && Date.parse(l.created_at) <= x.kMs);
+    const gmail = PREHLED_ZPRAVY.some((z) => z.kontakt_id === c.id && z.smer === 'prichozi' && z.druh === 'clovek' && Date.parse(z.prijato_at) > n && Date.parse(z.prijato_at) <= x.kMs);
+    const lcr = !x.f.k_datu && !!c.last_client_reply_at && Date.parse(c.last_client_reply_at) > n;
+    const stav = stavKDatu(c, x.kMs) ?? c.status;
+    return [{
+      c, at, osoba, sab: sablonaDemo(c), odp: hovor || gmail || lcr ? true : x.f.k_datu ? null : false, zajem: zajemPoNavrhu(c, x.kMs),
+      upravy: stav === 'upravy_ve_vyrobe' || HISTORIE_STAVU.some((h) => h.kontakt_id === c.id && h.nova === 'upravy_ve_vyrobe' && Date.parse(h.at) > n && Date.parse(h.at) <= x.kMs),
+      prodano: PRODANO_STAVY.includes(stav), odmitlo: skupinaStavu(stav) === 'ztraceno',
+    }];
+  });
+  const skupiny = new Map<string, JednotkaKombinace[]>();
+  for (const u of jednotky) {
+    const k = JSON.stringify([segmentOf(u.c), u.sab?.zdroj ?? null, u.sab?.sablona ?? null, u.sab?.varianta ?? null, u.osoba]);
+    skupiny.set(k, [...(skupiny.get(k) ?? []), u]);
+  }
+  const poradiSegmentu = (s: string) => (s === 'chata' ? 0 : s === 'architekt' ? 1 : 2 + (oborNikyMock.find((n) => n.klic === s)?.poradi ?? 99));
+  const nazevSegmentu = (s: string) => (s === 'chata' ? 'Chaty' : s === 'architekt' ? 'Architekti' : oborNikyMock.find((n) => n.klic === s)?.nazev ?? s);
+  const radky: RadekKombinace[] = [...skupiny.values()].map((v) => {
+    const u = v[0];
+    const s = segmentOf(u.c);
+    return { segment: s, nazev_segmentu: nazevSegmentu(s), sablona_zdroj: u.sab?.zdroj ?? null, sablona: u.sab?.sablona ?? null, varianta: u.sab?.varianta ?? null,
+      varianta_text: u.sab?.text ?? null, osoba: osobaPrehledu(u.osoba), ...poctyKombinace(v, znamy) };
+  });
+  const cmp = (a: string | null | undefined, b: string | null | undefined) => (a === b ? 0 : a === null || a === undefined ? 1 : b === null || b === undefined ? -1 : a < b ? -1 : 1);
+  radky.sort((a, b) => b.navrhy - a.navrhy || poradiSegmentu(a.segment) - poradiSegmentu(b.segment) || cmp(a.segment, b.segment) || cmp(a.sablona, b.sablona)
+    || cmp(a.varianta_text, b.varianta_text) || cmp(a.osoba?.display_name, b.osoba?.display_name) || (a.osoba?.user_id ?? 0) - (b.osoba?.user_id ?? 0));
+  const data: DataKombinace = { popis: POPIS_KOMBINACI, atribuce: x.f.atribuce, vylouceno_testu: 0, stavy_znamy: znamy, sloupce: SLOUPCE_KOMBINACE, radky,
+    soucet: poctyKombinace(jednotky, znamy) };
+  return obalkaPrehledu(x, data, ['hovory', 'dovolani', 'kontakty', 'prodeje', 'navrhy', 'historie', 'gmail'],
+    varovaniPrehledu(x, { historie: 'k_datu', zdroje: ['hovory', 'navrhy', 'dovolani'] }));
+}
+const SKUPINY_NAVAZANI_MOCK: SkupinaNavazani[] = ['k_navazani', 'overit', 'zakaznik', 'archiv', 'nenavazovat'];
+const NAZVY_SKUPIN_NAVAZANI: Record<SkupinaNavazani, string> = {
+  k_navazani: 'Navázat', overit: 'Napřed ověřit', zakaznik: 'Zákazník (už koupil)', archiv: 'Archiv (neozval se)', nenavazovat: 'Nenavazovat (odmítl, nekontaktovat, nerelevantní)',
+};
+/** Volby seznamu navázání jako 087 app_prehled_navazani_volby (věty doslova). */
+function volbyNavazani(v: unknown): VolbyNavazani {
+  if (v === null || v === undefined) return { skupina: null, znamka: null };
+  if (typeof v !== 'object' || Array.isArray(v)) fail('Neplatné volby: p_volby');
+  const o = v as Record<string, unknown>;
+  const cizi = Object.keys(o).filter((k) => k !== 'skupina' && k !== 'znamka').sort()[0];
+  if (cizi) fail(`Neplatné volby: ${cizi}`);
+  const pole = <T extends string>(klic: 'skupina' | 'znamka', povolene: readonly T[]): T[] | null => {
+    const h = o[klic];
+    if (h === null || h === undefined) return null;
+    if (!Array.isArray(h) || h.some((x) => typeof x !== 'string' || !povolene.includes(x as T))) fail(`Neplatné volby: ${klic}`);
+    const u = [...new Set(h as T[])].sort();
+    return u.length ? u : null;
+  };
+  return { skupina: pole('skupina', SKUPINY_NAVAZANI_MOCK), znamka: pole<ZnamkaNavazani>('znamka', ['A', 'B', 'C', 'bez']) };
+}
+/** Všechny řádky navázání teď (087 app_prehled_navazani_radky): skupina, řadicí klíč a řádek. */
+function radkyNavazaniMock(x: KontextPrehledu): { klic: string; radek: RadekNavazani }[] {
+  const ted = Date.now();
+  const akce = new Map(pripadyAkce(x).map((p) => [p.kontakt_id, p]));
+  const duvody = duvodyRadky();
+  return kontakty.flatMap((c) => {
+    const navrh = navrhAt(c);
+    if (!navrh || Date.parse(navrh) > ted || !x.sedi(c)) return [];
+    const vlastnik = x.osoba(c);
+    if (!x.lidi(vlastnik)) return [];
+    const ak = akce.get(c.id);
+    const hv = zavolatRadky.filter((z) => z.kontakt_id === c.id && z.stav === 'ceka').sort((a, b) => a.kdy.localeCompare(b.kdy) || a.id - b.id)[0];
+    const oz = oznaceniRadky.filter((o) => o.kontakt_id === c.id && !o.uzavreno_at).sort((a, b) => a.lhuta_do.localeCompare(b.lhuta_do) || a.id - b.id)[0];
+    const hl = callLog.filter((l) => l.kontakt_id === c.id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)[0];
+    const dvOzn = oznaceniRadky.filter((o) => o.kontakt_id === c.id && o.zavolano_at && o.vysledek).sort((a, b) => b.zavolano_at!.localeCompare(a.zavolano_at!))[0];
+    const dvBez = [...(dovolaniUspesna.get(c.id) ?? [])].sort().pop();
+    const dv = dvOzn && (!dvBez || dvOzn.zavolano_at! >= dvBez) ? { at: dvOzn.zavolano_at!, vysledek: dvOzn.vysledek } : dvBez ? { at: dvBez, vysledek: null } : null;
+    const od = duvody.filter((d) => d.kontakt_id === c.id).sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)[0];
+    const sl = (slevy.get(c.id) ?? []).map((e) => e.created_at).sort().pop();
+    const ko = kontrolaZapnuta.get(c.id) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
+    const keSchvaleni = navrhyKeKontrole.filter((n) => n.kontakt_id === c.id && n.stav === 'ceka').length;
+    const otazka = !!ak?.signaly.some((s) => s.kod === 'otazka');
+    const sk = skupinaStavu(c.status);
+    const duvodyOvereni = [
+      c.status === 'pozdeji' ? 'Klient se ozve později (stav Ozve se později).' : null,
+      c.status === 'pozastaveno' ? 'Klient je pozastavený.' : null,
+      c.status === 'eskalace' ? 'Klient je v eskalaci (čeká na Alberta nebo super admina).' : null,
+      ko?.pozastaveno_at ? 'Super admin klienta pozastavil (kontrola odpovědí).' : null,
+      otazka ? 'Otevřená otázka automatizace k tomuto klientovi.' : null,
+      sk !== 'otevrene' ? `Stav „${nazevStavu(c.status)}“ po návrhu: napřed ověřit.` : null,
+    ].filter((d): d is string => d !== null);
+    const skupina: SkupinaNavazani = sk === 'prodano' ? 'zakaznik' : sk === 'ztraceno' || sk === 'vyrazeno' ? 'nenavazovat' : sk === 'archiv' ? 'archiv'
+      : duvodyOvereni.length > 0 ? 'overit' : 'k_navazani';
+    const konecSlevy = sl ? new Date(Date.parse(sl) + SLEVA_PLATI_DNI * 86400000).toISOString() : null;
+    const dalsi = ak
+      ? { kod: ak.signaly[0].kod, text: ak.dalsi_krok, problem: ak.problem, termin: ak.termin, po_terminu: Date.parse(ak.termin) < ted, zdroj: ak.signal_zdroj }
+      : hv ? { kod: 'naplanovany_hovor', text: 'Zavolat (naplánovaný hovor)', problem: null, termin: hv.kdy, po_terminu: Date.parse(hv.kdy) < ted, zdroj: 'Naplánované hovory' }
+        : oz ? { kod: 'oznaceni', text: 'Zavolat (označeno k zavolání)', problem: null, termin: oz.lhuta_do, po_terminu: oz.lhuta_do < denPraha(new Date()), zdroj: 'Označení k zavolání' }
+          : c.status === 'sleva_nabidnuta' && konecSlevy
+            ? { kod: 'sleva_plati', text: 'Počkat na odpověď na nabídku za polovinu (platí 14 dní)', problem: null, termin: konecSlevy, po_terminu: Date.parse(konecSlevy) < ted, zdroj: 'Nabídky za polovinu' }
+            : null;
+    const terminMs = dalsi ? (dalsi.kod === 'oznaceni' ? zacatekDnePraha(dalsi.termin) : Date.parse(dalsi.termin)) : null;
+    const znamka = c.rating === 'A' || c.rating === 'B' || c.rating === 'C' ? c.rating : null;
+    const klic = [SKUPINY_NAVAZANI_MOCK.indexOf(skupina) + 1, terminMs === null ? '9'.repeat(16) : String(terminMs).padStart(16, '0'),
+      znamka ? ['A', 'B', 'C'].indexOf(znamka) + 1 : 4, String(c.id).padStart(19, '0')].join('|');
+    const pr = prehledy.get(c.id)?.prehled;
+    const radek: RadekNavazani = {
+      kontakt_id: c.id, jmeno: jmenoKontaktu(c), segment: segmentOf(c), nazev_segmentu: segmentOf(c) === 'chata' ? 'Chaty' : segmentOf(c) === 'architekt' ? 'Architekti' : oborNikyMock.find((n) => n.klic === segmentOf(c))?.nazev ?? segmentOf(c),
+      status: c.status, nazev_stavu: nazevStavu(c.status), skupina, nazev_skupiny: NAZVY_SKUPIN_NAVAZANI[skupina], duvody_overeni: skupina === 'overit' ? duvodyOvereni : [],
+      znamka, hvezda: !!c.hvezda_at, priznak: c.flag_kind ?? null, nahled_url: c.live_url ?? null, jiny_vzhled_url: null,
+      vlastnik: osobaPrehledu(vlastnik), spravuje: osobaPrehledu(pripsanyClovek(c, 'spravuje', ted)),
+      navrh_at: navrh, status_od: c.status_changed_at ?? null, posledni_klient_at: c.last_client_reply_at ?? null, posledni_my_at: c.last_our_reply_at ?? null,
+      naposled: !c.last_client_reply_at && !c.last_our_reply_at ? null : !c.last_our_reply_at || (!!c.last_client_reply_at && c.last_client_reply_at > c.last_our_reply_at) ? 'klient' : 'my',
+      klient_psal_po_navrhu: !!c.last_client_reply_at && Date.parse(c.last_client_reply_at) > Date.parse(navrh), zajem_po_navrhu: zajemPoNavrhu(c, ted),
+      posledni_hovor: hl ? { at: hl.created_at, vysledek: hl.outcome, osoba: osobaPrehledu(hl.user_id) } : null,
+      posledni_dovolani: dv,
+      dalsi_krok: dalsi,
+      ukoly: {
+        naplanovany_hovor: hv ? { kdy: hv.kdy, osoba: osobaPrehledu(hv.user_id), poznamka: bezKontaktu(hv.poznamka) } : null,
+        oznaceni: oz ? { kategorie: oz.kategorie, lhuta_do: oz.lhuta_do, pokusy: oz.pokusy, posledni_pokus_at: oz.posledni_pokus_at } : null,
+        ke_schvaleni: keSchvaleni, automatizace_pracuje: false, otazka,
+      },
+      odmitnuti: od ? { faze: od.faze, duvod: od.duvod, nazev: DUVODY_ODMITNUTI.find((d) => d.kod === od.duvod)?.text ?? null, at: od.at } : null,
+      kontrola_odpovedi: { zapnuta: !!ko, pozastaveno_at: ko?.pozastaveno_at ?? null },
+      prehled: pr ? { ted: bezKontaktu(pr.ted ?? null), klient_chce: (pr.klient_chce ?? []).map((k) => bezKontaktu(k.text) ?? ''), pozor: (pr.pozor ?? []).map((k) => bezKontaktu(k.text) ?? ''),
+        at: (c as { prehled_at?: string | null }).prehled_at ?? null } : null,
+    };
+    return [{ klic, radek }];
+  });
+}
+/** prehled_navazani (087): stránka v pořadí skupina, termín, známka, id; kurzor vázaný na filtr a volby; s k_datu prázdný seznam. */
+function prehledNavazaniMock(me: MockUser, vstup: unknown, volbyVstup: unknown, kurzor: unknown, limit: unknown): PrehledObalka<DataNavazani> {
+  const x = kontextPrehledu(me, vstup);
+  const volby = volbyNavazani(volbyVstup);
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 200) fail(`Neplatný limit: ${String(limit)} (povoleno 1 až 200).`);
+  const otisk = JSON.stringify([x.f, volby]);
+  let od: string | null = null;
+  if (kurzor !== undefined && kurzor !== null) {
+    type KurzorNavazani = { v?: unknown; z?: unknown; h?: unknown; p?: unknown };
+    let k: KurzorNavazani | null;
+    try {
+      k = typeof kurzor === 'string' ? (JSON.parse(atob(kurzor)) as KurzorNavazani) : null;
+    } catch {
+      k = null;
+    }
+    if (!k || k.v !== 1 || k.z !== 'navazani' || typeof k.h !== 'string' || typeof k.p !== 'string') fail('Neplatný kurzor.');
+    if (k.h !== otisk) fail('Kurzor patří k jinému filtru nebo zdroji; načtěte řádky znovu od začátku.');
+    od = k.p;
+  }
+  const zdroje: ZdrojKlicPrehledu[] = ['hovory', 'dovolani', 'kontakty', 'navrhy', 'gmail', 'duvody', 'oznaceni', 'zavolat'];
+  if (x.f.k_datu) return obalkaPrehledu(x, { popis: POPIS_NAVAZANI, radky: [], celkem: null, pocty: null, dalsi_kurzor: null, volby }, zdroje, varovaniPrehledu(x));
+  const zn = volby.znamka;
+  const sk = volby.skupina;
+  const z = radkyNavazaniMock(x).filter((r) => !zn || zn.includes(r.radek.znamka ?? 'bez'));
+  const s = z.filter((r) => !sk || sk.includes(r.radek.skupina)).sort((a, b) => (a.klic < b.klic ? -1 : a.klic > b.klic ? 1 : 0));
+  const zbytek = s.filter((r) => od === null || r.klic > od);
+  const stranka = zbytek.slice(0, limit);
+  const dalsi = zbytek.length > limit ? btoa(JSON.stringify({ v: 1, z: 'navazani', h: otisk, p: stranka[stranka.length - 1].klic })) : null;
+  const pocty = Object.fromEntries(SKUPINY_NAVAZANI_MOCK.map((g) => [g, z.filter((r) => r.radek.skupina === g).length])) as Record<SkupinaNavazani, number>;
+  return obalkaPrehledu(x, { popis: POPIS_NAVAZANI, radky: stranka.map((r) => r.radek), celkem: s.length, pocty, dalsi_kurzor: dalsi, volby }, zdroje, varovaniPrehledu(x));
+}
+
 function prehledRadkyMock(me: MockUser, zdroj: unknown, vstup: unknown, kurzor: unknown, limit: unknown): PrehledObalka<DataRadky> {
   const x = kontextPrehledu(me, vstup, true);
   if (typeof zdroj !== 'string' || !ZDROJE_RADKU.includes(zdroj as RadkyZdroj)) fail(`Neplatný zdroj řádků: ${String(zdroj)}. Povolené: ${ZDROJE_RADKU.join(', ')}.`);
@@ -6559,7 +7471,7 @@ function prehledRadkyMock(me: MockUser, zdroj: unknown, vstup: unknown, kurzor: 
   const m = x.f.vyber ? String(x.f.vyber.metrika) : null;
   const krok = x.f.vyber && typeof x.f.vyber.krok === 'string' ? x.f.vyber.krok : null;
   const potrebujeStav = (m !== null && RADKY_STAV.has(m)) || (m === null && (z === 'prodeje' || (z === 'kontakty' && x.f.zaklad === 'prodej')))
-    || (m === 'po_navrhu' && krok !== null && ['odmitl_nahled', 'prijal_nabidku', 'odmitl_nabidku', 'ceka_na_nabidku', 'prodano_bez_nabidky'].includes(krok));
+    || (m === 'po_navrhu' && krok !== null && ['odmitl_nahled', 'prijal_nabidku', 'odmitl_nabidku', 'ceka_na_nabidku', 'prodano_bez_nabidky', 'odmitl', 'prijal'].includes(krok));
   const stavNeznamyRadku = (stavNeznamy(x) && potrebujeStav) || (m === 'pohyby' && x.odMs < Date.parse(PREHLED_HISTORIE_OD));
   const jenDnes = !!x.f.k_datu && ((m !== null && RADKY_JEN_DNES.has(m)) || (m === null && z === 'akce'));
   const vse = stavNeznamyRadku || jenDnes
@@ -6701,6 +7613,97 @@ function prehledDefiniceMock(me: MockUser): PrehledObalka<DataDefinice> {
   return obalkaPrehledu(null, data, [], []);
 }
 
+/* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ----
+   Stejná pravidla jako zpravy_priznaky a kontakt_karta v db/migration_091_filtry_zprav_karta_klienta.sql (tests/filtryzprav.test.mjs
+   měří paritu na stejných větách jako db/tests/test_091). Hranice slova jako \m a \M v PostgreSQL: písmeno, číslice nebo _. */
+const SLOVO_PRED = '(?<![\\p{L}\\p{N}_])';
+const SLOVO_ZA = '(?![\\p{L}\\p{N}_])';
+const E_MAIL_ZAKLAD = `(?:^|[^@\\p{L}\\p{N}])(?:e-?mail|gmail)|mailem|nedoruč|nedoruc|mailer-daemon|${SLOVO_PRED}mail(?:y|u|ů|em|ech)?${SLOVO_ZA}`;
+const RE_EMAIL_PREDMET = new RegExp(E_MAIL_ZAKLAD, 'iu');
+const RE_EMAIL_ZPRAVA = new RegExp(
+  `${E_MAIL_ZAKLAD}|${SLOVO_PRED}odepsala?${SLOVO_ZA}|${SLOVO_PRED}odpověděla? (?:na |e-?mailem)|${SLOVO_PRED}napsala? (?:e-?mail|zpráv|dvě zprávy|novou zprávu)`,
+  'iu'
+);
+const RE_ZNOVU = new RegExp(
+  [
+    '^\\s*PŘIPOMÍNKA: návrh e-mailu',
+    '^\\s*Přes 48 h',
+    `${SLOVO_PRED}(?:poslal|odeslal|přeposlal|preposlal|napsal|pošleme|pošlu|posleme|poslu)a?(?: jsem)?[^.?!,;\\n]{0,40}${SLOVO_PRED}znovu`,
+    `${SLOVO_PRED}znovu[^.?!,;\\n]{0,40}${SLOVO_PRED}(?:poslal|odeslal|přeposlal|preposlal|poslán|odeslán|přeposlán|pošl|posl)`,
+    `${SLOVO_PRED}(?:poslán|odeslán|přeposlán|poslan|odeslan)[aoy]? znovu`,
+    `${SLOVO_PRED}(?:přeposlal|preposlal)`,
+    `${SLOVO_PRED}(?:připomínám|pripominam)`,
+    'připomínk[auy] s odkazem',
+    'se stejným odkazem',
+    'ještě jedn[aou][^.?!\\n]{0,20}připomínk',
+    'PŘEPOSLAT NÁVRH',
+  ].join('|'),
+  'iu'
+);
+const RE_OTAZKA = /^\s*Otázka (pro |na cenu)/u;
+const RE_NENI_ODPOVED = /^\s*(Dovolání|Poznámka|Naplánovaný hovor hotový) \(/u;
+const RE_ROZHODNUTO = /^\s*(Albert rozhodl|Vyřešeno|Vyřízeno)/u;
+const RE_POSLEDNI_OTAZNIK = /\?(\s|$|[)"“”„])/u;
+/** Vzory 091 pro test parity se serverem (tests/filtryzprav.test.mjs měří tytéž věty jako db/tests/test_091). */
+export const ZPRAVY_VZORY_091 = { RE_EMAIL_PREDMET, RE_EMAIL_ZPRAVA, RE_ZNOVU, RE_OTAZKA, RE_NENI_ODPOVED, RE_ROZHODNUTO, RE_POSLEDNI_OTAZNIK };
+
+/** Kdo odpověděl na otázku automatizace (jako odpovedi.kdo v 091): Albert (i zápis rozhodnutí automatizací), Mikuláš, jiný super admin, člověk. */
+function kdoOdpovedel(m: MockChatMessage): 'albert' | 'mikulas' | 'super' | 'clovek' {
+  if (m.sender_type === 'agent' || /^Albert \(/u.test(m.sender_name)) return 'albert';
+  const u = users.find((x) => x.display_name === m.sender_name && x.active && x.role === 'super_admin');
+  if (!u) return 'clovek';
+  if (u.id === OWNER_ID) return 'albert';
+  return u.username === 'mikulas' ? 'mikulas' : 'super';
+}
+
+function zpravyPriznakyMock(user: MockUser, hledat: string | null): ZpravyPriznaky {
+  const vid = visibleThreadIds(user);
+  const th = chatThreads.filter((t) => vid.has(t.id));
+  const zpravy = (id: number) =>
+    chatMessages.filter((m) => m.thread_id === id)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || a.id - b.id);
+  const navrhy = navrhyKeKontrole.filter((n) => n.chat_thread_id !== null && vid.has(n.chat_thread_id));
+  const ceka = new Set<number>();
+  const email = new Set<number>();
+  const znovu = new Set<number>();
+  const nalez = new Set<number>();
+  const h = hledat === null ? null : hledat.toLocaleLowerCase('cs');
+  const obsahuje = (s: string | null | undefined) => h !== null && !!s && s.toLocaleLowerCase('cs').includes(h);
+  for (const t of th) {
+    const m = zpravy(t.id);
+    const otevrene = t.status === 'open';
+    // (a) otázka automatizace bez platné odpovědi
+    if (otevrene) {
+      const bezOdpovedi = m.some((q, i) => q.sender_type === 'agent' && RE_OTAZKA.test(q.body) && !m.slice(i + 1).some((a) => {
+        const platna = (a.sender_type === 'agent' && RE_ROZHODNUTO.test(a.body)) || (a.sender_type === 'admin' && !RE_NENI_ODPOVED.test(a.body));
+        if (!platna) return false;
+        const kdo = kdoOdpovedel(a);
+        return /^\s*Otázka na cenu/u.test(q.body) || kdo === 'albert'
+          || (kdo === 'mikulas' && !/Rozhoduje jen Albert\./u.test(q.body))
+          || (kdo === 'super' && !/Rozhoduje jen Albert\./u.test(q.body) && !/Rozhodne Albert nebo Mikuláš\./u.test(q.body));
+      }));
+      if (bezOdpovedi) ceka.add(t.id);
+      // (c) poslední slovo automatizace s otazníkem
+      const posl = m[m.length - 1];
+      if (posl && posl.sender_type === 'agent' && RE_POSLEDNI_OTAZNIK.test(posl.body)) ceka.add(t.id);
+      // (d) systémová otázka zeptat-* (vidí jen Albert)
+      if ((t.alert_key ?? '').startsWith('zeptat-') && t.kontakt_id === null && t.created_by === 'agent') ceka.add(t.id);
+    }
+    if (RE_EMAIL_PREDMET.test(t.subject) || m.some((x) => RE_EMAIL_ZPRAVA.test(x.body))) email.add(t.id);
+    if (m.some((x) => x.sender_type === 'agent' && RE_ZNOVU.test(x.body))) znovu.add(t.id);
+    const k = t.kontakt_id === null ? undefined : kontakty.find((c) => c.id === t.kontakt_id);
+    if (h !== null && (obsahuje(t.subject) || obsahuje(k?.name) || obsahuje(k?.firma) || m.some((x) => obsahuje(x.body)))) nalez.add(t.id);
+  }
+  for (const n of navrhy) {
+    const id = n.chat_thread_id as number;
+    email.add(id);   // (b) a e-mail: každý návrh ve vlákně
+    if (n.stav === 'ceka') ceka.add(id);
+    if (n.nahrazuje_id !== null || n.pripominek > 0) znovu.add(id);
+  }
+  const serad = (s: Set<number>) => [...s].sort((a, b) => a - b);
+  return { verze: 91, ceka: serad(ceka), email: serad(email), znovu: serad(znovu), hledani: h === null ? null : serad(nalez) };
+}
+
 const mockApiZaklad: Api = {
   async login(username: string, password: string): Promise<Session> {
     await delay();
@@ -6730,9 +7733,12 @@ const mockApiZaklad: Api = {
     };
   },
 
-  async nextContact(token: string, segment: Segment = 'chata'): Promise<Kontakt | null> {
+  async nextContact(token: string, segment: Segment = 'chata', jenSWebem = false): Promise<Kontakt | null> {
     await delay();
     const user = auth(token);
+    // Od migrace 110 (Albert 7. 12. 2026, filtr „Jen kontakty s webem“): jenSWebem = true vynechá v průchodech 1 a 2 kontakty
+    // bez vlastního webu (kontaktMaVlastniWeb) a pořadí vrstev počítá jen z kandidátů, které filtr pustí (pick nad filtrovaným
+    // callable); vlastní karta (0) a vlastní naplánovaný hovor (0b) přijdou i bez webu. Výchozí false = jako před 110 (server).
     // Výchozí 'chata' jako server: starý bundle volá bez segmentu a nesmí dostat architekta.
     // Výslovné null nebo smetí = chyba (migrace 028).
     checkSegment(segment, false);
@@ -6795,7 +7801,8 @@ const mockApiZaklad: Api = {
           c.lock_at === null ||
           new Date(c.lock_at).getTime() < cutoff ||
           c.lock_by === user.id) &&
-        !blokuje(c.id)
+        !blokuje(c.id) &&
+        (!jenSWebem || kontaktMaVlastniWeb(c)) // ⚠ od migrace 110: se zapnutým filtrem jen kontakt s vlastním webem
     );
     const lastCall = (c: Kontakt) =>
       Math.max(
@@ -6807,17 +7814,17 @@ const mockApiZaklad: Api = {
     // Migrace 054 (Albert 25. 10. 2026): v každém průchodu napřed nejnižší vrstva (vrstvaFronty: architekt bez webu
     // s méně než 2 nedovoláními, pak s webem, pak bez webu po 2 a víc nedovoláních), v ní náhodně; u chat vždy vrstva 0,
     // tedy náhodně jako dřív.
+    // ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) jeden klíč jako ORDER BY serveru: pořadí
+    // vrstev pro kartu z kandidátů průchodu a jednoho hodu (poradiKarty), klíč klicFronty (s vypnutým přepínačem a u chat
+    // přesně vrstvaFronty 054 a poradiFronty R7), nejmenší napřed, v něm náhodně. NAHRAZUJE dva stupně (vrstva, pak R7).
     const nedovolani = (c: Kontakt) => callLog.filter((l) => l.kontakt_id === c.id && l.outcome === 'nedovolano').length;
     const pick = (pool: Kontakt[]) => {
       if (pool.length === 0) return null;
-      const v = pool.map((c) => vrstvaFronty(segment, c.web, c.ma_web, nedovolani(c)));
+      const poradi = poradiKarty(segment, pool, Math.random());
+      const v = pool.map((c) => klicFronty(segment, c, poradi, nedovolani(c)));
       const nejnizsi = Math.min(...v);
       const z = pool.filter((_, i) => v[i] === nejnizsi);
-      // Od migrace 064 (R7): za vrstvou (beze změny) pořadí niky oboru, v něm náhodně; u chat a architektů vždy 0, takže z2 = z
-      const o = z.map((c) => poradiFronty(segment, c.web_priorita, c.web_hodnoceni, nedovolani(c)));
-      const nejmensi = Math.min(...o);
-      const z2 = z.filter((_, i) => o[i] === nejmensi);
-      return z2[Math.floor(Math.random() * z2.length)];
+      return z[Math.floor(Math.random() * z.length)];
     };
     const next =
       // 1. průchod: dnes na ně nikdo nevolal
@@ -7333,6 +8340,12 @@ const mockApiZaklad: Api = {
     }
     // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (status_duvod, nejvýš 500 znaků), Albert ne; server
     // zapíše událost stav_rucne se starým a novým stavem a důvodem (mock události nevede). Stejné hlášky jako server.
+    // ⚠ Migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (role super_admin), Volající ano; NAHRAZUJE „Albert ne“
+    // (jen Albert). Napsaný důvod a strop 500 znaků platí pro všechny. Výjimka (koordinátor S48, jako server app_je_obor):
+    // firmu oboru na zajem změní super admin jen s důvodem (souhlas s e-mailem se počítá jen z napsaného důvodu).
+    // ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): důvod
+    // nemusí ani Volající (NAHRAZUJE „Volající ano“ z 088); jako server 089 ho chce od každého kromě Alberta jen u firmy oboru
+    // měněné na zajem.
     if ('status_duvod' in patch && !('status' in patch)) {
       fail('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).');
     }
@@ -7346,7 +8359,8 @@ const mockApiZaklad: Api = {
         if (VE_FRONTE(kontakt.status)) fail('Naplánujte hovor (Naplánovat hovor), klient je ve frontě volání.');
         fail(`Stav „${novy === 'pozdeji' ? 'Ozve se později' : 'Archiv – neodpověděl'}“ jde nastavit jen klientovi, kterému už odešel návrh webu.`);
       }
-      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID) {
+      if (novy !== kontakt.status && duvod === '' && me.id !== OWNER_ID
+          && novy === 'zajem' && rodinaOf(segmentOf(kontakt)) === 'obor') {
         fail(`Napište krátce důvod změny stavu (z ${kontakt.status} na ${novy}). Bez důvodu stav změnit nejde.`);
       }
       if (novy !== kontakt.status && duvod.length > 500) fail('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.');
@@ -7457,7 +8471,8 @@ const mockApiZaklad: Api = {
     if (kontakt.status !== stavPred && ['nekontaktovat', 'nerelevantni', 'odmitnuto'].includes(kontakt.status)) {
       const z = cekajiciHovor(kontakt.id);
       if (z) {
-        const duvod = String(patch.status_duvod ?? '').replace(/\s+/g, ' ').trim() || '(bez důvodu, Albert)';
+        // migrace 088: super admin bez důvodu „(bez důvodu)“, Albert dál „(bez důvodu, Albert)“ (jako server)
+        const duvod = String(patch.status_duvod ?? '').replace(/\s+/g, ' ').trim() || (me.id === OWNER_ID ? '(bez důvodu, Albert)' : '(bez důvodu)');
         z.stav = 'zruseno';
         z.uzavreno_at = now();
         z.zmenil_id = me.id;
@@ -7832,6 +8847,8 @@ const mockApiZaklad: Api = {
       dovolaniUspesna.set(c.id, [...(dovolaniUspesna.get(c.id) ?? []), now()]);
     }
     const zmenaHvezdy = typeof hvezda === 'boolean' ? zapisHvezdu(c, me, hvezda, hvezda ? 'Velký zájem při dovolání' : null) : null;
+    // událost dovolani (server: každý výsledek, výsledek je první slovo detailu); od migrace 096 z ní Přehled bere kanály po návrhu
+    dovolaniVysledky.push({ kontakt_id: c.id, vysledek, at: now() });
     // dovolání není nový hovor (Albert 1. 11. 2026): call_log, statistiky, Rozvrh, výdělek ani fronta se nemění
     return {
       ok: true, kontakt_id: c.id,
@@ -8290,6 +9307,323 @@ const mockApiZaklad: Api = {
       created_at: t.created_at,
     });
     return { thread_id: t.id };
+  },
+
+  /* ---- kontrola odpovědí (migrace 083): strážce role první, jako na serveru ---- */
+  async kontrolaDetail(token: string, kontaktId: number) {
+    await delay();
+    const user = auth(token);
+    if (user.role !== 'super_admin') fail('Kontrolu odpovědí vidí jen super admin.');
+    superUkazkaZaloz();
+    if (!kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    return kontrolaDetailMock(user, kontaktId);
+  },
+
+  async kontrolaNastav(token: string, kontaktId: number, zapnout: boolean) {
+    await delay();
+    const user = auth(token);
+    if (user.role !== 'super_admin') fail('Kontrolu odpovědí smí zapnout nebo vypnout jen super admin.');
+    superUkazkaZaloz();
+    if (!zapnout && superKlienti.has(kontaktId)) {   // migrace 086: spoušť trg_kontrola_odpovedi_super_klient
+      fail('Kontrolu odpovědí u klienta s označením Web na míru nejde vypnout: každý e-mail mu schvaluje člověk. Nejdřív zruš '
+        + 'označení Web na míru (smí jeho Volající nebo super admin), pak jde kontrola vypnout.');
+    }
+    if (!kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    if (zapnout && !canEdit(user, kontaktId)) fail('Kontrolu odpovědí u tohoto klienta smí měnit jen super admin, který ho smí upravovat.');
+    if (!zapnout && kontrolaZapnuta.has(kontaktId) && !kontrolaSmiVypnout(user, kontaktId)) {
+      fail(`Kontrolu odpovědí u tohoto klienta smí vypnout jen ${kontrolaTrojice(kontaktId)}.`);
+    }
+    if (zapnout) {
+      // už zapnutá = beze změny, kontroluje dál ten, kdo ji zapnul
+      if (!kontrolaZapnuta.has(kontaktId)) {
+        kontrolaZapnuta.set(kontaktId, { zapnul_id: user.id, zapnul_jmeno: user.display_name, zapnuto_at: now(), duvod: null });
+      }
+    } else if (kontrolaZapnuta.has(kontaktId)) {
+      kontrolaZapnuta.delete(kontaktId);
+      const poVlaknech = new Map<number, number[]>();
+      for (const n of navrhyKeKontrole) {
+        if (n.kontakt_id !== kontaktId || (n.stav !== 'ceka' && n.stav !== 'schvaleno')) continue;
+        n.stav = 'zruseno';
+        n.duvod = `kontrola odpovědí vypnuta (${user.display_name})`;
+        if (n.chat_thread_id !== null) poVlaknech.set(n.chat_thread_id, [...(poVlaknech.get(n.chat_thread_id) ?? []), n.id]);
+      }
+      for (const [tid, ids] of poVlaknech) {
+        kontrolaZprava(tid, `Kontrola odpovědí vypnuta (${user.display_name}, ${casPraha(now())}). `
+          + (ids.length === 1 ? `Návrh e-mailu #${ids[0]} se neodešle.` : `Návrhy e-mailů ${ids.map((i) => `#${i}`).join(', ')} se neodešlou.`)
+          // ⚠ migrace 107 (Albert 5. 12. 2026: odškrtnutí člověkem trvá): věta jako server (kontrola_odpovedi_prepni, v_trva)
+          + ' Sama se kontrola znovu nezapne, dokud ji někdo nezaškrtne.'
+          + ' Automatizace teď klientovi odpovídá sama podle běžných pravidel.');
+      }
+    }
+    return kontrolaDetailMock(user, kontaktId);
+  },
+
+  async navrhSchvalit(token: string, navrhId: number) {
+    await delay();
+    const user = auth(token);
+    return navrhVen(schvalNavrhMock(user, navrhId), true);
+  },
+
+  // migrace 105 (jako kontrola_navrh_schvalit_vse, Albert 5. 12. 2026: „it approves all the emails he is seeing with that filter“):
+  // jen aktivní super admin; id bez opakování a prázdných v pořadí z appky, nejvýš 200; každé jednotlivým schválením, co neprojde,
+  // přeskočí s důvodem; jiné návrhy (skryté filtrem, pozdější) se nemění
+  async navrhySchvalitVse(token: string, navrhIds: number[]): Promise<SchvalitVseVysledek> {
+    await delay();
+    const user = auth(token);
+    if (user.role !== 'super_admin' || !user.active) fail('Návrhy e-mailů schvaluje jen super admin.');
+    const ids = [...new Set((Array.isArray(navrhIds) ? navrhIds : []).filter((x) => typeof x === 'number' && Number.isFinite(x)))];
+    if (ids.length > 200) fail(`Najednou jde schválit nejvýš 200 návrhů e-mailů (appka jich poslala ${ids.length}).`);
+    const schvalene: number[] = [];
+    const preskocene: { id: number; duvod: string }[] = [];
+    for (const id of ids) {
+      try {
+        schvalNavrhMock(user, id);
+        schvalene.push(id);
+      } catch (e) {
+        preskocene.push({ id, duvod: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { schvaleno: schvalene.length, preskoceno: preskocene.length, celkem: ids.length, schvalene, preskocene };
+  },
+
+  async navrhVratit(token: string, navrhId: number, poznamka: string) {
+    await delay();
+    const user = auth(token);
+    if (user.role !== 'super_admin') fail('Návrh e-mailu vrací jen super admin.');
+    const pozn = poznamka.trim();
+    if (!pozn) fail('Napiš, co má agent v e-mailu změnit.');
+    if (pozn.length > 4000) fail('Poznámka je delší než 4 000 znaků.');
+    const n = navrhKRozhodnuti(user, navrhId, 'vrací');
+    if (n.chat_thread_id === null) fail(`Návrh e-mailu #${navrhId} nemá vlákno, poznámka nejde zapsat.`);
+    if (!writableThreadIds(user).has(n.chat_thread_id)) fail('Do vlákna tohoto návrhu může psát jen ten, komu klient patří, jeho super admin nebo Albert.');
+    const msg: MockChatMessage = {
+      id: nextChatMessageId++, thread_id: n.chat_thread_id, sender_type: 'admin', sender_name: user.display_name,
+      body: `Vráceno k úpravě (návrh e-mailu #${n.id}): ${pozn}`, apply_always: false, created_at: now(),
+    };
+    chatMessages.push(msg);
+    const t = chatThreads.find((x) => x.id === n.chat_thread_id);
+    if (t) { t.last_message_at = msg.created_at; t.status = 'open'; }
+    n.stav = 'vraceno';
+    n.rozhodl = user.display_name;
+    n.rozhodnuto_at = now();
+    n.poznamka = pozn;
+    return navrhVen(n, true);
+  },
+
+  /* ---- super klienti, web na míru (migrace 086) ---- */
+  async superKlientDetail(token: string, kontaktId: number) {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'admin' && user.role !== 'super_admin') fail('Web na míru vidí jen Volající nebo super admin.');
+    if (!kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    return superDetailMock(user, kontaktId);
+  },
+
+  async superKlientNastav(token: string, kontaktId: number, zapnout: boolean, chceNahled: boolean | null) {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if ((user.role !== 'admin' && user.role !== 'super_admin') || !user.active) {
+      fail('Web na míru smí označit jen Volající u svého klienta nebo super admin.');
+    }
+    const c = kontakty.find((x) => x.id === kontaktId);
+    if (!c) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    if (!superSmiOznacit(user, kontaktId)) fail('Web na míru u tohoto klienta smí označit jen jeho Volající (i během hovoru) nebo super admin.');
+    let prevzeti: SuperKlientDetail['prevzeti'] = 'beze_zmeny';
+    let zruseno = 0;
+    if (!zapnout) {
+      superKlienti.delete(kontaktId);   // kontrola odpovědí zůstává zapnutá
+      return { ...superDetailMock(user, kontaktId), prevzeti, zruseno_navrhu: 0 };
+    }
+    const s = superKlienti.get(kontaktId);
+    const nove = !s;
+    // jako super_klient_navrhy_sablony_zrus (086, oprava 28. 11. 2026): „nechce“ zruší návrhy s odkazem na náhled ze šablony,
+    // i při prvním označení
+    const zrusSablonu = () => {
+      const host = c?.live_url ? c.live_url.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() : '';
+      if (!host) return;
+      for (const n of navrhyKeKontrole) {
+        if (n.kontakt_id !== kontaktId || (n.stav !== 'ceka' && n.stav !== 'schvaleno')) continue;
+        if (!`${n.predmet} ${n.telo}`.toLowerCase().includes(host)) continue;
+        n.stav = 'zruseno';
+        n.duvod = 'klient nechce náš náhled (Web na míru): e-mail odkazuje na náhled ze šablony';
+        zruseno += 1;
+      }
+    };
+    if (!s) {
+      superKlienti.set(kontaktId, { chce_nahled: chceNahled ?? true, faze: 'ceka_na_zadani', oznacil: user.display_name, oznaceno_at: now(),
+                                    zadani_shrnuti: null, zadani_at: null, web_url: null });
+      if (chceNahled === false) zrusSablonu();
+    } else if (chceNahled !== null && chceNahled !== s.chce_nahled) {
+      s.chce_nahled = chceNahled;
+      if (!chceNahled) zrusSablonu();
+    }
+    const odp = superOdpovedny(kontaktId, user);   // 099: vlastník = kdo klienta označil (uložení znovu ho nemění)
+    const ko = kontrolaZapnuta.get(kontaktId) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
+    if (!ko) {
+      kontrolaZapnuta.set(kontaktId, { zapnul_id: odp.id, zapnul_jmeno: odp.display_name, zapnuto_at: now(),
+                                       duvod: `Web na míru (označil/a ${user.display_name})` });
+      prevzeti = 'zapnuto';
+    } else if (nove && ko.zapnul_id !== odp.id) {   // appka převezme schvalování jen při NOVÉM označení (086, 28. 11. 2026)
+      if (ko.pozastaveno_at) prevzeti = 'odlozeno_pozastaveno';
+      else { ko.zapnul_id = odp.id; ko.zapnul_jmeno = odp.display_name; prevzeti = 'prevzato'; }
+    }
+    return { ...superDetailMock(user, kontaktId), prevzeti, zruseno_navrhu: zruseno, nahled_job_id: null };
+  },
+
+  async keSchvaleni(token: string): Promise<KeSchvaleni> {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
+    const moje = navrhyKeKontrole.filter((n) => (n.stav === 'ceka' || n.stav === 'schvaleno') && kontrolaSmiRozhodnout(user, n.kontakt_id));
+    const navrhy: KeSchvaleniPolozka[] = [];
+    for (const n of moje) {
+      const c = kontakty.find((x) => x.id === n.kontakt_id);
+      if (!c) continue;
+      const s = superKlienti.get(n.kontakt_id);
+      const muj = keSchvaleniMuj(user, n.kontakt_id);
+      navrhy.push({
+        navrh: navrhVen(n, true),
+        super_klient: s ? { chce_nahled: s.chce_nahled, faze: s.faze, faze_text: SUPER_FAZE_TEXT[s.faze],
+                            // 099: komu patří (kdo ho označil), kdo ho označil a kdo mu volal první
+                            vlastnik: superVlastnik(n.kontakt_id)?.display_name ?? null, oznacil: s.oznacil,   // 099 večer: null = bez vlastníka
+                            volal_prvni: superVolalPrvni(n.kontakt_id) } : null,
+        muj_super_klient: !!s && muj,   // 097 (od 099 super klient a muj)
+        muj,                            // 099: filtr „Jen moji klienti a mých volajících“ u každé položky
+        schvalovatel: kontrolaZapnuta.get(n.kontakt_id)?.zapnul_jmeno ?? null,
+        gmail_thread_id: null,
+        kontakt: forList(user, c),
+      });
+    }
+    navrhy.sort((a, b) => Number(b.super_klient !== null) - Number(a.super_klient !== null)
+      || Number(b.navrh.stav === 'ceka') - Number(a.navrh.stav === 'ceka')
+      || String(a.navrh.vytvoreno).localeCompare(String(b.navrh.vytvoreno)) || a.navrh.id - b.navrh.id);
+    const ceka = moje.filter((n) => n.stav === 'ceka');
+    // 097: pocet_moje = čekající návrhy výchozího filtru; ⚠ od 099 „Jen moji klienti a mých volajících“ = návrhy s muj
+    // ⚠ 103: počty super klientů a běžných klientů zvlášť jako server (keSchvaleniPocty)
+    return { ...keSchvaleniPocty(user, ceka), navrhy };
+  },
+
+  // migrace 107 (jako ke_schvaleni_schvaluje, Albert 5. 12. 2026 ~23:25: „he should be able to like click on it and view all the emails“):
+  // jen super admin; čekající návrhy, které schvaluje p_schvaluje (kontrolaSchvalujeId), o kterých přihlášený smí rozhodnout,
+  // nejstarší napřed, nejvýš 200; počty ze všech
+  async keSchvaleniSchvaluje(token: string, schvaluje: number): Promise<KeSchvaleniSchvaluje> {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
+    const s = users.find((x) => x.id === schvaluje);
+    if (!s) fail(`Schvalovatel id=${schvaluje} neexistuje.`);
+    const ceka = navrhyKeKontrole
+      .filter((n) => n.stav === 'ceka' && kontrolaSchvalujeId(n.kontakt_id) === schvaluje && kontrolaSmiRozhodnout(user, n.kontakt_id))
+      .sort((a, b) => String(a.vytvoreno).localeCompare(String(b.vytvoreno)) || a.id - b.id);
+    const navrhy: KeSchvaleniPolozka[] = [];
+    for (const n of ceka.slice(0, 200)) {
+      const c = kontakty.find((x) => x.id === n.kontakt_id);
+      if (!c) continue;
+      const sk = superKlienti.get(n.kontakt_id);
+      const muj = keSchvaleniMuj(user, n.kontakt_id);
+      navrhy.push({
+        navrh: navrhVen(n, true),
+        super_klient: sk ? { chce_nahled: sk.chce_nahled, faze: sk.faze, faze_text: SUPER_FAZE_TEXT[sk.faze],
+                             vlastnik: superVlastnik(n.kontakt_id)?.display_name ?? null, oznacil: sk.oznacil,
+                             volal_prvni: superVolalPrvni(n.kontakt_id) } : null,
+        muj_super_klient: !!sk && muj,
+        muj,
+        schvalovatel: kontrolaZapnuta.get(n.kontakt_id)?.zapnul_jmeno ?? null,
+        schvaluje_id: schvaluje,
+        schvaluje: s.display_name,
+        gmail_thread_id: null,
+        kontakt: forList(user, c),
+      });
+    }
+    const hranice = Date.now() - 48 * 3600e3;
+    return {
+      schvaluje_id: schvaluje, schvaluje: s.display_name, pocet: ceka.length,
+      pocet_stare: ceka.filter((n) => new Date(n.vytvoreno).getTime() <= hranice).length, navrhy,
+    };
+  },
+
+  async keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet> {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'super_admin') fail('Ke schválení vidí jen super admin.');
+    const ceka = navrhyKeKontrole.filter((n) => n.stav === 'ceka' && kontrolaSmiRozhodnout(user, n.kontakt_id));
+    // 097: pilulka bere pocet_moje; ⚠ od 099 návrhy s muj (obyčejní klienti mých Volajících a super klienti, které vlastním);
+    // ⚠ 103: pilulka bere jen super klienty (pocet_super_ceka / pocet_super_moje), staré klíče zůstávají
+    return keSchvaleniPocty(user, ceka);
+  },
+
+  async superKlientiOdznaky(token: string): Promise<SuperKlientOdznak[]> {
+    await delay();
+    const user = auth(token);
+    superUkazkaZaloz();
+    if (user.role !== 'admin' && user.role !== 'super_admin') fail('Odznaky Web na míru vidí jen Volající nebo super admin.');
+    const sa = user.role === 'super_admin' && user.active;
+    return [...superKlienti.entries()]
+      .filter(([kid]) => sa || superSmiOznacit(user, kid))
+      .sort(([a], [b]) => a - b)
+      .map(([kid, s]) => ({ kontakt_id: kid, chce_nahled: s.chce_nahled, faze: s.faze }));
+  },
+
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091) — zrcadlí zpravy_priznaky a kontakt_karta ---- */
+
+  async zpravyPriznaky(token: string, hledat: string | null = null): Promise<ZpravyPriznaky> {
+    await delay();
+    const user = auth(token);
+    // strážce role jako první (Volající nedostane nic, ani počet)
+    if (user.role !== 'super_admin') fail('Filtry zpráv vidí jen super admin.');
+    const h = (hledat ?? '').trim();
+    if ([...h].length > 200) fail('Hledaný text je moc dlouhý (nejvýš 200 znaků).');
+    return zpravyPriznakyMock(user, h === '' ? null : h);
+  },
+
+  async kontaktKarta(token: string, kontaktId: number): Promise<Kontakt> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Profil klienta otevře jen Volající nebo super admin.');
+    // Volající jen svého klienta (app_kontakty_uzivatelu): cizí i neexistující kontakt stejnou větou
+    const vidiVse = me.id === OWNER_ID || me.role === 'super_admin';
+    if (!vidiVse && !myKontaktIds(me).has(kontaktId)) fail('Profil klienta otevřeš jen u svého klienta.');
+    obnovOznaceni();
+    const c = kontakty.find((x) => x.id === kontaktId);
+    if (!c) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    // řádek jako listKontakty (u svého klienta a u super admina celý: s čekáním, posledni_zmena a posledni_hovor)
+    const cek = cekaniOf(c);
+    return { ...forList(me, sPoslednimi(c, hovoryOd(me))), cekani_kind: cek.kind, cekani_since: cek.since, cekani_kos: kosOfMock(cek.since) };
+  },
+
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092) — zrcadlí poznamky_lidi_cti a poznamky_lidi_uloz ---- */
+
+  async poznamkyLidi(token: string, kontaktId: number): Promise<PoznamkyLidi> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Soukromé poznámky má jen Volající nebo super admin.');
+    // Volajícímu cizí i neexistující kontakt stejně (smi_psat false, nic), super adminovi věta o neexistenci
+    if (me.role === 'super_admin' && !kontakty.some((c) => c.id === kontaktId)) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    return poznamkyVen(me, kontaktId);
+  },
+
+  async poznamkyLidiUloz(token: string, kontaktId: number, text: string): Promise<PoznamkyLidi> {
+    await delay();
+    const me = auth(token);
+    if (me.role !== 'admin' && me.role !== 'super_admin') fail('Soukromé poznámky má jen Volající nebo super admin.');
+    // brána dřív, než se cokoli zapíše: Volajícímu cizí i neexistující kontakt stejnou větou
+    if (!poznamkySmiPsat(me, kontaktId)) {
+      if (me.role === 'super_admin') fail(`Kontakt id=${kontaktId} neexistuje.`);
+      fail(POZNAMKA_LIDI_VETA);
+    }
+    const t = (text ?? '').replace(/^\s+|\s+$/g, '');
+    if ([...t].length > POZNAMKA_LIDI_MAX_MOCK) fail('Soukromá poznámka může mít nejvýš 4 000 znaků.');
+    const klic = klicPoznamky(kontaktId, me.id);
+    const stara = poznamkyLidi.get(klic);
+    if (t === '') poznamkyLidi.delete(klic);
+    else if (!stara) poznamkyLidi.set(klic, { text: t, vytvoreno_at: now(), upraveno_at: now() });
+    else if (stara.text !== t) poznamkyLidi.set(klic, { ...stara, text: t, upraveno_at: now() });   // stejný text čas nemění
+    return poznamkyVen(me, kontaktId);
   },
 
   async resolveThread(token: string, threadId: number) {
@@ -8822,6 +10156,69 @@ const mockApiZaklad: Api = {
     return { radky, bez_volajiciho: bez, celkem };
   },
 
+  async statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu> {
+    await delay(100);
+    const me = auth(token);
+    // statistiky_hodnoceni_webu (db/migration_101_fronta_podle_webu.sql): jen super admin jako all_stats (045) a 069
+    if (me.role !== 'super_admin') fail('Statistiky ostatních vidí jen super admin.');
+    const PORADI: HodnoceniKategorie[] = ['bez_webu', 'F', 'E', 'D', 'C', 'B', 'A', 'nenacten', 'nehodnoceno'];
+    // kategorie doslova jako server: architekt bez vlastního webu nebo zaparkovaný či jiný web, firma oboru priorita 1 nebo
+    // stav webu zadny, jen_socialni, zaparkovany, jiny_web či katalog = bez webu; pak nenačtený web, známka A až F, jinak bez známky
+    const kategorie = (seg: string, c: Kontakt): HodnoceniKategorie => {
+      const stav = c.web_stav ?? '';
+      const bez = seg === 'architekt'
+        ? !maVlastniWeb(c.web, c.ma_web) || ['zaparkovany', 'jiny_web'].includes(stav)
+        : c.web_priorita === 1 || ['zadny', 'jen_socialni', 'zaparkovany', 'jiny_web', 'katalog'].includes(stav);
+      if (bez) return 'bez_webu';
+      if (stav === 'nenacten') return 'nenacten';
+      const h = c.web_hodnoceni ?? '';
+      return (['A', 'B', 'C', 'D', 'E', 'F'].includes(h) ? h : 'nehodnoceno') as HodnoceniKategorie;
+    };
+    const nuly = () => ({ kontaktu: 0, volano: 0, dovolano: 0, zajem: 0, zajemDov: 0, navrh: 0, odpovedel: 0, prodano: 0, odmitnuto: 0 });
+    type Soucet = ReturnType<typeof nuly>;
+    const podle = new Map<string, Map<HodnoceniKategorie, Soucet>>();
+    for (const c of kontakty) {
+      const seg = segmentOf(c);
+      if (seg !== 'architekt' && !(jeOborMock(seg) && oborNikyMock.some((n) => n.klic === seg))) continue;
+      const hovory = callLog.filter((l) => l.kontakt_id === c.id);
+      const prodano = PRODANO_STAVY.includes(c.status);
+      const zajem = prodano || (!!c.last_client_reply_at && !STAVY_MIMO_068.includes(c.status));
+      const dovolano = hovory.some((l) => l.outcome !== 'nedovolano');
+      const kat = kategorie(seg, c);
+      const m = podle.get(seg) ?? new Map<HodnoceniKategorie, Soucet>();
+      const p = m.get(kat) ?? nuly();
+      p.kontaktu += 1;
+      if (hovory.length > 0) p.volano += 1;
+      if (dovolano) p.dovolano += 1;
+      if (zajem) p.zajem += 1;
+      if (zajem && dovolano) p.zajemDov += 1;
+      if (c.first_proposal_at) p.navrh += 1;
+      if (c.last_client_reply_at) p.odpovedel += 1;
+      if (prodano) p.prodano += 1;
+      if (c.status === 'odmitnuto') p.odmitnuto += 1;
+      m.set(kat, p);
+      podle.set(seg, m);
+    }
+    const ven = (p: Soucet): HodnoceniPocty => ({
+      kontaktu: p.kontaktu, volano: p.volano, dovolano: p.dovolano, zajem: p.zajem, navrh: p.navrh, odpovedel: p.odpovedel,
+      prodano: p.prodano, odmitnuto: p.odmitnuto,
+      uspesnost: p.dovolano > 0 ? Math.round((1000 * p.zajemDov) / p.dovolano) / 10 : null,
+    });
+    const poradiSeg = (s: string) => (s === 'architekt' ? -1 : oborNikyMock.find((n) => n.klic === s)?.poradi ?? 9999);
+    const segmenty = [...podle.entries()]
+      .sort((a, b) => poradiSeg(a[0]) - poradiSeg(b[0]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([segment, m]) => {
+        const celkem = nuly();
+        const radky: HodnoceniRadek[] = PORADI.filter((k) => m.has(k)).map((k) => {
+          const p = m.get(k)!;
+          for (const pole of Object.keys(celkem) as (keyof Soucet)[]) celkem[pole] += p[pole];
+          return { kategorie: k, ...ven(p) };
+        });
+        return { segment: segment as Segment, radky, celkem: ven(celkem) };
+      });
+    return { kategorie: PORADI, segmenty };
+  },
+
   async praceTep(token: string, druh: DruhSignalu, kontaktId: number | null = null): Promise<boolean> {
     await delay(60);
     // prace_tep (migrace 072, kontrakt §4.1): každý přihlášený jen sám za sebe; odpověď vždy stejná, bez čísel (true = {ok: true})
@@ -8923,6 +10320,11 @@ const mockApiZaklad: Api = {
   },
   async prehledKontakt(token: string, kontaktId: number) { await delay(); return prehledKontaktMock(auth(token), kontaktId); },
   async prehledDefinice(token: string) { await delay(); return prehledDefiniceMock(auth(token)); },
+  async prehledKombinace(token: string, filtr: PrehledFiltrVstup | null = null) { await delay(); return prehledKombinaceMock(auth(token), filtr); },
+  async prehledNavazani(token: string, filtr: PrehledFiltrVstup | null = null, volby: Partial<VolbyNavazani> | null = null, kurzor: string | null = null, limit = 50) {
+    await delay();
+    return prehledNavazaniMock(auth(token), filtr, volby, kurzor, limit);
+  },
 
   // Přehled vedení, nastavení (migrace 072, úkol 14b): napřed relace a stráž super admina, pak parametry (R3); bez obálky
   async nakladySeznam(token: string) { await delay(); superNastaveni(token); return nakladySeznamMock(); },
@@ -8947,6 +10349,29 @@ const mockApiZaklad: Api = {
  */
 interface DemoTestHacek {
   zpozdeni?: (fn: string, args: unknown[]) => number;
+  /** kontrola odpovědí (migrace 083): automatizace uloží e-mail kontaktu ke schválení; null = kontrola u kontaktu vypnutá */
+  kontrolaNavrh?: (kid: number, predmet?: string, telo?: string, typ?: string) => number | null;
+  kontrolaStav?: () => unknown;
+  /** Web na míru (migrace 086): první demo kontakt, který Volající smí upravit, a první, který nesmí */
+  mojeKontaktId?: (userId: number) => number | null;
+  ciziKontaktId?: (userId: number) => number | null;
+  /** oprava 28. 11. 2026 (nález 10a): zapnutou kontrolu kontaktu schvaluje jiný člověk (jako po převzetí jinde); false = kontrola není */
+  kontrolaSchvalovatel?: (kid: number, userId: number) => boolean;
+  /** migrace 095: třetí super admin (ne Albert ani Mikuláš), který o návrzích sám nerozhoduje; e2e blok KN se jím přihlásí */
+  superAdminNavic?: () => { username: string; heslo: string; id?: number | null };
+  /** 097 (e2e blok MK): obyčejnému klientovi zapne kontrolu odpovědí (schvaluje Albert) a uloží mu návrh ke schválení;
+   *  105 (e2e blok TV): s typem e-mailu a předmětem (jako job na serveru) */
+  kontrolaObycejny?: (kid: number, typ?: string, predmet?: string) => number | null;
+  /**
+   * 099 (e2e blok SO): super admin `userId` označí kontakt Web na míru jako tlačítkem v appce (vlastník = on, kontrola odpovědí
+   * s ním jako schvalovatelem) a uloží mu návrh ke schválení; vrátí id návrhu, null = kontakt nebo člověk není
+   */
+  superOznacZa?: (kid: number, userId: number, predmet: string) => number | null;
+  /**
+   * Migrace 104 (schvalování týmu): super adminovi `userId` zapne nebo vypne přepínač jako kontrola_tym_zapni/vypni živé session
+   * (DEMO: jen klíč schvaluje_tym pro appku); false = člověk není super admin
+   */
+  schvalujeTym?: (userId: number, zapnuto: boolean) => boolean;
   volani?: { fn: string; args: unknown[]; ok?: boolean; id?: number | null; chyba?: string; zacatek?: number; konec?: number }[];
   stav?: () => unknown;
   /** migrace 063: služební cesty serveru (worker, tick), appka je nevolá; test jimi ověřuje pravidla mocku */
@@ -8961,6 +10386,16 @@ interface DemoTestHacek {
   nastavStavNiky?: (klic: string, stav: MockNika['stav']) => void;
   /** recenze B9: vlastní naplánovaný hovor člověka `uid`, jehož čas už nastal (e2e OB6: řádek „Máš naplánovaný hovor“) */
   naplanujDosly?: (kid: number, uid: number) => number;
+  /**
+   * Migrace 101 (fronta podle hodnocení webu 90/10): přepínač rodiny jako na serveru (fronta_podle_webu, nastavFrontuPodleWebuDemo).
+   * e2e V4 ho vypne, ať po přepnutí na architekty přijde karta jako před 101 (čerstvý architekt bez webu), ne náhodně jedna ze tří
+   */
+  frontaPodleWebu?: (rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni?: number) => void;
+  /**
+   * Migrace 089: kontakt dostane volajícího (last_caller = jméno, null = nikdo), jako by ho super admin přeřadil; e2e U089 tím dá
+   * Petře ukázkovou firmu oboru (firmy v demu nikdo nevolal) a měří, že Volající firmu na Mají zájem bez důvodu neuloží
+   */
+  nastavVolajiciho?: (kid: number, jmeno: string | null) => boolean;
   /**
    * Přehled vedení úkol 12: vynucená chyba volání (vrátí text chyby, nebo nic = volání proběhne). e2e T12l jím měří, že neuložený
    * důvod odmítnutí výsledek hovoru nezruší (server bez migrace 072).
@@ -8992,7 +10427,30 @@ function sDemoTestem(api: Api): Api {
   hacek.volani = hacek.volani ?? [];
   hacek.hvezdaAutomatizace = hvezdaOdAutomatizace;
   hacek.zaradPripominku = zaradPripominkuOznaceni;
+  hacek.mojeKontaktId = (userId: number) => {
+    const u = users.find((x) => x.id === userId);
+    return u ? (kontakty.find((c) => c.id !== 95 && canEdit(u, c.id))?.id ?? null) : null;
+  };
+  hacek.ciziKontaktId = (userId: number) => {
+    const u = users.find((x) => x.id === userId);
+    return u ? (kontakty.find((c) => c.id !== 95 && !canEdit(u, c.id) && c.lock_by !== u.id)?.id ?? null) : null;
+  };
   hacek.pripominkaOdeslana = pripominkaOznaceniOdeslana;
+  hacek.schvalujeTym = (userId: number, zapnuto: boolean) => {
+    const u = users.find((x) => x.id === userId);
+    if (!u || u.role !== 'super_admin') return false;
+    if (zapnuto) kontrolaTymZapnuto.add(u.id);
+    else kontrolaTymZapnuto.delete(u.id);
+    return true;
+  };
+  hacek.kontrolaSchvalovatel = (kid: number, userId: number) => {
+    const ko = kontrolaZapnuta.get(kid);
+    const u = users.find((x) => x.id === userId);
+    if (!ko || !u) return false;
+    ko.zapnul_id = u.id;
+    ko.zapnul_jmeno = u.display_name;
+    return true;
+  };
   hacek.vyprazdniHovory = () => {
     const zaloha = callLog.splice(0, callLog.length);
     return () => {
@@ -9002,7 +10460,10 @@ function sDemoTestem(api: Api): Api {
   hacek.prehledDemo = () => ({
     kontakty, callLog, historieStavu: HISTORIE_STAVU, historieOd: PREHLED_HISTORIE_OD, faktury: PREHLED_FAKTURY, platby: PREHLED_PLATBY,
     naklady: PREHLED_NAKLADY, vyplaty: PREHLED_VYPLATY, zavolat: zavolatRadky, oznaceni: oznaceniRadky, zpravy: PREHLED_ZPRAVY,
+    dovolani: dovolaniVysledky, duvody: odmitnutiRadky,
   });
+  hacek.frontaPodleWebu = (rodina: 'architekt' | 'obor', zapnuto: boolean, podilBocni = 0.1) =>
+    nastavFrontuPodleWebuDemo(rodina, zapnuto, podilBocni);
   hacek.zapniNiku = (klic: string) => zapniDemoObory([klic]);
   hacek.nastavStavNiky = (klic: string, stav: MockNika['stav']) => nastavStavNikyDemo(klic, stav);
   hacek.naplanujDosly = (kid: number, uid: number) => {
@@ -9013,6 +10474,12 @@ function sDemoTestem(api: Api): Api {
       zmeneno_at: null, uzavreno_at: null,
     });
     return id;
+  };
+  hacek.nastavVolajiciho = (kid: number, jmeno: string | null) => {
+    const c = kontakty.find((x) => x.id === kid);
+    if (!c) return false;
+    c.last_caller = jmeno;
+    return true;
   };
   hacek.vyprazdniNiku = (klic: string, nechat: number[] = []) => {
     let n = 0;
@@ -9025,6 +10492,38 @@ function sDemoTestem(api: Api): Api {
     }
     return n;
   };
+  // kontrola odpovědí (migrace 083): automatizace uloží e-mail ke schválení (na serveru brána odeslání, kontrola_navrh_uloz)
+  hacek.kontrolaNavrh = (kid: number, predmet = 'Re: Návrh webu', telo = 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda', typ?: string) =>
+    ulozDemoNavrh(kid, predmet, telo, typ);
+  hacek.kontrolaObycejny = (kid: number, typ?: string, predmet = 'Re: Obyčejný klient') => {
+    if (!kontrolaZapnuta.has(kid)) kontrolaZapnuta.set(kid, { zapnul_id: 1, zapnul_jmeno: 'Albert', zapnuto_at: now(), duvod: 'e2e 097' });
+    return ulozDemoNavrh(kid, predmet, 'Dobrý den,\n\nposílám upravený návrh webu.\n\nS pozdravem\nAlbert Brunda', typ);
+  };
+  hacek.superOznacZa = (kid: number, userId: number, predmet: string) => {
+    const u = users.find((x) => x.id === userId);
+    if (!u || !kontakty.some((c) => c.id === kid)) return null;
+    if (!superKlienti.has(kid)) {
+      superKlienti.set(kid, { chce_nahled: true, faze: 'ceka_na_zadani', oznacil: u.display_name, oznaceno_at: now(),
+                              zadani_shrnuti: null, zadani_at: null, web_url: null });
+    }
+    const odp = superOdpovedny(kid, u);
+    if (!kontrolaZapnuta.has(kid)) {
+      kontrolaZapnuta.set(kid, { zapnul_id: odp.id, zapnul_jmeno: odp.display_name, zapnuto_at: now(), duvod: `Web na míru (označil/a ${u.display_name})` });
+    }
+    return ulozDemoNavrh(kid, predmet, 'Dobrý den,\n\nposílám návrh webu podle vašich představ.\n\nS pozdravem\nAlbert Brunda');
+  };
+  hacek.superAdminNavic = () => {
+    const username = 'pavel095';
+    if (!users.some((u) => u.username === username)) {
+      users.push({ id: nextUserId++, username, display_name: 'Pavel 095', password: 'pavel095', role: 'super_admin', active: true, manager_id: null });
+    }
+    // 099 večer (e2e blok SV): i id, ať ho test může nechat označit super klienta (superOznacZa)
+    return { username, heslo: 'pavel095', id: users.find((u) => u.username === username)?.id ?? null };
+  };
+  hacek.kontrolaStav = () => ({
+    zapnuto: [...kontrolaZapnuta.entries()].map(([kid, ko]) => ({ kontakt_id: kid, ...ko })),
+    navrhy: navrhyKeKontrole.map((n) => ({ id: n.id, kontakt_id: n.kontakt_id, stav: n.stav, rozhodl: n.rozhodl, poznamka: n.poznamka, typ: n.typ ?? null })),
+  });
   hacek.stav = () => ({
     kontakty: kontakty.map((c) => ({
       id: c.id,
@@ -9083,6 +10582,10 @@ function sDemoTestem(api: Api): Api {
     odmitnuti: odmitnutiRadky.map((r) => ({ ...r })),
     // Přehled vedení úkol 14b (migrace 072): události nastavení naklad_zmena, cil_zmena a vyplata_zmena (npm test prehlednastaveni)
     udalostiNastaveni: UDALOSTI_NASTAVENI.map((u) => ({ ...u })),
+    // migrace 092: soukromé poznámky lidí (e2e blok PL: uložení z detailu a z karty hovoru)
+    poznamkyLidi: [...poznamkyLidi.entries()].map(([klic, p]) => ({
+      kontakt_id: Number(klic.split(':')[0]), user_id: Number(klic.split(':')[1]), text: p.text, upraveno_at: p.upraveno_at,
+    })),
   });
   return new Proxy(api, {
     get(target, prop, receiver) {

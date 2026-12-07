@@ -14,6 +14,7 @@ import Karty from './Karty';
 import { useOtevriRadky, usePrehled, usePrehledData, usePrehledNacteni } from './kontext';
 import TabulkaDimenze from './TabulkaDimenze';
 import TabulkaLidi, { type RadekTabulkyLidi } from './TabulkaLidi';
+import { KlientJmeno } from '../../components/KartaKlienta';
 import Trend from './Trend';
 
 const PORADI: KartaKlic[] = ['hodnota_prodeju', 'inkaso', 'pocet_prodeju', 'plneni_cile', 'uspesnost', 'otevrene', 'odhad_mesic', 'k_zasahu'];
@@ -181,7 +182,8 @@ export function TabulkaAkci({ pripady }: { pripady: PripadAkce[] }) {
                 {a.po_terminu && <span className="prehled-znacka po-terminu">po termínu</span>}
               </td>
               <th scope="row">
-                {a.jmeno}
+                {/* migrace 091: jméno klienta otevře jeho profil */}
+                <KlientJmeno kontaktId={a.kontakt_id} jmeno={a.jmeno} />
                 <span className="prehled-bunka-pozn">{a.nazev_stavu}</span>
               </th>
               <td>

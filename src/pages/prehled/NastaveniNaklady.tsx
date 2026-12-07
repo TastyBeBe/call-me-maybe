@@ -8,6 +8,7 @@
 import { getApi, type MenaPrehledu, type Naklad, type NakladVstup, type KategorieNakladu, type OpakovaniNakladu } from '../../api';
 import { PrehledPrazdne } from '../../components/prehled/Stavy';
 import { TabulkaObal } from '../../components/prehled/Tabulka';
+import { KlientJmeno } from '../../components/KartaKlienta';
 import { casText, formatCastka } from '../../prehled';
 import { castkaDoPole, castkaProServer, datumNeboNull, KATEGORIE_NAKLADU, MENY, nazevKategorie, nazevOpakovani, obdobiText, OPAKOVANI_NAKLADU, poleChyby } from '../../prehledNastaveni';
 import { usePrehled } from './kontext';
@@ -51,7 +52,12 @@ export function TabulkaNakladu({ radky, onUpravit, onZrusit }: { radky: Naklad[]
               </th>
               <td role="cell" data-label="Popis a klient">
                 {n.popis ?? <span className="muted">bez popisu</span>}
-                {n.kontakt_id !== null && <span className="prehled-bunka-pozn">klient {n.kontakt_jmeno ?? `#${n.kontakt_id}`}</span>}
+                {/* migrace 091: jméno klienta otevře jeho profil */}
+                {n.kontakt_id !== null && (
+                  <span className="prehled-bunka-pozn">
+                    klient <KlientJmeno kontaktId={n.kontakt_id} jmeno={n.kontakt_jmeno ?? `#${n.kontakt_id}`} />
+                  </span>
+                )}
               </td>
               <td role="cell" data-label="Částka" className="cislo-sloupec">{formatCastka(n.castka, n.mena)}</td>
               <td role="cell" data-label="Opakování">{nazevOpakovani(n.opakovani)}</td>

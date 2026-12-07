@@ -67,11 +67,69 @@ export const ALL_STATUSES = Object.keys(STATUS_LABELS) as KontaktStatus[];
 
 /**
  * Důvod ruční změny stavu (migrace 059, Albert 30. 10. 2026): server (update_kontakt) změnu stavu bez krátkého důvodu
- * odmítne; Albert (users.id 1) ho mít nemusí. Nejvýš 500 znaků, mezery a konce řádků server sloučí.
+ * odmítne. Nejvýš 500 znaků, mezery a konce řádků server sloučí.
+ * ⚠ Migrace 088 (Albert 29. 11. 2026: super admin změní u klienta jednu malou věc a uloží; žádný Volající nedostane nové
+ * právo): důvod nemusí Albert (users.id 1) ani super admin (role super_admin), Volající (role admin) ano. NAHRAZUJE
+ * „Albert (users.id 1) ho mít nemusí“ (jen Albert). Napsaný důvod se uloží vždy (status_duvod).
+ * VÝJIMKA (koordinátor S48 29. 11. 2026, server 088 stejně): firmu oboru (rodina obor, rodinaOf) na Mají zájem (`novy`
+ * zajem) super admin uloží jen s důvodem: souhlas firmy s e-mailem se z ruční změny počítá jen s napsaným důvodem, bez něj
+ * by se nezapsal a náhled by firmě nikdy neodešel. Albert dál bez důvodu.
+ * ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the
+ * trade-firm zajem consent reason.“): důvod nemusí ani Volající (role admin) u klienta, kterého smí upravit; NAHRAZUJE
+ * „Volající (role admin) ano“ z 088. Důvod chce appka (jako server 089) od každého kromě Alberta jen u firmy oboru měněné na
+ * Mají zájem (souhlasOboruZDuvodu), na roli nezáleží; proto stavChceDuvod roli nebere (od 089 bez parametru role). Výběr
+ * „Proč návrh odmítl“ (DuvodOdmitnuti) je jiná věc a Volajícímu zůstává povinný (KontaktDrawer, odmitnutiPovinne).
  */
 export const STATUS_DUVOD_MAX = 500;
-export function stavChceDuvod(userId: number): boolean {
-  return userId !== OWNER_USER_ID;
+export function stavChceDuvod(
+  userId: number,
+  novy: KontaktStatus | null | undefined,
+  segment: string | null | undefined
+): boolean {
+  if (userId === OWNER_USER_ID) return false;
+  return souhlasOboruZDuvodu(novy, segment);
+}
+
+/** Změna firmy oboru na Mají zájem: z jejího důvodu se počítá souhlas firmy s e-mailem (migrace 064 a 088). */
+export function souhlasOboruZDuvodu(novy: KontaktStatus | null | undefined, segment: string | null | undefined): boolean {
+  return novy === 'zajem' && rodinaOf(segment) === 'obor';
+}
+
+/**
+ * Co chybí k uložení detailu klienta (KontaktDrawer, migrace 088, Albert 29. 11. 2026: „the save button won't let them,
+ * there are some requirements“; ⚠ NAHRAZUJE tlačítko vypnuté s vysvětlením jen v title, které na telefonu nikdo neviděl).
+ * Tlačítko Uložit změny je vypnuté jen bez změny nebo při ukládání. Co chybí, říká věta `napoveda` u tlačítka, dokud to
+ * chybí; klik na tlačítko ukáže `kliknuto` (role alert) a k poli `pole` (id v detailu, první chybějící v pořadí stránky)
+ * posune a zaměří ho. `odmitnuti` = co chybí ve výběru „Proč návrh odmítl“ (duvodChybiPro z DuvodOdmitnuti, null = nic),
+ * `duvodStavu` = povinný důvod změny stavu chybí (stavChceDuvod). `souhlasOboru` (souhlasOboruZDuvodu: firma oboru na Mají
+ * zájem, koordinátor S48 29. 11. 2026) věta řekne proč: bez důvodu se nezapíše souhlas firmy s e-mailem a náhled jí neodejde.
+ * Nic nechybí = null.
+ */
+export interface UlozeniChybi {
+  pole: string;
+  napoveda: string;
+  kliknuto: string;
+}
+export const SOUHLAS_OBORU_VETA =
+  'napiš krátce, proč má firma zájem (pole „Proč měníš stav“): bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí neodejde';
+export function ulozeniChybi(o: {
+  duvodStavu: boolean;
+  odmitnuti: string | null;
+  poleOdmitnuti: string;
+  souhlasOboru?: boolean;
+}): UlozeniChybi | null {
+  const co: { pole: string; veta: string }[] = [];
+  // pořadí jako na stránce: výběr „Proč návrh odmítl“ stojí nad polem „Proč měníš stav“
+  if (o.odmitnuti) {
+    const v = o.odmitnuti.trim().replace(/\.$/, '');
+    co.push({ pole: o.poleOdmitnuti, veta: `${v.charAt(0).toLocaleLowerCase('cs')}${v.slice(1)} (pole „Proč návrh odmítl“)` });
+  }
+  if (o.duvodStavu) {
+    co.push({ pole: 'duvod-stavu', veta: o.souhlasOboru ? SOUHLAS_OBORU_VETA : 'napiš krátce, proč měníš stav (pole „Proč měníš stav“)' });
+  }
+  if (co.length === 0) return null;
+  const vety = co.map((c) => c.veta).join(' a ');
+  return { pole: co[0].pole, napoveda: `Než uložíš: ${vety}.`, kliknuto: `Neuloženo: ${vety}. Pak ulož znovu.` };
 }
 
 /**
@@ -360,7 +418,7 @@ export const DOVOLANI_NE: KontaktStatus[] = ['nekontaktovano', 'nedovolano', 'ne
 
 /**
  * Klient web objednal (D3): „Nechce web“ ani „Nechce, abychom ho kontaktovali“ se mu tlačítkem nezapíše (stav se mění
- * v detailu s důvodem). Eskalace a Pozastaveno po prodeji pozná jen server (podle historie prodeje).
+ * v detailu, od migrací 088 a 089 i bez důvodu). Eskalace a Pozastaveno po prodeji pozná jen server (podle historie prodeje).
  */
 export const PRODEJ: KontaktStatus[] = ['schvaleno', 'faktura_odeslana', 'zaplaceno', 'domena_pripojena', 'hotovo'];
 

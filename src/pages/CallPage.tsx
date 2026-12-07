@@ -5,6 +5,7 @@ import { audio } from '../audio';
 import { useSession } from '../auth';
 import { jeObor, loadCallSegment, rodinaOf, saveCallSegment, segmentOf, ulozenaNika, vychoziNikaRelace, vychoziNikaVyrizena } from '../segment';
 import { jeChybaZastaraleNiky, klicNikKVolani, nactiNiky, nikaInfo, nikaVolatelna, registrNacten, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from '../obory';
+import { nactiJenSWebem, ulozJenSWebem } from '../filtrWebu';
 import JejichWeb from '../components/JejichWeb';
 import {
   ConfirmModal,
@@ -31,6 +32,9 @@ import {
 import { isSuperAdmin } from '../roles';
 import ZavolatModal, { PREPLANOVAT_NEJDRIV_MIN } from '../components/ZavolatModal';
 import PrehledPanel from '../components/PrehledPanel';
+import { WebNaMiruOdznak, WebNaMiruPrepinac, ulozWebNaMiru } from '../components/WebNaMiru';
+import SoukromaPoznamka, { type SoukromaPoznamkaHandle } from '../components/SoukromaPoznamka';
+import type { WnmVolba } from '../superKlient';
 import DuvodOdmitnuti, { DUVOD_NEULOZEN, PRAZDNA_VOLBA, chceDuvod, duvodChybi, fazeOdmitnuti, ulozDuvod, type VolbaDuvodu } from '../components/DuvodOdmitnuti';
 import { nastavKartu } from '../pracovniCas';
 import {
@@ -53,6 +57,9 @@ type Modal = null | 'odmitnout' | 'prepnout' | 'nerelevantni' | 'preplanovat' | 
 
 /** Rychlé důvody pro Nerelevantní (Albert 21. 10. 2026: „for example, elderly people“). */
 export const DUVODY_NERELEVANTNI = ['starší člověk', 'není majitel', 'objekt neexistuje / nepronajímá'];
+
+/** Migrace 092: soukromá poznámka na kartě se neuložila, výsledek ani vrácení karty se proto nezapsaly (karta zůstává). */
+export const POZNAMKA_NEULOZENA = 'Soukromá poznámka se neuložila, karta proto zůstává (nic dalšího se nezapsalo):';
 
 /**
  * Potvrzení „Nerelevantní“ (migrace 050): důvod je povinný (server bez něj výsledek odmítne; super admin pak vidí, proč
@@ -160,6 +167,11 @@ export default function CallPage() {
     return loadCallSegment(klicNikKVolani());
   });
   const segmentRef = useRef<Segment>(segment);
+  // Filtr „Jen kontakty s webem“ (migrace 110, Albert 7. 12. 2026: „By default, this filter should be turned on, for all the
+  // cottages, architects, and all the trades“): výchozí zapnutý, volba každého přihlášeného v localStorage (src/filtrWebu.ts).
+  // Jako segment ve stavu kvůli vykreslení a v refu kvůli loadNext; do závislostí loadNext nesmí (kontrola 75).
+  const [jenSWebem, setJenSWebem] = useState<boolean>(() => nactiJenSWebem(session.user_id));
+  const jenSWebemRef = useRef<boolean>(jenSWebem);
   // Počítadlo požadavků: odpověď, která dorazí po přepnutí, se zahodí a její zámek vrátí.
   const reqId = useRef(0);
   const doneId = useRef(0);
@@ -188,6 +200,16 @@ export default function CallPage() {
   // Kliknul na číslo (tel:). Karta je pak rozdělaná: přepnutí segmentu ji tiše nevrátí
   // a „Přepnout hned“ nabídne zapsat Nedovoláno (audit APP-3).
   const [vytoceno, setVytoceno] = useState(false);
+  // Web na míru (oprava 28. 11. 2026, nález 1d): volba z karty se podrží a pošle až po zapsaném výsledku hovoru (spec 8.14)
+  const [wnm, setWnm] = useState<WnmVolba | null>(null);
+  // Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá poznámka
+  // na kartě. Rozepsaná se uloží dřív, než výsledek hovoru nebo vrácení kartu uvolní (Volající u cizí karty smí psát jen se
+  // zámkem); když se neuloží, karta zůstane a chyba se ukáže (poznámka se neztratí potichu).
+  const poznamkaRef = useRef<SoukromaPoznamkaHandle>(null);
+  const ulozitPoznamku = async (): Promise<string | null> => {
+    const chyba = (await poznamkaRef.current?.ulozHned()) ?? null;
+    return chyba ? `${POZNAMKA_NEULOZENA} ${chyba}` : null;
+  };
 
   // Migrace 050 (Albert 21. 10. 2026): `zavolatId` = „Zavolat teď“ u naplánovaného hovoru (z kalendáře, z upozornění):
   // karta přijde přes zavolat_vzit místo next_contact a projde stejnou kontrolou pozdních odpovědí (reqId). Zvolený
@@ -197,6 +219,7 @@ export default function CallPage() {
   const loadNext = useCallback(async (hlaska = '', zavolatId: number | null = null) => {
     const my = ++reqId.current;
     const seg = segmentRef.current;
+    const sWebem = jenSWebemRef.current;
     /** Vrátí do fronty karty, které přišly pozdě (po přepnutí). Tu zobrazenou nikdy. */
     const vratitZahozene = (ids: number[]) => {
       for (const id of ids) {
@@ -220,6 +243,7 @@ export default function CallPage() {
     setHvezda(false);
     setNote('');
     setVytoceno(false);
+    setWnm(null);
     let next: Kontakt | null = null;
     try {
       if (zavolatId === null && jeObor(seg) && !nikaVolatelna(seg)) {
@@ -233,10 +257,10 @@ export default function CallPage() {
           if (my !== reqId.current) return;
           // hovor už je vyřízený, klient není ve frontě nebo ho volá kolega: hláška a další karta jako obvykle
           hlaska = [hlaska, `Naplánovaný hovor teď nejde otevřít: ${errMsg(e)}`].filter(Boolean).join(' ');
-          next = await getApi().nextContact(session.token, seg);
+          next = await getApi().nextContact(session.token, seg, sWebem);
         }
       } else {
-        next = await getApi().nextContact(session.token, seg);
+        next = await getApi().nextContact(session.token, seg, sWebem);
       }
       if (my !== reqId.current) {
         // Mezitím se přepnulo (nebo načetlo znovu): odpověď zahodit a zámek vrátit. Když
@@ -358,6 +382,14 @@ export default function CallPage() {
     const id = kontakt?.id;
     setBusy(true);
     let hlaska = '';
+    // migrace 092: rozepsaná soukromá poznámka napřed, dokud kartu drží zámek
+    const chybaPoznamky = await ulozitPoznamku();
+    if (chybaPoznamky) {
+      setBusy(false);
+      setError(chybaPoznamky);
+      audio.play('error');
+      return;
+    }
     try {
       if (id !== undefined) {
         try {
@@ -385,6 +417,18 @@ export default function CallPage() {
     if (segmentOf(kontakt) === s) return; // zpátky na segment karty: nic se neděje
     if (!rozdelano) void prepnoutHned(); // čistá karta: vrátit a vzít další
     // rozdělaná karta: platí od dalšího kontaktu (žlutá cedulka s „Přepnout hned")
+  };
+
+  /**
+   * Filtr „Jen kontakty s webem“ (migrace 110): volba se uloží tomuhle člověku. Bez karty (načítání, prázdná fronta, chyba)
+   * se hned načte další s novou volbou; karta na obrazovce zůstává a filtr platí od dalšího kontaktu.
+   */
+  const zmenitFiltrWebu = (zapnuto: boolean) => {
+    if (busy || zapnuto === jenSWebemRef.current) return;
+    jenSWebemRef.current = zapnuto;
+    setJenSWebem(zapnuto);
+    ulozJenSWebem(session.user_id, zapnuto);
+    if (!kontakt || loading) void loadNext();
   };
 
   /**
@@ -427,6 +471,11 @@ export default function CallPage() {
   const hlavicka = (
     <>
       <SegmentSwitch value={segment} onChange={zvolitSegment} disabled={busy} />
+      {/* Migrace 110 (Albert 7. 12. 2026): filtr pro všechny segmenty, výchozí zapnutý; odškrtnutý dá i kontakty bez webu */}
+      <label className="checkbox-row filtr-webu">
+        <input type="checkbox" checked={jenSWebem} disabled={busy} onChange={(e) => zmenitFiltrWebu(e.target.checked)} />
+        Jen kontakty s webem
+      </label>
       {jinde.length > 0 && (
         <div className="zavolat-jinde" role="note">
           {jinde.map((j) => (
@@ -458,6 +507,14 @@ export default function CallPage() {
 
   const prepnoutNaHovor = async (id: number, vratit: number | null) => {
     setBusy(true);
+    // migrace 092: rozepsaná soukromá poznámka napřed, dokud kartu drží zámek
+    const chybaPoznamky = vratit !== null ? await ulozitPoznamku() : null;
+    if (chybaPoznamky) {
+      setBusy(false);
+      setError(chybaPoznamky);
+      audio.play('error');
+      return;
+    }
     try {
       if (vratit !== null) {
         try {
@@ -486,6 +543,13 @@ export default function CallPage() {
     setBusy(true);
     if (!vOkne) setError('');
     try {
+      // migrace 092: rozepsaná soukromá poznámka se uloží dřív, než výsledek kartu uvolní; neuložená = výsledek se nezapíše
+      const chybaPoznamky = await ulozitPoznamku();
+      if (chybaPoznamky) {
+        audio.play('error');
+        if (!vOkne) setError(chybaPoznamky);
+        return chybaPoznamky;
+      }
       await getApi().resolveCall(session.token, {
         kontakt_id: kontakt.id,
         outcome,
@@ -509,6 +573,9 @@ export default function CallPage() {
           audio.play('error');
         }
       }
+      // Web na míru až po uloženém výsledku (server čte stav po hovoru); chyba hovor nevrací, jen se ukáže nad další kartou
+      const wnmVeta = await ulozWebNaMiru(session.token, kontakt.id, wnm);
+      if (wnmVeta) hlaska = [hlaska, `${kontaktJmeno(kontakt)}:${wnmVeta}`].filter(Boolean).join(' ');
       // úkol 12 (D8): důvod odmítnutí až po uloženém výsledku; chyba hovor nevrací, jen se ukáže nad další kartou
       if (outcome === 'odmitnuto' && extra.duvod) {
         const neulozen = await ulozDuvod(getApi(), session.token, kontakt.id, fazeOdmitnuti(kontakt.status), extra.duvod);
@@ -602,6 +669,12 @@ export default function CallPage() {
                 Žádný kontakt k obvolání. Dej si kafe, nebo mrkni na svoje statistiky.
               </p>
             </>
+          )}
+          {/* migrace 110: se zapnutým filtrem může být fronta prázdná jen kvůli němu */}
+          {jenSWebem && !nikaStoji && (
+            <p className="muted filtr-webu-prazdno">
+              Zapnutý filtr „Jen kontakty s webem“ nedává kontakty bez webu. Když ho nahoře odškrtneš, dostaneš i je.
+            </p>
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="pill-btn hot" onClick={() => void loadNext()}>
@@ -749,12 +822,14 @@ export default function CallPage() {
               <span className="k">město</span>
               {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
             </div>
-            <div className="call-row">
+            {/* Od migrace 100 (Albert 1. 12. 2026: „the grades should work the same way as they work for the trades … the
+                callers can see it“): architekt s vlastním webem má tentýž panel jako firma oboru (odkaz, hodnocení webu
+                A až F, věta o stavu, nejvýš dvě věty o nedostatcích, den kontroly); bez webu odznak beze změny.
+                ⚠ NAHRAZUJE holý odkaz na web architekta. */}
+            <div className="call-row jejich-web-radek">
               <span className="k">web</span>
               {hasWeb ? (
-                <a href={kontakt.web!} target="_blank" rel="noreferrer">
-                  {kontakt.web}
-                </a>
+                <JejichWeb kontakt={kontakt} naKarte />
               ) : (
                 <span className="badge yellow">web nenalezen v registru</span>
               )}
@@ -797,6 +872,7 @@ export default function CallPage() {
           <div className="call-row">
             <span className="k">status</span>
             <StatusBadge status={kontakt.status} kontaktId={kontakt.id} />
+            <WebNaMiruOdznak kontaktId={kontakt.id} />
             {kontakt.last_caller && (
               <span className="muted" style={{ fontSize: 13 }}>
                 naposledy volal/a {kontakt.last_caller}
@@ -804,6 +880,9 @@ export default function CallPage() {
             )}
           </div>
         )}
+        {/* Web na míru (migrace 086, Albert 27. 11. 2026): přepínač i u karty, kterou Volající právě volá (server pozná zámek);
+            ⚠ od 28. 11. 2026 se volba uloží až po zapsání výsledku hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
+        <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
 
         {/* Migrace 060 (Albert 1. 11. 2026): přehled klienta nad poznámkami jen u vlastního klienta (opakovaný hovor,
             karta z kalendáře); karta kontaktu, kterému Volající ještě nevolal, ho nemá (045). Bez faktů navíc se neukáže. */}
@@ -817,6 +896,11 @@ export default function CallPage() {
             <div className="note-history">{kontakt.note}</div>
           </>
         )}
+
+        {/* Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá
+            poznámka přihlášeného nad tlačítky výsledku, jen pro něj a super adminy (super admin i poznámky ostatních); automatizace
+            ji nečte. key: další karta = nová poznámka, rozepsaná se před zápisem výsledku uloží (ulozitPoznamku). */}
+        <SoukromaPoznamka key={kontakt.id} ref={poznamkaRef} kontaktId={kontakt.id} naKarte />
 
         {!showZajem && (
           <div className="outcome-row">

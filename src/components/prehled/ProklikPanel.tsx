@@ -14,6 +14,7 @@ import { CSV_MAX_RADKU, doCsv } from '../../csv';
 import { DownloadIcon, XIcon, ZnovuIcon } from '../../icons';
 import { casText, chybaPrehledu, denText, jeChybaKurzoru, odkazGmailu, radekZaznam, SLOUPCE_RADKU, souctyPresne, souctyText } from '../../prehled';
 import { PrehledKontext } from '../../pages/prehled/kontext';
+import { KlientJmeno } from '../KartaKlienta';
 
 const NA_STRANKU = 50;
 const CSV_STRANKA = 200;
@@ -234,6 +235,9 @@ export default function ProklikPanel({
                               </a>
                             ) : s.typ === 'odkaz' ? (
                               '—'
+                            ) : s.klic === 'jmeno' && typeof z.kontakt_id === 'number' ? (
+                              // migrace 091 (Albert 29. 11. 2026 večer): jméno klienta otevře jeho profil (detail jako v Kontaktech)
+                              <KlientJmeno kontaktId={z.kontakt_id} jmeno={s.text(z)} />
                             ) : (
                               s.text(z)
                             )}

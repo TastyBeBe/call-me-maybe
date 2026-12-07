@@ -26,7 +26,7 @@ npm install
 npm run dev      # dev server ⚠ bez DEMO jede proti ŽIVÉ DB, viz níž
 npm run build    # produkční build do dist/ (tsc -b, zapnuté noUnusedLocals, pak vite build)
 npm run preview  # náhled produkčního buildu
-npm test         # test chování segmentu, e-mailového příznaku, volání, rozvrhu, od 056 filtrů, od úkolu 11 panelu filtrů, od 062 dovolání, od úkolu 12 časovače práce a důvodu odmítnutí, od úkolu 10 výběru lidí, od úkolu 13 Přehledu vedení, od úkolu 14a jeho záložek a grafů a od úkolu 14b jeho nastavení (cíle, náklady, výplaty provizí) a od úkolu 14c parity mocku s databází 073 a 074 nad demo mockem (bez sítě, bez živé DB)
+npm test         # test chování segmentu, e-mailového příznaku, volání, rozvrhu, od 056 filtrů, od úkolu 11 panelu filtrů, od 062 dovolání, od úkolu 12 časovače práce a důvodu odmítnutí, od úkolu 10 výběru lidí, od úkolu 13 Přehledu vedení, od úkolu 14a jeho záložek a grafů a od úkolu 14b jeho nastavení (cíle, náklady, výplaty provizí) a od úkolu 14c parity mocku s databází 073 a 074, od migrace 088 uložení detailu klienta nad demo mockem (bez sítě, bez živé DB)
 npm run test:e2e # zkouška stránek v DEMO v headless prohlížeči (viz níž)
 ```
 
@@ -87,7 +87,8 @@ ateliéru rovné osobnímu skryté s ním, vlastní karta ve volání napřed a 
 fronty za hodinu (audit 1. 10., APP-4 a APP-5; `npm test` blok L). Od migrace 077 (Albert 20. 11. 2026 večer) i právo úprav
 jako server: `canEdit` = Albert (majitel) a Mikuláš (`mikulas`) u každého klienta (Pavel v demu není), ostatní super admini
 u svých, svých lidí a klientů bez volajícího, Volající u svých (`npm test` blok SA v `tests/segment.test.mjs`, super admina
-mimo seznam si test založí; ⚠ NAHRAZUJE 076 „každý super admin u každého klienta“). Chaty mají id 1 až 9
+mimo seznam si test založí; ⚠ NAHRAZUJE 076 „každý super admin u každého klienta“; ⚠ od migrace 089 `canEdit` = každý
+super admin kromě Kryštofa, mock ho pozná podle jména `krystof`, oddíl 089 výš). Chaty mají id 1 až 9
 a 90 až 92 (od migrace 050 i 10 až 13 a 20 až 23 pro kalendář hovorů a výdělek, viz oddíl Volání 050, od 051 i 24 bez ceny, oddíl Cena 051), falešní architekti id 300 až 303 (jen adresy `example.cz`, telefony s předvolbou 999, IČO `11111111` a `22222222` s neplatným
 kontrolním součtem): 300 a 301 jsou ve frontě, 302 je nedovolaný s příznakem a bez
 e-mailu (volala Petra), 303 má odeslaný návrh a čeká na odpověď (volal Honza).
@@ -716,7 +717,9 @@ Podklady pro Přehled vedení (super admin), migrace 072 (kontrakt `../docs/supe
   a klient bez návrhu beze změny, bez otázky. Výsledek (`zapis_hovor`, `update_kontakt`, `resolve_call`) se uloží napřed
   a beze změny, důvod (`odmitnuti_duvod_zapis`) hned po něm; fáze **sleva** u stavu Nabídnuta sleva, jinak **nahled**. Když
   se důvod neuloží (server bez 072: „Důvod odmítnutí server ještě neumí (chybí na něm migrace 072).“), výsledek zůstává
-  uložený a stránka připíše „Důvod odmítnutí se ale neuložil: …“.
+  uložený a stránka připíše „Důvod odmítnutí se ale neuložil: …“. ⚠ Od migrace 088 (Albert 29. 11. 2026) je výběr v detailu
+  klienta pro super admina (i Alberta) **nepovinný** (oddíl „Uložení detailu klienta“ níž); okno „Zavolal/a jsem“ a volání
+  beze změny.
 - **Mock**: `praceTep` a `odmitnutiDuvodZapis` jako kontrakt (signál jen za sebe, karta jen u kontaktu, který přihlášený
   smí dělat, cizí a neexistující stejnou odpovědí bez zápisu, tep nejvýš jednou za 20 s; důvod Volající jen u svého klienta
   s návrhem, cizí, neexistující a bez návrhu jednou větou, super admin u každého klienta s návrhem, maska jmen kolegů),
@@ -726,6 +729,59 @@ Podklady pro Přehled vedení (super admin), migrace 072 (kontrakt `../docs/supe
   ve volání pošle kartu a tep, konec, nic po odhlášení; „Nechce web“ po návrhu chce důvod, před návrhem ne; fáze sleva;
   detail; chyba uložení důvodu hovor nezruší; volání) a upravené V4a, V6a (signály časovače se nepočítají) a O61b (u 93
   a 94 „Nechce web“ chce důvod).
+
+## Uložení detailu klienta: super admin bez důvodu, tlačítko nikdy potichu vypnuté (migrace 088, Albert 29. 11. 2026)
+
+Albert 29. 11. 2026: v Kontaktech, Moji klienti a Označených šla změna jediné věci (jen stav, jen poznámka) „99 % of the time“
+neuložit, tlačítko Uložit změny mělo „some requirements“. Super admin má u každého klienta, kterého smí upravit, změnit
+jednu malou věc a uložit; Volající u svých klientů taky; žádný Volající nedostane právo, které nemá (kdo smí kterého klienta
+upravit, dál rozhoduje server, `smi_upravit`, migrace 077).
+
+- **Důvod změny stavu** (`stavChceDuvod(userId, role, novy, segment)` v `src/ui.tsx`): chce ho jen Volající; Albert ani
+  super admin ne (⚠ NAHRAZUJE „každý kromě Alberta“ z migrace 059). **Výjimka** (koordinátor S48 29. 11. 2026): firmu oboru
+  (rodina obor, `souhlasOboruZDuvodu`) na Mají zájem uloží i super admin jen s důvodem, protože z napsaného důvodu se počítá
+  souhlas firmy s e-mailem; věta u tlačítka to řekne („bez důvodu se nezapíše její souhlas s e-mailem a náhled webu jí
+  neodejde“). Albert dál bez důvodu. Pole „Proč měníš stav“ má u popisku „(povinné)“ nebo „(nepovinné)“,
+  napsaný důvod jde serveru vždy (`status_duvod`). Server totéž od migrace 088 (`db/migration_088_super_admin_bez_duvodu.sql`
+  v repu webdomov): super admin bez důvodu má v události `stav_rucne` prázdný důvod („Důvod: “), který automatizace čte dál.
+- **„Proč návrh odmítl“** (D8) v detailu: super adminovi nepovinné (`povinne` v `DuvodOdmitnuti`, `duvodChybiPro`; první volba
+  „Nevybráno“), vybraný důvod se uloží jako dřív; Volajícímu povinné.
+- **Tlačítko Uložit změny** je vypnuté jen bez změny nebo při ukládání (⚠ NAHRAZUJE vypnutí kvůli chybějícímu povinnému poli
+  s vysvětlením jen v `title`, které na telefonu nikdo neviděl). Co chybí, říká věta hned nad tlačítkem, dokud to chybí
+  (`ulozeniChybi` v `src/ui.tsx`: „Než uložíš: …“); klik s chybějícím polem ukáže hlášku „Neuloženo: … Pak ulož znovu.“
+  (role alert), pole posune do obrazu, zaměří a zvýrazní a nic neodešle.
+- **Ke schválení** předává detailu uložený řádek (`onSaved`) jako ostatní stránky; bez něj detail po uložené změně stavu
+  porovnával další úpravy se starým řádkem, chtěl důvod znovu a uložit nešlo.
+- **Mock** (`src/api/mock.ts`) jako server: super admin bez důvodu projde (firmu oboru na Mají zájem ne), zrušený naplánovaný
+  hovor má „(bez důvodu)“.
+- **Testy**: `tests/ulozeni.test.mjs` (U1 až U12: kdo důvod potřebuje i u firmy oboru na Mají zájem, věty a pole, mock = server
+  088, jen poznámka obou, zrušený hovor, kotvy detailu, každá stránka s detailem předá onSaved), `tests/volani.test.mjs` X3
+  a X15; `npm run test:e2e` bloky U088 (super admin uloží jen stav bez důvodu i Odmítnuto bez výběru, jen poznámku, firmu oboru
+  na Mají zájem jen s důvodem a větou o souhlasu; Volající na telefonu: věta, klik zaměří pole, s důvodem uloží, jen poznámka
+  hned) a upravený T12k (bez výběru věta a zaměření, ne vypnuté tlačítko).
+
+## Volající bez důvodu a plný přístup každého super admina kromě Kryštofa (migrace 089, Albert 29. 11. 2026 večer)
+
+Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the trade-firm zajem
+consent reason.“ a „all super admins except Kryštof edit every client“. ⚠ NAHRAZUJE v oddílu 088 výš „chce ho jen Volající“
+a výčet plného přístupu z 077 („Albert, Mikuláš a Pavel“).
+
+- **Důvod změny stavu** (`stavChceDuvod(userId, novy, segment)` v `src/ui.tsx`, od 089 bez parametru role): Volající ani super
+  admin ho psát nemusí; povinný je pro každého kromě Alberta jen u firmy oboru na Mají zájem (`souhlasOboruZDuvodu`, věta
+  u tlačítka beze změny). Pole „Proč měníš stav“ je pak u Volajícího „(nepovinné)“, napsaný důvod jde serveru jako dřív.
+  Server totéž od migrace 089 (`db/migration_089_volajici_bez_duvodu.sql` v repu webdomov); bez 089 dostane Volající bez důvodu
+  od serveru hlášku „Napište krátce důvod změny stavu …“ v detailu, nic se nerozbije (appka se proto pushuje až po migraci).
+- **„Proč návrh odmítl“** (D8) zůstává Volajícímu v detailu povinné: je to statistika Přehledu vedení (proč klienti odmítají),
+  ne důvod změny stavu; jedno kliknutí (i „Neřekl proč“), co chybí, řekne věta u tlačítka.
+- **Mock** (`src/api/mock.ts`) jako server 089: důvod chce jen u firmy oboru na Mají zájem (kromě Alberta); všechny klienty
+  smí každý super admin kromě Kryštofa (`plnyPristup`: mock ho pozná podle přihlašovacího jména `krystof`, server podle
+  `users.id` 4; v demu má id 4 Mikuláš). Háček zkoušky `__volackaDemoTest.nastavVolajiciho(kid, jmeno)` dá kontaktu
+  volajícího (e2e U089: Petra a ukázková firma oboru).
+- **Testy**: `tests/ulozeni.test.mjs` U1 a U1b (stavChceDuvod bez role), U5 a U5b (Volající bez důvodu i jen z mezer uloží),
+  U6d, U8 (zrušený hovor Volajícího „(bez důvodu)“), U13 (Volající u své firmy oboru na Mají zájem jen s důvodem, jiný stav
+  bez), U14 (nový super admin smí Petřina klienta, Kryštof ne); `tests/volani.test.mjs` X3 až X5 a X15; `npm run test:e2e`
+  U088c (Volající uloží jen stav bez důvodu, pole nepovinné, žádná věta), U088c2 (napsaný důvod jde dál) a U089 (Volající
+  u své firmy oboru: věta o souhlasu, zaměření, s důvodem uloží; jiný stav bez důvodu).
 
 ## Přehled vedení: stránka, filtr v adrese, karty, řádky a CSV (úkol 13, Albert 17. 11. 2026)
 
@@ -791,6 +847,22 @@ nastavení cílů, nákladů a výplat je od úkolu 14b v oddílu „nastavení 
   klávesnice, všechny záložky, server bez 073, Volající, telefon 320/360/390; po recenzi R v testu a PV8 až PV12 v e2e:
   datum napsané klávesnicí, obrácené období, Zpět a Vpřed s panelem a s Vlastní, čerstvost po 5 minutách a nová verze
   katalogu, chyba kurzoru na 3. stránce, CSV zastavené zavřením panelu).
+
+## Pavlovy reporty: Kombinace a Navázání po návrhu (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026)
+
+Dva bloky ve stávajících záložkách Přehledu, stejný filtr v adrese, výběr lidí a atribuce (spec
+`docs/superpowers/specs/2026-11-28-pavel-reporty-design.md` v repu webdomov):
+
+- **Klienti a sektory → Kombinace segment × šablona × volající** (`src/pages/prehled/Kombinace.tsx`, `prehled_kombinace`): návrhy období
+  podle segmentu, dnešní šablony a varianty webu a připsaného volajícího; odpovědi (i odmítnutí, za zájem se nepočítají), doložený zájem,
+  úpravy, prodeje, odmítnutí, podíl prodejů a příznaky poctivosti dat; řádek Celkem; „—“ = k datu neznámé; definice sloupců v rozbalení.
+- **Pipeline → Navázání po návrhu** (`src/pages/prehled/Navazani.tsx`, `src/navazani.ts`, `prehled_navazani`): úplný seznam klientů po
+  návrhu po 50 („Načíst další“ kurzorem), čipy skupin s počty (Navázat, Napřed ověřit, Zákazník, Archiv, Nenavazovat) a známek, kdo klienta
+  vede, poslední kontakt, další krok a termín (z akčního seznamu, naplánovaného hovoru, označení nebo nabídky), úkoly a odkaz na náhled;
+  „Karta klienta“ otevře kartu z Kontaktů (`KontaktDrawer`, klient se najde přes `listKontakty`). Se „Stav k datu“ jen věta, nic se nevolá.
+- Server bez 087: blok ukáže `BEZ_087_PREHLED` („Tahle část Přehledu potřebuje migraci 087…“), nikdy ukázková data. Volající bloky nevidí
+  (jsou jen ve stránce Přehledu; server i mock odmítnou „Přehled vidí jen super admin.“). Mock: `prehledKombinaceMock`,
+  `prehledNavazaniMock` (šablony dema podle id kontaktu). Test: `tests/pavelreporty.test.mjs` (v `npm test`).
 
 ## Přehled vedení: záložky s daty a grafy (úkol 14a, Albert 17. 11. 2026)
 
@@ -1023,6 +1095,116 @@ build` a `npm run test:e2e` (bloky PV, PZ, PN, LP, FP a T12 mezi 576 kontrolami,
 obsahovalo „k datu“ (jinak by 1. a 2. den v měsíci narazily na nové odmítnutí). Appka se na GitHub Pages nasazuje až po ostrém běhu migrací
 (`.github/workflows/deploy.yml` reaguje jen na `main`), pak se ověří, že živý balíček obsahuje `prehled_souhrn` a `lide-picker`.
 
+## Kontrola odpovědí 083 (Albert 26. 11. 2026)
+
+Albert: „make sure that there is an option on all the clients for super admins, that they can pause replies … It creates
+the reply, but it doesn't send it, and instead it waits for the super admin to review the email … there is like an easy
+approve button, and then there's like a text box for a note.“ Pravidla automatizace: PLAYBOOK [2026-11-26] v repozitáři
+webdomov, DB migrace `../db/migration_083_kontrola_odpovedi.sql`.
+
+- **Přepínač v detailu klienta** (`src/components/KontrolaOdpovedi.tsx`, `KontrolaOdpovediPanel`, nad „Vzkazy agentovi“):
+  „Neposílat klientovi nic bez schválení“. Vidí ho jen super admin; zaškrtnout a odškrtnout smí, kdo klienta smí upravovat
+  (`smi_menit`, server `app_smi_upravit`), ostatní super admini ho mají jen ke čtení. Pod ním kdo ho zapnul, kdy a kolik
+  návrhů čeká. Odškrtnutí s čekajícími návrhy se napřed zeptá (návrhy se zruší). Sám se nikdy nevypne.
+- **Karta návrhu e-mailu** (`NavrhKarta`) ve vlákně ve Zprávách i ve vzkazech v detailu, místo bubliny automatizace
+  „KE SCHVÁLENÍ…“ (`zadost_zprava_id`): celý e-mail (komu, předmět, příloha, text), „Schválit a odeslat“ jedním klikem
+  a „Vrátit s poznámkou“ (pole „Co má agent v e-mailu změnit…“, poznámka jde do vlákna jako zpráva člověka a agent e-mail
+  přepíše). Po rozhodnutí karta řekne, kdo a kdy rozhodl a co se stalo (odejde do 15 minut, odesláno, čeká na bránu tří
+  dnů, vráceno, nahrazeno, zrušeno, neodesláno). Rozhodovat smí super admin, který klienta smí upravovat (`smi_rozhodnout`).
+- **Volající** (role `admin`) přepínač ani karty nevidí a appka se serveru na kontrolu vůbec neptá; ve vlákně svého klienta
+  vidí zprávy automatizace jako obyčejné bubliny.
+- RPC: `kontrola_odpovedi_detail`, `kontrola_odpovedi_nastav`, `kontrola_navrh_schvalit`, `kontrola_navrh_vratit` (jen super
+  admin, strážce role je první). Žádná nová stránka, záložka ani odznak v seznamech.
+- **DEMO:** mock má přepínač i návrhy (`src/api/mock.ts`); e-mail ke schválení, jako by ho uložila automatizace, založí
+  háček `__volackaDemoTest.kontrolaNavrh(kontaktId, předmět, text)` (v DEMO je kontrola zapnutá, až ji zaškrtneš).
+- Testy: `tests/kontrola.test.mjs` (`npm test`), blok KO v `tests/demo-e2e.mjs`.
+
+## Web na míru a Ke schválení (migrace 086, Albert 27. 11. 2026)
+
+- **Přepínač „Web na míru“** v detailu klienta, v okně „Zavolal/a jsem“ a na kartě hovoru: Volající ho zapne u svého klienta
+  i u karty, kterou právě volá, super admin u kohokoli. Pod ním volba „Chce i náš náhled“ / „Nechce náš náhled, jen náhled
+  na míru“. Označení zapne kontrolu odpovědí se schvalovatelem = odpovědný super admin; dokud trvá, kontrolu nejde
+  odškrtnout. Server: `super_klient_detail`, `super_klient_nastav` (bez migrace 086 se přepínač neukáže).
+  ⚠ Od 28. 11. 2026 (opravy po nezávislé recenzi): zaškrtnutí nic neuloží, napřed se zeptá „chce / nechce“; zrušení se
+  napřed potvrdí; v okně „Zavolal/a jsem“ a na kartě hovoru se volba jen podrží a uloží až po zapsaném výsledku hovoru
+  (`ulozWebNaMiru`); přepnutí volby schvalování nepřevezme (jen nové označení).
+- **Odznak** „Web na míru“ (a „bez našeho náhledu“) v hlavičce detailu a na kartě hovoru, v seznamech kompaktní „na míru“
+  a u „nechce“ ještě „bez náhledu“ vidět i na telefonu (`super_klienti_odznaky`, načtené jednou za přihlášení a po každé změně).
+- **Stránka „ke schválení“** (pilulka s počtem, jen super admin, `#/ke-schvaleni`): návrhy e-mailů, o kterých smí rozhodnout (⚠ od
+  migrace 097 všechny, s filtrem „Jen moji super klienti a mých volajících“),
+  super klienti nahoře; u karty přehled klienta, „Profil klienta“, „Vlákno v appce“ (`#/zpravy?vlakno=<id>`) a „Celá
+  konverzace v Gmailu“; schválení a vrácení stejnou kartou jako ve vlákně (`ke_schvaleni_seznam`). Počet na pilulce bere
+  jen `ke_schvaleni_pocet` a jen když je stránka vidět.
+- DEMO: Petřin kontakt 95 je super klient s čekajícím návrhem. Testy: `tests/superKlient.test.mjs`, e2e bloky SK a SKV.
+
+## Filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer)
+
+- **Filtry Zpráv** (jen super admin, řada nad seznamem vláken; `src/zpravyFiltr.ts`, `src/components/FiltryZprav.tsx`): Super klienti
+  (odznaky Web na míru), Čeká na vstup, E-mail, Vše / Nové / Znovu poslané, hledání v předmětu a ve všech zprávách vlákna, předvolba
+  „Pavel: super klienti“ (super klienti + Čeká na vstup; ⚠ od migrace 097 pryč, nahradil ji filtr „Jen moji super klienti a mých
+  volajících“ na stránce Ke schválení, oddíl 097 níž) a Zrušit filtry; u tlačítek počet, kolik vláken by s ním zůstalo. Filtry se
+  kombinují a drží v adrese (`#/zpravy?sk=1&ceka=1&email=1&nz=nove|znovu&q=…`, jako Přehled vedení). Co znamená Čeká na vstup, E-mail
+  a Znovu poslané, určuje server na jednom místě (`zpravy_priznaky`, hlavička `db/migration_091_filtry_zprav_karta_klienta.sql`);
+  appka příznaky načte při změně seznamu a nejpozději po 5 minutách, hledání se zpožděním 300 ms od dvou znaků (do odpovědi serveru
+  hledá hned v předmětu, jménu klienta a náhledu). Volající řadu filtrů nemá a appka se na příznaky neptá.
+- **Filtry Ke schválení** (totéž bez E-mailu, e-mail je každá karta): filtruje appka nad daty stránky; Čeká na vstup = návrh čeká
+  na rozhodnutí (schválený už jen čeká na odeslání), Znovu poslané = e-mail posílá něco znovu („posílám znovu odkaz“, „ještě
+  jednou“), nová verze vráceného návrhu nebo už připomenutý návrh.
+- **Jméno klienta otevře profil** (`src/components/KartaKlienta.tsx`: `KlientJmeno` a jeden `KartaKlientaHost` v `App.tsx`):
+  tentýž detail jako v Kontaktech, ve Zprávách (seznam i hlavička vlákna; položka seznamu je rám s tlačítkem vlákna přes celou
+  plochu a jménem jako vlastním tlačítkem), Ke schválení (otevře profil stránky), v Přehledu vedení (řádky za číslem, Akce, Obnovy
+  hostingu, Náklady, Navázání po návrhu), Automatizaci (běžící joby), Statistikách (výdělek) a v upozornění v rohu. Super admin
+  u každého klienta, Volající jen u svého, jinak obyčejný text; řádek podle čísla načte `kontakt_karta` (server Volajícímu cizí
+  i neexistující kontakt odmítne sám). Kontakty, Moji klienti, Označené a Kalendář otevírají detail z řádku jako dřív.
+- Server bez migrace 091: ve filtrech věta „Filtry zpráv potřebují migraci 091…“ (Super klienti jedou dál), u jména „Profil klienta
+  ze jména potřebuje migraci 091…“; nic se nerozbije.
+- DEMO: vlákno 6 (otázka automatizace o Honzově klientovi Roubenka Mlýnek), vlákno 7 (znovu poslaný návrh Evině klientce), vlákno 2
+  (poslední slovo s otazníkem, „maily“) a super klient 95 s návrhem ke schválení (předvolba Pavel). Testy: `tests/filtryzprav.test.mjs`,
+  e2e bloky FZ, KJ a KS (super admin) a FZV (Volající).
+
+## Soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026)
+
+- **Moje poznámka (jen pro mě, automatizace ji nečte)** (`src/components/SoukromaPoznamka.tsx`): jedna poznámka přihlášeného ke
+  klientovi, kterou dál upravuje (nejvýš 4 000 znaků, prázdná = smazaná). V plném detailu klienta (`KontaktDrawer`, pod tlačítkem
+  Uložit změny, má vlastní Uložit) a na kartě hovoru (`CallPage`, nad tlačítky výsledku), aby ji Volající měl, „once they call once
+  again“. Zúžený detail cizího kontaktu Volajícího (045) ji nemá. Stávající Poznámky (vzkaz automatizaci, 062) se nemění.
+- **Kdo co vidí** (rozhoduje server, `poznamky_lidi_cti` a `poznamky_lidi_uloz`): autor svou poznámku čte a mění vždy; Volající píše
+  u svého klienta, na kartě, kterou volá (zámek), a kde ji už má, cizí poznámku nevidí nikdy; super admin píše u každého klienta
+  a pod svou poznámkou vidí „Poznámky ostatních“ (jméno, čas, text, jen ke čtení) u klientů, ke kterým má plný přístup (Kryštof jen
+  ve svém rozsahu, v detailu mu to řekne věta). Automatizace je nečte (tabulka bez práv pro service_role).
+- **Uložení:** tlačítko Uložit (u prázdného pole „Smazat poznámku“), pod polem „uloženo <čas>“ nebo „Neuloženo …“. Aby se poznámka
+  neztratila, uloží se sama i po odchodu z pole a při zavření detailu či další kartě (jen neprázdný změněný text; smazat jde jen
+  tlačítkem). Karta hovoru ji před zápisem výsledku a před vrácením karty uloží dřív, než zámek pustí; když se neuloží, karta zůstane
+  a chyba se ukáže (`POZNAMKA_NEULOZENA`).
+- Server bez migrace 092: místo pole věta „Soukromé poznámky potřebují migraci 092…“ (`BEZ_092_POZNAMKY`); detail i volání jedou dál.
+- DEMO: mock jako server (bez ukázkových poznámek, vznikají klikáním). Testy: `tests/poznamkylidi.test.mjs` (pomocníci, vykreslení,
+  mock, co jde serveru, zapojení), e2e blok PL (detail i karta, Volající a super admin, 1280 a 390 px).
+
+## Koncept návrhu e-mailu v Gmailu (migrace 093, Albert 30. 11. 2026)
+
+- **Upravit a poslat v Gmailu** (`NavrhKarta` v `src/components/KontrolaOdpovedi.tsx`, pomocníci `navrhKoncept` v `src/kontrola.ts`
+  a `konceptOdkaz` v `src/gmail.ts`): u návrhu e-mailu, který čeká nebo je schválený a ještě neodešel, je v řadě za „Schválit
+  a odeslat“ a „Vrátit s poznámkou“ odkaz na koncept v Gmailu automatizace (`https://mail.google.com/mail/?authuser=
+  domovwebu@gmail.com#drafts?compose=<id zprávy konceptu>`, nové okno) a pod ním věta „Když ho pošleš z Gmailu, appka ho sama
+  označí jako odeslaný.“ Platí na stránce Ke schválení, ve vlákně i v detailu klienta (všude stejná karta). Albert: „…in the for
+  approval section … there should be the link for the draft … they can directly edit the email in the draft and then send it“.
+- **Kdo ho vidí:** každý super admin, který kartu vidí (⚠ od migrace 095, Albert 30. 11. 2026 večer: „any of the super admins can
+  just click on the draft“; NAHRAZUJE „jen super admin, který o návrhu smí rozhodnout“). Komu odkaz patří, rozhoduje server jedinou
+  podmínkou `kontrola_koncept_smi`; appka ukáže odkaz, kdykoli ho server pošle (`koncept_mid`), věty o chybějícím konceptu jen tomu,
+  kdo smí rozhodnout. Schválit a vrátit dál jen schvalovatel, Mikuláš a Albert (`smi_rozhodnout`), Volající karty nevidí vůbec
+  (083). ⚠ Od migrace 097 (Albert 30. 11. 2026 noc: „all the super admins should be able to approve all the emails“) schválit
+  a vrátit smí každý aktivní super admin (server `kontrola_smi_rozhodnout`, appka jen kreslí `smi_rozhodnout`); vypnout kontrolu
+  jen schvalovatel, Mikuláš, PavelB a Albert (`smi_menit`, `kontrola_smi_vypnout`); mock `kontrolaSmiRozhodnout`
+  a `kontrolaSmiVypnout`. Otevře se jen tomu, kdo je přihlášený do Gmailu domovwebu@gmail.com. Mock: `konceptSmi` v `src/api/mock.ts`, háček
+  `superAdminNavic` (třetí super admin pro e2e blok KN, KN7 a KN8).
+- **Kdy odkaz chybí:** koncept se teprve zakládá (věta „Koncept v Gmailu se připravuje, odkaz na něj tu bude do 15 minut.“) nebo ho
+  vědomě nejde založit, třeba kvůli velké příloze (věta s důvodem: schválit nebo vrátit tady). Koncept zakládá, hlídá a maže jen
+  automatizace (webdomov `orchestrator/lib.sh` `kontrola_koncepty`); appka do Gmailu nic nepíše.
+- **Pod odeslaným návrhem:** „Odesláno ručně z Gmailu …“ (koncept poslal člověk sám) nebo „… ve znění upraveném v Gmailu“
+  (upravený koncept schválený v appce).
+- Server bez migrace 093 pole konceptu neposílá: karta je jako dřív, bez odkazu i věty. DEMO má u každého návrhu vymyšlené id zprávy.
+  Test `tests/konceptnavrhu.test.mjs`, e2e blok KN (1280 a 390 px).
+
 ## Účty a přihlášení (produkce)
 
 - Vlastní auth v Postgresu (žádný Supabase Auth): funkce `login` vrací token,
@@ -1045,7 +1227,10 @@ u každého klienta“): **Albert, Mikuláš a Pavel smí u každého klienta** 
 zapsat hovor a poznámku, dát hvězdu, poslat vzkaz agentovi a psát do vlákna o něm (server `app_smi_upravit_v` podle
 id 1, 2 a 2211; appka se dál řídí `smi_upravit` a `smi_psat`, demo mock `canEdit` podle majitele a jména `mikulas`,
 `npm test` blok SA). Ostatní super admini (Kryštof, každý nový) dál jen u svých, svých lidí a klientů bez volajícího
-(027). Beze změny: Volající jen svoje klienty, vlákno bez klienta jen svých lidí, systémová vlákna automatizace jen
+(027). ⚠ Od migrace 089 (Albert 29. 11. 2026 večer: „all super admins except Kryštof edit every client“) smí u každého
+klienta každý super admin kromě Kryštofa (server `app_smi_upravit_v` podle `users.id` 4, mock podle jména `krystof`), i nový;
+Kryštof dál jen u svých, svých lidí a klientů bez volajícího (NAHRAZUJE výčet „Albert, Mikuláš a Pavel“ výš). Beze změny:
+Volající jen svoje klienty, vlákno bez klienta jen svých lidí, systémová vlákna automatizace jen
 Albert, přeřadit klienta smí super admin jen sobě nebo svým lidem (Albert komukoli) a lidi zakládá a přesouvá podle
 dosavadních pravidel. Kontakty (celou databázi) vidí všichni, jméno kolegy u kontaktu jen
 super admin a Albert („jiný volající"); ⚠ od migrace 045 (Albert 20. 10. 2026) Volající stav a průběh jen
@@ -1155,7 +1340,8 @@ blok X, e2e X a kontroly 193 a 201 v repu webdomov. Stará appka s 048 funguje (
 Od migrace 024/025 (Albert 2026-09-24 večer): kontakt **upravuje** jen ten, komu patří,
 jeho super admin a Albert (⚠ od migrace 077, Albert 20. 11. 2026 večer: Albert, Mikuláš a Pavel u každého klienta,
 ostatní super admini dál jen u svých, svých lidí a klientů bez volajícího, Volající jen u svých; oddíl Role výš;
-NAHRAZUJE 076 „každý super admin u každého klienta“) (server posílá u každého řádku `smi_upravit`; příznak a zámek
+NAHRAZUJE 076 „každý super admin u každého klienta“; ⚠ od migrace 089 každý super admin kromě Kryštofa u každého klienta,
+Kryštof jen u svých, svých lidí a bez volajícího) (server posílá u každého řádku `smi_upravit`; příznak a zámek
 smí každý admin, ⚠ od migrace 045 Volající jen u svých klientů, super admin u každého), vzkaz agentovi ke klientovi taky; kdo kontaktu volal, si ho může
 **označit jako svého klienta** (stav i fronta volání zůstávají); **uživatele** zakládá
 jen super admin (stránka Uživatelé jen pro něj); „zapsat do pravidel" je jen **návrh**,
@@ -1187,6 +1373,24 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
   přeplánování se nepočítá. Vlastní karta a naplánovaný hovor jsou dál první, chaty jdou náhodně jako dřív (NAHRAZUJE
   u architektů „náhodně“). Demo mock totéž (`maVlastniWeb`, `vrstvaFronty` v `src/api/mock.ts`), `npm test` blok F
   (volani.test.mjs), kontrola 214 repozitáře automatizace.
+- ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) platí pořadí 054 jen s vypnutým přepínačem
+  `fronta_podle_webu`; se zapnutým (výchozí) jdou architekti i niky oborů ve vrstvách podle hodnocení webu (1 bez webu, F, E
+  a D; 2 B, C a web bez známky; 3 A; 90/10, prázdná vrstva nic nezastaví). DEMO zrcadlí server (`poradiKarty`, `klicFronty`,
+  `nastavFrontuPodleWebuDemo`, test `tests/hodnocenifronta.test.mjs`); Statistiky mají pro super admina blok „Úspěšnost podle
+  hodnocení webu“ (`statistikyHodnoceniWebu`, server bez 101 = hláška `BEZ_101_HODNOCENI`) s vlastními třídami
+  `hodnoceni-webu-stat` a `hodnoceni-webu-tabulka` (styly sdílí s tabulkou „Zájem podle volajících“, její lokátory ho
+  nenajdou; 1. 12. 2026, e2e ZV a LP3a). Scénář e2e V4 (přepnutí s rozdělanou kartou) přepínač vypne háčkem
+  `__volackaDemoTest.frontaPodleWebu('architekt', false)` (jen DEMO), ať po přepnutí přijde čerstvý architekt bez webu jako
+  před 101 a V4p (tlačítka výsledku na 1280×900 bez posouvání) neměří náhodou jednu ze tří karet.
+- ⚠ Od migrace 110 (Albert 7. 12. 2026: „when anyone is calling, add a filter, which by default stops giving you contacts which
+  don't have websites … you can untick this filter“) má volání pod přepínačem „Koho voláš“ zaškrtávátko „Jen kontakty s webem“
+  pro všechny segmenty, výchozí zaškrtnuté, volba každého přihlášeného zvlášť v localStorage (`volacka_jen_s_webem_<id>`,
+  `src/filtrWebu.ts`). Zaškrtnuté pošle `next_contact` navíc `p_jen_s_webem: true` (server vynechá kontakty bez vlastního webu
+  kromě vlastní karty a vlastního naplánovaného hovoru), odškrtnuté přesně dřívější tělo. Přepnutí bez karty hned načte další,
+  karta na obrazovce zůstává (filtr platí od dalšího kontaktu); prázdná fronta se zaškrtnutým filtrem řekne, že odškrtnutí dá
+  i kontakty bez webu. Server bez 110 se zaškrtnutým filtrem = hláška `BEZ_110_FILTR` (nikdy tiše bez filtru). DEMO zrcadlí
+  server (`kontaktMaVlastniWeb` v `src/api/mock.ts`), test `tests/filtrwebu.test.mjs` (tabulka testu 110b), e2e blok FW;
+  ostatní scénáře e2e volají s odškrtnutým filtrem (`novaStranka`), ať měří frontu jako dřív.
 - Karta architekta: jméno (jinak studio), studio, telefon, e-mail, město, web a „obrat“
   (⚠ odkud máme číslo už ne: migrace 043, Albert 19. 10. 2026). IČO architekta volající nevidí (Albert 3. 10. 2026, migrace 037; ⚠ od 042
   role `caller` není a Volající = `admin` IČO vidí, viz níž):
@@ -1241,7 +1445,7 @@ který schvaluje Albert (u zprávy je vidět jeho stav).
 | `#/rozvrh`    | všichni | Rozvrh (042): týden po až ne, hodiny na den a cíl (hovorů za hodinu posílá server), plnění z hovorů, hláška pozadu / v plánu / napřed, poznámky ke dnům; Volající si ho nastaví jednou, super admin vidí přehled všech, mění a odemyká; od 17. 11. 2026 (úkol 10) super admin zúží přehled výběrem lidí, úprava je dál pro jednoho člověka |
 | `#/admin`     | všichni | Kontakty: celá databáze s filtry (i segment, 028) a fulltextem (i studio, město, IČO; IČO jen admin a super admin, 038); upravovat smí admin a super admin; počty u stavů a košů a celkový počet jen super admin (045, Volající stránkuje bez počtu); Volající stav, známku, kdo volal, čekání a poznámky jen u svých klientů, filtr stavu a hledání v poznámce jen nad nimi (045, 20. 10. 2026); od migrace 056 řazení podle poslední změny (Volajícímu jen mezi jeho klienty, cizí za nimi podle čísla); od migrace 057 Změněno i se změnami od automatizace, sloupec a řazení podle posledního hovoru (Volajícímu jen jeho hovory); od migrace 060 (Albert 1. 11. 2026) spojitelné filtry (víc stavů a známek, hvězda, označení, mlčení v pracovních dnech), sloupec Mlčí a hvězda u svých klientů (Volajícímu jen nad jeho klienty); ⚠ od migrace 061 (Albert 2. 11. 2026) řádky o dvou řádcích bez posunu do strany (NAHRAZUJE tabulku posouvanou v rámečku) a Volající nevidí příznak „Údaje z internetu“; ⚠ od migrace 062 (Albert 2. 11. 2026: „you can even add [it] to the contacts section“) „Zavolal/a jsem“ v 1. řádku u vlastních klientů, kterým ho přihlášený smí zapsat; ⚠ od 17. 11. 2026 (úkol 11) panel filtrů ve třech řadách s čipy a „Zrušit vše“, na telefonu okno „Filtry (n)“; od úkolu 10 (17. 11. 2026) super admin výběr lidí (Já, tým, kdokoli, Všichni) |
 | `#/oznacene`  | admin   | označení klienti — admin svoji; super admin a Albert všichni (027); filtr segmentu (028); ⚠ od migrace 060 (Albert 1. 11. 2026) „Označené k zavolání“ (`list_oznacene`): klienti, kteří víc než 5 pracovních dní mlčí (Neodpověděl na návrh, na změny), Volajícímu jen jeho, a klienti s příznakem; okno „Zavolal/a jsem“ (`zapis_hovor`, nikdy call_log), „Lhůta na zavolání do …“, stejné filtry jako Kontakty, super admin sloupec Volající, „bez volajícího“ a „Zrušit označení“ (NAHRAZUJE „jen příznaky přes list_flagged“); ⚠ od migrace 061 (Albert 2. 11. 2026) řádky o dvou řádcích bez posunu do strany s akcemi přímo v řádku („Zavolal/a jsem“, „Vyřešeno“ u příznaku, super admin „Zrušit označení“), okno s pěti výsledky (i „Nic z toho výše“) a poznámkou pro automatizaci u každého, příznak „Údaje z internetu“ jen super admin; od auditu soudržnosti (2. 11. 2026) u označeného klienta s příznakem „Chybí e-mail“ hned za skupinou „e-mail se vrátil“; ⚠ od migrace 062 (Albert 2. 11. 2026) okno se šesti výsledky (i „Chce web“, NAHRAZUJE „s pěti výsledky“) a „Zavolal/a jsem“ i u řádku jen s příznakem, když ho přihlášený smí zapsat; od migrace 063 pod lhůtou „Připomínka odeslána <den>“, když po lhůtě odešla připomínka e-mailem; ⚠ od 17. 11. 2026 (úkol 11) panel filtrů ve třech řadách (pilulky „Co je potřeba“ pod řadou filtrů) s čipy a „Zrušit vše“, na telefonu okno „Filtry (n)“; od úkolu 10 (17. 11. 2026) super admin výběr lidí (Já, tým, kdokoli, Všichni) |
-| `#/zpravy`    | admin   | vlákna s AI agenty — admin svoje; super admin vlákna všech lidí (cizí jen ke čtení, 027; ⚠ od migrace 077, Albert 20. 11. 2026 večer: do vlákna o kterémkoli klientovi píše Albert, Mikuláš a Pavel, jim jen ke čtení zůstává cizí vlákno bez klienta, ostatním super adminům cizí vlákno dál jen ke čtení; NAHRAZUJE 076 „každý super admin“); Albert i automatizaci; odznak architekta u hledaného kontaktu (028); od 17. 11. 2026 (úkol 10) super admin vlákna vybraných lidí (výběr lidí) |
+| `#/zpravy`    | admin   | vlákna s AI agenty (od migrace 091 super admin s filtry a předvolbou „Pavel: super klienti“, jméno klienta otevře profil) — admin svoje; super admin vlákna všech lidí (cizí jen ke čtení, 027; ⚠ od migrace 077, Albert 20. 11. 2026 večer: do vlákna o kterémkoli klientovi píše Albert, Mikuláš a Pavel, jim jen ke čtení zůstává cizí vlákno bez klienta, ostatním super adminům cizí vlákno dál jen ke čtení; NAHRAZUJE 076 „každý super admin“; ⚠ od migrace 089 píše do vlákna o kterémkoli klientovi každý super admin kromě Kryštofa); Albert i automatizaci; odznak architekta u hledaného kontaktu (028); od 17. 11. 2026 (úkol 10) super admin vlákna vybraných lidí (výběr lidí) |
 | `#/prehled`   | super admin | Přehled vedení (úkol 13, Albert 17. 11. 2026, D2): záložky jako podstránky `#/prehled/<záložka>` (Vedení, Lidé a volání, Pipeline, Klienti a sektory, Komunikace a ztráty, Finance, Dodání, Prognóza a data) a `#/prehled/nastaveni/<sekce>`, filtr v adrese (`?od=…&do=…&lide=…|tym=…&seg=…&obor=…&kraj=…&mena=…&zaklad=…&atribuce=…&k=…`), karty s „i“ a řádky s CSV, od úkolu 14a tabulky, porovnání lidí a grafy (trend proti cíli, trychtýř, pásma stáří, sloupce) s „Zobrazit jako tabulku“, od úkolu 14b nastavení `cile`, `naklady`, `vyplaty` s formuláři (D9, D10); od úkolu 14c filtr ukáže obě odmítnutí serveru u pole (začátek po dnešku, „k datu“ před začátkem období) a mock odpovídá databázi 073 a 074 (oddíl „Přehled vedení: souhrn po úkolu 14c“); Volajícího vrátí domů |
 | `#/uzivatele` | super admin | super admin: všichni lidé, upravuje sebe a své lidi + nový Volající (027, 042); Albert: role (Volající / Super admin, 042) a nadřízení (⚠ od migrace 024 Volající stránku nemá) |
 | `#/automatizace` | Albert | vypínač automatizace a přepínač účtu Claude                    |
@@ -1269,3 +1473,241 @@ ukáže jen lištu „Je tu nová verze appky“ s tlačítkem „Načíst teď�
 i nastavení zůstanou. Jen v produkčním sestavení. Test `npm test` (`tests/aktualizace.test.mjs`).
 Pravidla viditelnosti tím nevznikají ani neslábnou: vynucuje je server, stará kopie appky od něj cizí čísla
 nedostane; aktualizace jen zajistí, že zmizí i to, co bylo jen v kódu stránky.
+
+## Každý super admin schvaluje každý e-mail (migrace 097, Albert 30. 11. 2026 noc, balíček N6)
+
+- Tlačítka „Schválit a odeslat“ a „Vrátit s poznámkou“ kreslí karta návrhu podle `smi_rozhodnout` ze serveru jako dosud; od 097 ho
+  server dává každému aktivnímu super adminovi (i u architektů a super klientů), appka se nemění. Přepínač Kontrola odpovědí vypne
+  jen ten, komu server dá `smi_menit` (schvalovatel, Mikuláš, PavelB, Albert); věta pod ním (`kontrolaPravo`) to říká a dodá, že
+  schválit a vrátit smí každý super admin. Mock: `kontrolaSmiRozhodnout` (každý aktivní super admin), `kontrolaSmiVypnout`,
+  `kontrolaTrojice` (PavelB jen, když je v DEMO). Testy: `tests/kontrola.test.mjs` k11, `tests/konceptnavrhu.test.mjs` KN27 a KN28
+  (obrácené), e2e KN8 (super admin, který kontrolu nezapnul, má Schválit a Vrátit).
+
+## Ke schválení: „Jen moji super klienti a mých volajících“ (migrace 097, Albert 30. 11. 2026 noc, balíček N1)
+
+- Albert: „So Pavel can only view his super client messages to approve, and Mikolas can view only his … there's this strange filter
+  called Pavel super clients, but it seems to select all the filters … make sure that all the super admins can select only their super
+  clients and the super clients which are under their callers.“
+- **Filtr** (první pilulka řady filtrů Ke schválení, `src/zpravyFiltr.ts` `navrhMuj`, `src/components/FiltryZprav.tsx`): super klient
+  zůstane, když ho server označí `muj_super_klient` (označil ho přihlášený nebo jeho Volající podle `users.manager_id`, je jeho
+  odpovědný super admin nebo schvalovatel; `ke_schvaleni_muj`); návrhy obyčejných klientů zůstávají vidět (od 097 je smí schválit
+  každý super admin). **Výchozí zapnutý** pro každého super admina, i Alberta; v adrese je jen vypnutý (`#/ke-schvaleni?moje=0`).
+  Všechno ukáže klik na pilulku nebo „Zrušit filtry“ (věta „Zobrazeno X z Y.“ to připomíná). Server bez 097 pole nemá: filtr se
+  nekreslí (`mojeDostupne`). ⚠ Od 1. 12. 2026 večer je Albertovi výchozí vypnutý (oddíl „Ke schválení: Albertovi „Jen moji“
+  výchozí vypnutý“ níž); NAHRAZUJE „i Alberta“.
+- **Pilulka** „ke schválení (N)“ bere `pocet_moje` (tolik karet ukáže stránka s výchozím filtrem), server bez 097 `pocet_ceka`.
+  ⚠ Od 1. 12. 2026 večer Albertovi `pocet_ceka` (jeho výchozí stránka ukáže všechno).
+- ⚠ NAHRAZUJE předvolbu „Pavel: super klienti“ (091) na Ke schválení i ve Zprávách; Zprávy mají dál Super klienti a Čeká na vstup.
+- Mock: `keSchvaleniMuj`, `pocet_moje`, háček `kontrolaObycejny`. Testy: `tests/filtryzprav.test.mjs` FZ2a, FZ2b, FZ7d, FZ8, FZ8b,
+  FZ14a, FZ14c, FZ15c, FZ16a, FZ16b; e2e FZ4 a KS2 (místo předvolby), blok MK (Mikuláš, Albert, 1280 a 390 px, snímky do E2E_SNIMKY).
+- ⚠ Od migrace 099 (Albert 1. 12. 2026, oddíl „Super klient patří tomu, kdo ho označil“ níž) se filtr jmenuje „Jen moji klienti a mých
+  volajících“, super klient je „můj“ jen vlastníkovi (kdo ho označil) a obyčejní klienti se filtrují podle Volajících; NAHRAZUJE
+  v tomhle oddílu „návrhy obyčejných klientů zůstávají vidět“ a „odpovědný super admin nebo schvalovatel“.
+
+## Super klient patří tomu, kdo ho označil (migrace 099, Albert 1. 12. 2026)
+
+- Albert: „if Mikuláš marks a client a super client, regardless of under whom was the client before, it should be Mikuláš's
+  client. It should still show the original color for that client … But make sure that we can still see who called them in the
+  initial call … So Mikuláš can filter out the people he actually called and made super clients, and Pavel can filter out the
+  people he called and made super clients.“
+- **Vlastník** super klienta je, kdo ho označil (super admin sám, Volající svému super adminovi po `users.manager_id`; ⚠ od večera
+  1. 12. 2026 nikdy Albert, oddíl níž); server `super_klient_odpovedny` (099). Schvaluje vlastník, uložení znovu vlastníka nemění.
+  ⚠ NAHRAZUJE „odpovědný = nadřízený posledního volajícího“ (086).
+- **Filtr Ke schválení** se jmenuje „Jen moji klienti a mých volajících“ (`FILTR_TEXTY.moje`) a bere `muj` u KAŽDÉ položky (`navrhMuj`):
+  super klient jen vlastníkovi, obyčejný klient super adminovi svého Volajícího (kdo mu volal), bez volajícího Albertovi. Výchozí
+  zapnutý jako od 097 (⚠ od 1. 12. 2026 večer kromě Alberta, oddíl níž), vypnutí (`moje=0`, „Zrušit filtry“) ukáže všechno. Server bez 099 pole `muj` nemá: filtr pak po staru (097,
+  obyčejní klienti vidět všem). Pilulka bere `pocet_moje` (od 099 návrhy s `muj`). ⚠ NAHRAZUJE „návrhy obyčejných klientů zůstávají
+  vidět“ a název „Jen moji super klienti a mých volajících“ (097).
+- **Řádek vlastníka** „Super klient: <vlastník> (označil/a …) · Volal(a): <kdo volal první>“ (`vlastnikRadek`, `detailVlastnik` v
+  `src/superKlient.ts`): na kartě Ke schválení (`data-super-vlastnik`) a u přepínače Web na míru v detailu klienta, v okně po hovoru
+  a na kartě hovoru (jen super admin a jen se serverem 099, který posílá `volal_prvni`; Volajícímu hovory kolegů server nedává, 045).
+  Barvu klienta (stav, příznak, označení) nic nemění: appka barví klienta jen podle nich, nikde podle volajícího.
+- Nemění se: seznamy s výběrem lidí (Kontakty, Moji klienti, Zprávy) dál podle volajících (otázka u Alberta), Přehled vedení (hovory
+  volajícím), přístup Volajících.
+- Mock: `superVlastnikZ`, `superOdpovedny` podle `oznacil`, `superVolalPrvni`, `keSchvaleniMuj` s obyčejnými klienty, háček
+  `superOznacZa`. Testy: `tests/filtryzprav.test.mjs` FZ14c, FZ16b, FZ16c, FZ17a až FZ17f; `tests/superKlient.test.mjs` s5a až s5d;
+  e2e blok MK (099) a SO (Mikuláš, Albert, Petra, 1280 a 390 px, snímky do E2E_SNIMKY).
+
+## Filtry podle vlastníka super klienta (migrace 099 večer, Albert 1. 12. 2026)
+
+- Albert (~17:40): „No super clients are under me. All super clients are either under Pavel or under Mikuláš. Even if I mark someone,
+  you should just ask me under whom he is because he's not going to be under me“ a „make sure that each Pavel and Mikuláš can filter
+  out only their super clients, but also Pavel should be able to filter out Mikuláš's super clients and vice versa.“
+- **Bez vlastníka:** super klient, kterého označil Albert nebo jeho Volající, nemá vlastníka (server `vlastnik` NULL, dokud živá session
+  nezapíše Albertovu odpověď); schvaluje Albert (`odpovedny`, „schvaluje …“) a ve „Jen moji“ je Albertův. Řádek na kartě a u přepínače
+  „Super klient: bez vlastníka (označil/a …) · Volal(a): …“ (`BEZ_VLASTNIKA`; bez klíče `vlastnik`, server bez 099, řádek není).
+  ⚠ NAHRAZUJE „jinak Albert“ (vlastník Albert) z dopoledního znění 099.
+- **Filtry Ke schválení** hned za „Jen moji klienti a mých volajících“: „Super klienti: <vlastník>“ pro každého vlastníka, kterého karty
+  mají (`vlastniciNavrhu`; každý super admin smí kteréhokoli, Pavel Mikulášovy a naopak) a „Bez vlastníka“, je-li takový super klient.
+  Výběr vlastníka vypne „Jen moji“ (jinak by Pavel u Mikulášových neviděl nic), zapnutí „Jen moji“ výběr zruší; adresa `sv=<jméno>`
+  (`sv=-` bez vlastníka) i s `moje=0`. Počty u vlastníků: jeho super klienti s ostatními filtry (bez „Jen moji“). Server bez klíče
+  `vlastnik` filtry nemá.
+- Mock: `superVlastnikZ` bez Alberta (null), `superVlastnik`, `superOdpovedny` se zálohou Albert, `vlastnik` v Ke schválení i detailu,
+  háček `superAdminNavic` vrací i `id`. Testy: `tests/filtryzprav.test.mjs` FZ16c, FZ17b, FZ18a až FZ18g, FZ15c; `tests/superKlient.test.mjs`
+  s5c; e2e blok SV (Mikuláš, Pavel 095, 1280 a 390 px, snímky do E2E_SNIMKY). Nasadit až po ostrém běhu večerní 099.
+
+## Ke schválení: Albertovi „Jen moji“ výchozí vypnutý (Albert 1. 12. 2026 večer)
+
+- Albert (~20:45, předal koordinátor S52, otázka 1): „Yes, by default for me the filter should be off. I should see all the super
+  clients by default.“
+- **Výchozí stav** filtru „Jen moji klienti a mých volajících“ je podle přihlášeného (`mojeVychoziPro` v `src/zpravyFiltr.ts`):
+  Albertovi (`users.id` 1, `OWNER_USER_ID`) **vypnutý**, každému jinému super adminovi (Mikuláš, PavelB) dál zapnutý. Adresa nese
+  jen odchylku od výchozího stavu přihlášeného: Albertův zapnutý filtr `#/ke-schvaleni?moje=1`, vypnutý filtr ostatních `moje=0`
+  (obě hodnoty platí pro každého stejně, bez hodnoty platí výchozí stav). Albert si filtr zapne klikem na pilulku; „Zrušit filtry“
+  vypne všechno jako dosud; výběr vlastníka (`sv=`) „Jen moji“ vypne jako dosud.
+- **Pilulka** „ke schválení (N)“ počítá jako výchozí stránka přihlášeného (`pocetCeka(k, mojeVychozi)` v `src/superKlient.ts`):
+  Albertovi všechny čekající návrhy (`pocet_ceka`), ostatním super adminům „Jen moji“ (`pocet_moje`). Server ani mock se nemění.
+- ⚠ NAHRAZUJE v oddílech 097 a 099 výš „výchozí zapnutý pro každého super admina, i Alberta“ a u Alberta „pilulka bere pocet_moje“.
+- Testy: `tests/filtryzprav.test.mjs` FZ2c, FZ2d, FZ8c, FZ14d, FZ15h, FZ17g; e2e KS2, blok MK (MK7 až MK9) a SO (SO5, SO6), snímky
+  `ke-schvaleni-albert-vychozi-1280`, `ke-schvaleni-albert-jen-moji-1280` a `super-oznacil-albert-vychozi-1280` do E2E_SNIMKY.
+
+## Ke schválení: napřed jen super klienti, filtr „Běžní klienti“ (migrace 103, Albert 1. 12. 2026 ~23:45)
+
+Albert (živá session S53): „All the architects should get the approval, but make sure that by default they are filtered out, and only
+if you turn on like the normal client filter, you should be able to see the normal clients. And if no one approves like normal client
+architect email for three days, then the live session should ask me about it.“ ⚠ NAHRAZUJE „Ke schválení ukazuje napřed všechny
+návrhy“ (097, 099) a „pilulka počítá i běžné klienty“ (oddíl výš).
+
+- **Výchozí stránka** (každý super admin, Albert i ostatní): jen e-maily super klientů (Web na míru), filtr `jenSuper` v
+  `src/zpravyFiltr.ts` (super klient = položka se `super_klient` ze serveru, umí ho každý server od 086). „Jen moji“ dál podle
+  přihlášeného (Albertovi vypnutý, ostatním zapnutý).
+- **Pilulka „Běžní klienti“** hned za „Super klienti“ (výchozí nestisknutá, s počtem): ukáže i e-maily běžných klientů (architekti pod
+  brzdou kontrola-vzdy, ručně zaškrtnutá kontrola odpovědí). Adresa ji nese jen stisknutou: `bezni=1`. Kombinuje se se vším ostatním
+  beze změny významu („Jen moji“, „Super klienti: <vlastník>“, „Bez vlastníka“, „Super klienti“, „Čeká na vstup“, Nové / Znovu
+  poslané, hledání). „Zrušit filtry“ ukáže všechno (i běžné klienty, `bezni=1`).
+- **Věta o skrytých** pod řadou filtrů (`data-skryto-bezni`, `skrytoBeznichText`): „Skryt 1 e-mail běžného klienta. Ukáže ho filtr
+  „Běžní klienti“.“, „Skryty N e-maily …“ (2 až 4), „Skryto N e-mailů …“ (5 a víc); kolik e-mailů běžných klientů pilulka přidá
+  k ostatním zapnutým filtrům. Bez skrytých žádná věta.
+- **Pilulka „ke schválení (N)“** v horní liště: jen super klienti jako výchozí stránka (`pocetCeka`: ostatním super adminům
+  `pocet_super_moje`, Albertovi `pocet_super_ceka`); bublina (`pilulkaTitulek`, `data-bezni`) řekne, kolik e-mailů běžných klientů
+  čeká (`pocet_bezni_moje` / `pocet_bezni_ceka`). Server bez 103 (klíče chybí): pilulka po staru (`pocet_moje` / `pocet_ceka`).
+- **DEMO** mock počítá klíče 103 jako server (`keSchvaleniPocty`). Testy: `tests/filtryzprav.test.mjs` (FZ19a až FZ19i, FZ17h;
+  FZ17g měří stránku bez 103), e2e blok BK (Albert a Mikuláš, 1280 a 390 px, snímky `ke-schvaleni-bezni-albert-vychozi-1280`,
+  `ke-schvaleni-bezni-albert-zapnuto-1280`, `ke-schvaleni-bezni-albert-390` do `E2E_SNIMKY`) a blok MK (obyčejní klienti se
+  stisknutým „Běžní klienti“).
+- Server: migrace 103 v repozitáři webdomov (`db/migration_103_ke_schvaleni_bezni.sql`); e-mail běžného klienta bez rozhodnutí přes
+  72 h řekne Albertovi živá session (`ke_schvaleni_bezni_ceka`), appka na tom nic nemění.
+
+## Ke schválení: schvalování týmu, napřed všichni klienti mého týmu (migrace 104, Albert 4. 12. 2026 ~22:25)
+
+Albert (živá session S54): „Miklas had a request that all of his clients' emails, all emails we are sending to his clients, need to
+be approved by him. So in the for approval section, he should essentially have all the clients, and he should be approving all the
+emails which go to all of his clients or the clients of the people which are under him, so please set that up.“ ⚠ NAHRAZUJE pro super
+admina se zapnutým schvalováním týmu „výchozí stránka jen super klienti“ a „pilulka jen super klienti“ (oddíl 103 výš); Albertovi,
+PavelB a každému super adminovi bez přepínače beze změny.
+
+- **Server** (migrace 104 v repozitáři webdomov, `db/migration_104_schvalovani_tymu.sql`): přepínač `kontrola_tym` na super admina
+  (zapnutý jen Mikulášovi), brána odeslání každému klientovi jeho týmu (jeho super klienti a klienti jeho Volajících, stejná množina
+  jako „Jen moji“, `ke_schvaleni_muj`) zapne kontrolu odpovědí s ním jako schvalovatelem, takže každý e-mail čeká v Ke schválení.
+  `ke_schvaleni_seznam` a `ke_schvaleni_pocet` posílají navíc `schvaluje_tym` (přihlášený má přepínač zapnutý); ostatní klíče beze
+  změny.
+- **Výchozí stránka** se `schvaluje_tym`: pilulka „Běžní klienti“ výchozí STISKNUTÁ (`bezniVychoziPro`, `bezniPodleTymu` nad
+  `filtrZAdresy`), „Jen moji“ dál podle přihlášeného (Mikulášovi zapnutý): napřed jeho super klienti i běžní klienti jeho Volajících.
+  Úvodní věta stránky (`data-schvaluje-tym`) to řekne. Vypnutá pilulka = jen super klienti, adresa ji nese jako `bezni=0`
+  (`bezniTymDoAdresy` nad `filtrDoAdresy`); `bezni=1` platí pro každého stejně; „Zrušit filtry“ ukáže všechno (`moje=0`).
+- **Pilulka „ke schválení (N)“** se `schvaluje_tym` počítá super i běžné klienty jako jeho výchozí stránka (`pocetCeka`: `pocet_moje`,
+  bez výchozího „Jen moji“ `pocet_ceka`); bublina jen „Čeká ke schválení: N“ (`pocetBezni` null, nic není skryté).
+- **Server bez 104** (klíč `schvaluje_tym` chybí) = jako vypnutý přepínač: appka po staru (103).
+- **DEMO** mock: přepínač zapnutý Mikulášovi (`kontrolaTymZapnuto`, jako server), háček `__volackaDemoTest.schvalujeTym(userId,
+  zapnuto)`. Testy: `tests/filtryzprav.test.mjs` FZ20a až FZ20h (FZ17h měří Mikuláše bez přepínače), e2e blok MT (Mikuláš se
+  zapnutým přepínačem a Albert ve stejném mocku; snímky `ke-schvaleni-tym-mikulas-1280` a `ke-schvaleni-tym-mikulas-390`); bloky MK
+  a BK Mikulášovi přepínač vypnou (super admin bez přepínače, jako PavelB).
+
+## Ke schválení: filtr „Typ e-mailu“ a „Schválit vše“ jen pro to, co filtr ukazuje (migrace 105, Albert 5. 12. 2026 ~00:20)
+
+Albert (živá session S54): „make sure that in the approve section, Mikuláš can still filter out the super clients, and also he should be
+able to filter out people by the type of the email, and make sure that this is also available for everyone … he should be able to
+filter out, for example, the first preview emails or the emails of all the possible stages the email are for … all of us should have the
+option, approve all, but make sure that the approve all only means that it approves all the emails which are waiting for approval in
+that specific filter … it approves all the emails he is seeing with that filter.“ Pro každého super admina; pilulky „Super klienti“,
+„Běžní klienti“, „Jen moji“ a vlastníci fungují dál beze změny.
+
+- **Server** (migrace 105 v repozitáři webdomov, `db/migration_105_typ_navrhu_schvalit_vse.sql`): sloupec `navrhy_ke_kontrole.typ`
+  určí spoušť při uložení návrhu (`kontrola_navrh_typ_urci`: typ a payload jobu, druh a předmět; worker nic nového nedělá), dosavadní
+  návrhy dostaly typ při migraci. `kontrola_navrh_ven` posílá navíc `typ` a `typ_text`. RPC `kontrola_navrh_schvalit_vse(p_token,
+  p_navrh_ids)` schválí jen poslaná id (nejvýš 200, každé přes `kontrola_navrh_schvalit`, tedy stejná práva, kdo a kdy, událost
+  `kontrola_navrh_schvalen`, navíc `kontrola_navrh_hromadne`); co neprojde (už schválený, klient mezitím napsal, neexistuje),
+  přeskočí s důvodem.
+- **Typy** (`TYPY_NAVRHU` v `src/zpravyFiltr.ts`, stejné klíče a názvy jako server `kontrola_navrh_typ_text`, v pořadí fází): První
+  návrh webu (`prvni_navrh`), Web na míru (SK1) (`web_na_miru`), Jiný vzhled (`jiny_vzhled`), Připomínka (`pripominka`), Po odmítnutí
+  (`po_odmitnuti`), Odpověď klientovi (`odpoved`), Na pokyn týmu (`pokyn`), Faktura a platba (`faktura`), Ostatní (`ostatni`).
+  Neznámý typ z novějšího serveru dostane název ze serveru (`typPopis`).
+- **Řada „Typ e-mailu“** (`data-typy-navrhu`) pod řadou filtrů: pilulka pro každý typ, který na stránce je, s počtem karet s ostatními
+  zapnutými filtry; jeden typ naráz, znovu klik ho vypne, adresa `typ=<klíč>` (`typPodleAdresy` nad `filtrZAdresy`, zápis
+  `filtrDoAdresy`); kombinuje se se vším (A). „Zrušit filtry“ typ vypne. Zprávy řadu nemají.
+- **„Schválit vše (N)“** (`data-schvalit-vse`) nad kartami: N = zobrazené karty, které čekají, přihlášený o nich smí rozhodnout
+  a klient mezitím nenapsal (`kSchvaleniVse`). Klik otevře potvrzení „Schválit N zobrazených e-mailů?“ (`schvalitVseOtazka`, 1 / 2 až 4
+  / 5 a víc), teprve potom appka pošle serveru jen ta id; skryté karty a návrhy, které přišly po načtení stránky, se neschválí. Výsledek
+  (`data-schvalit-vse-vysledek`): „Schváleny 2 e-maily, odejdou při nejbližším běhu automatizace.“ a seznam přeskočených s důvodem;
+  stránka se pak načte znovu. Přes 200 karet je tlačítko vypnuté (server víc nebere).
+- **Server bez 105** (karty bez `typ`): řada ani tlačítko nejsou (`typyNavrhu().dostupne`), appka funguje jako dřív. Appka nasazená
+  dřív než migrace dostane na RPC větu `BEZ_105_SCHVALIT_VSE`.
+- **DEMO** mock jako server: `typ` a `typ_text` u každého návrhu (háčky `kontrolaNavrh(kid, předmět, text, typ)` a
+  `kontrolaObycejny(kid, typ, předmět)` dají typ jako job, bez něj `demoTypNavrhu`), `navrhySchvalitVse` jednotlivým schválením
+  (`schvalNavrhMock`). Testy: `tests/filtryzprav.test.mjs` FZ21a až FZ21p, e2e blok TV (dva zobrazené první návrhy se schválí,
+  odpověď, připomínka a první návrh, který přišel po načtení, čekají; „Zpět“ nic; 1280 a 390 px, snímky `ke-schvaleni-typy-1280`,
+  `ke-schvaleni-schvalit-vse-potvrzeni-1280`, `ke-schvaleni-schvalit-vse-vysledek-1280` a `ke-schvaleni-typy-390` do `E2E_SNIMKY`).
+
+## Značka předaného klienta „původně X“ (migrace 106, Albert 5. 12. 2026)
+
+Albert (živá session S54): „if anyone expires … Make sure that all of their clients essentially stay marked as they belong to the people
+whom expire, but the clients should then go essentially under the person who was above the person who expired … But make sure that
+there's still like the old mark of whose client it initially was.“
+
+- **Server** (migrace 106 v repozitáři webdomov, `db/migration_106_predani_klientu.sql`): když Volající přijde o přístup (pozastavení
+  pro neaktivitu z migrace 098; ruční vypnutí účtu jen se zapnutým přepínačem `rucni_vypnuti`), DB jeho klienty (`kontakty.last_caller`),
+  čekající naplánované hovory a otevřená označení hned dá super adminovi nad ním (`users.manager_id`, jinak Albertovi) a do kontaktu
+  zapíše `puvodni_volajici` (čí byl) a `predano_at` (kdy). Maska řádku `app_kontakt_ven` oba klíče pošle jen tomu, kdo to jméno vidí
+  (Albert, super admin, ten Volající sám); u cizího kontaktu Volajícího (allowlist 045) ani u kontaktu s cizím jménem ve značce nejsou.
+  Server bez 106 je neposílá. Super admin nevyprší (098 pozastavuje jen Volající).
+- **Appka** (`src/components/PredaniZnacka.tsx`): odznak „původně X“ s nápovědou (čí klient byl a kdy ho převzal super admin);
+  v detailu klienta za „naposledy volal/a“ věta „původně X, předáno D“ (`predaniText`), v seznamu Kontakty ve sloupci Volal/a za
+  jménem super admina, v Moji klienti u jména klienta. Na úzkém displeji zůstane odznak na jednom řádku a zalomí se jméno klienta.
+- **Typ**: `Kontakt.puvodni_volajici` a `Kontakt.predano_at` (volitelné: chybí = nevidí nebo starý server, null = nepředaný).
+- **DEMO**: klient 98 (Chata Bez Zájmu) je předaný od Honzy (Volající pod Mikulášem) Mikulášovi; mock maskuje značku jako server.
+  Test `tests/predani.test.mjs` (odznak a věta, mock po rolích, zapojení na třech místech, styly).
+- Beze změny: filtr Volající v Kontaktech a statistiky jdou dál podle `last_caller` (předaný klient tedy pod super adminem); vybraný
+  Volající v Moji klienti ukáže i klienty, kterým volal (call_log), se značkou.
+
+## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
+
+- Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
+  exact number of how many people answered with email and how many people we had to call, and how many people refused us via email
+  and how many people refused us via call. And how many people approved us via email, and how many people approved us via call?“
+- **Kde:** záložka Komunikace a ztráty, pod grafem „Co se stalo po návrhu“ tabulka „Odpovědi po návrhu: e-mailem, nebo telefonem“
+  (`src/pages/prehled/KanalyPoNavrhu.tsx`): sloupce Odpověděli, Odmítli, Přijali; řádky E-mailem, Telefonem, Kanál nezjištěn (u odpovědi
+  pomlčka, odpověď má kanál vždy; ⚠ od migrace 102 pomlčka i u Odmítli) a v patičce Celkem (čtyři sloupce se vejdou i na telefon 390 px); každé číslo otevře řádky (proklik
+  `po_navrhu` s krokem `odpovedel`, `odmitl` nebo `prijal` a `kanal`); pod tabulkou pravidla ze serveru. Stejná kohorta a filtry jako graf (první návrh v období, lidé podle atribuce, segment,
+  obor, kraj). Data z `prehled_trychtyr` (`po_navrhu.kanaly`, jen super admin); server bez 096 je nepošle a tabulka není.
+- **Pravidla (server, `app_prehled_po_navrhu`):** Odpověděli = kanál PRVNÍ odpovědi (e-mail od klienta, nebo hovor, při kterém to
+  klient zvedl: „Chce web“, „Nechce web“, „Nechce, abychom ho kontaktovali“ a ⚠ od 1. 12. 2026 večer i „Mluvili jsme“ a „Nic z toho
+  výše“, Albert: „if the person who was calling the client uses any of these two options … that means that the client picked up“;
+  „Nedovolal/a jsem se“ odpověď není; NAHRAZUJE „Mluvili jsme a Nic z toho výše odpověď nejsou“); Odmítli = telefonem, když
+  to řekl volajícímu (má přednost), e-mailem, když jinak napsal dřív, než se odmítnutí zapsalo, jinak ⚠ od migrace 102 telefonem
+  (dřív nezjištěno; oddíl níž); Přijali = telefonem,
+  když řekl „Chce web“ dřív, než web schválil, e-mailem, když web schválil (prodej) a předtím napsal, jinak nezjištěno. Každý klient
+  je v řádku jednou, ve víc řádcích být může.
+- **Mock:** `kanalyKlienta`, `casyPoNavrhu` (odpověď telefonem z `DOVOLANI_ODPOVED`: chce_web, nechce, nekontaktovat, od 1. 12. 2026
+  večer i mluvili a jine), `kanalyPoNavrhu` a výsledky dovolání `dovolaniVysledky` (zapisHovor je zapisuje jako
+  server události `dovolani`; dvě ukázky dema: „Chce web“ u architekta 303 a „Nechce web“ u klienta 4); krok Odpověděl od 096 jako
+  server (s odmítnutím při dovolání a pokrytím Gmailu). Test `tests/prehledkanaly.test.mjs`, e2e blok PK (1280 a 390 px, snímky do
+  E2E_SNIMKY).
+- **Pevné hodiny testů** (`tests/hodiny.mjs`): testy Přehledu (`prehled`, `prehledzalozky`, `prehlednastaveni`, `prehledparita`,
+  `lide`, `prehledkanaly`) a e2e (i appka v prohlížeči) běží v čase `TEST_NOW` (výchozí středa 18. 11. 2026 10:00), takže prvního
+  v měsíci, o přechodu času ani o svátku nepadají (do 1. 12. 2026 padaly Q2a, Z5e, P7f a 4 až 11 kroků e2e v blocích PV a PZ).
+  `TEST_NOW=<ISO>` vybere jiný okamžik, `TEST_NOW=skutecny` hodiny nepřepíše.
+
+### ⚠ Od migrace 102 (Albert 1. 12. 2026 ~22:10): odmítnutí s neznámým kanálem je odmítnutí telefonem
+
+- Albert na otázku „odmítnutí s neznámým kanálem: zvláštní řádek, nebo telefon?“ (předal koordinátor S52): počítají se jako odmítnutí
+  telefonem. Každé odmítnutí, které není odmítnutí e-mailem, je proto telefonem (server `db/migration_102_odmitnuti_telefon.sql`
+  v repu webdomov: `app_prehled_po_navrhu`, `app_prehled_trychtyr`, `app_prehled_vyber`). NAHRAZUJE „jinak nezjištěno“ u Odmítli
+  a buňku Odmítli, kanál nezjištěn (096).
+- **Tabulka:** řádek Kanál nezjištěn zůstává kvůli Přijali; u Odmítli je v něm pomlčka s vysvětlením „Odmítnutí bez e-mailu se počítá
+  jako telefonem“ (server buňku nepošle). Pravidlo Odmítli pod tabulkou je nová věta serveru doslova (`RADKY_KANALU`, kontrola 332).
+  Odpověděli a Přijali beze změny.
+- **Mock:** `kanalyKlienta` (odmítnutí bez e-mailu napsaného do zápisu = telefon), buňky `kanalyPoNavrhu` (Kanál nezjištěn jen
+  Přijali), výběr kanálu (`nezjisteno` jen s krokem `prijal`, jinak „Neplatný filtr: vyber.kanal“ jako server). Test
+  `tests/prehledkanaly.test.mjs` (KOP a nový KOR telefonem, K1c, K2a, K3b, K6h), e2e PK2 (pomlčka u Odmítli).
+- **Pořadí nasazení:** jedno na druhém nezávisí. Appka před 102 ukáže číslo Odmítli, kanál nezjištěn ze serveru 096; stará appka nad
+  102 ukáže pomlčku s vysvětlením „Odpověď má kanál vždy“ (jen titulek, nic se nerozbije).

@@ -84,6 +84,8 @@ import {
   zmenenoKdy,
 } from '../ui';
 import { SearchIcon } from '../icons';
+import { WebNaMiruOdznak } from '../components/WebNaMiru';
+import PredaniZnacka from '../components/PredaniZnacka';
 
 /**
  * Kolik řádků se načte najednou. ⚠ ZVEDNUTO z 500 (Albert 2026-09-24): Mikuláš má
@@ -432,7 +434,9 @@ export default function MojiPage() {
                   <td role="cell" className="row-name kompakt-hlavni">
                     {/* migrace 061: příznak „Údaje z internetu“ jen super adminovi */}
                     <HvezdaPrepinac kontakt={r} onZmena={onHvezda} /> <FlagBadge kontakt={priznakProRoli(r, isSuper)} compact />{' '}
-                    <SegmentBadge kontakt={r} compact /> {kontaktJmeno(r)}
+                    <SegmentBadge kontakt={r} compact /> {kontaktJmeno(r)}{' '}
+                    {/* migrace 106: předaný klient s „původně X“ (super admin vidí, čí byl, než Volající přišel o přístup) */}
+                    <PredaniZnacka kontakt={r} compact />
                   </td>
                   <td role="cell" className="kompakt-hlavni tel-cell">{r.phone || '—'}</td>
                   {/* migrace 062: „Zavolal/a jsem“ v 1. řádku (jinak prázdná buňka, CSS ji schová); klik detail neotevře */}
@@ -442,6 +446,7 @@ export default function MojiPage() {
                   {/* 2. řádek: údaje s malým popiskem (data-label), zalomí se podle šířky */}
                   <td role="cell">
                     <StatusBadge status={r.status} kontaktId={r.id} />
+                    <WebNaMiruOdznak kontaktId={r.id} compact />
                   </td>
                   <td role="cell" className="znamka-cell" data-label="známka">
                     {jenZaklad(r) ? <Skryto /> : r.rating ? <span className="badge rating">{r.rating}</span> : <span className="muted">—</span>}

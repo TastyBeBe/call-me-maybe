@@ -47,7 +47,7 @@ let bundle;
     stdin: {
       contents: [
         "export { mockApi, cenaCist, cenaNezadanaMock, maVlastniWeb, vrstvaFronty } from './src/api/mock.ts';",
-        "export { zapniDemoObory, poradiFronty } from './src/api/mock.ts';",
+        "export { zapniDemoObory, poradiFronty, nastavFrontuPodleWebuDemo } from './src/api/mock.ts';",
         "export { supabaseApi } from './src/api/supabase.ts';",
         "export * as uiModul from './src/ui.tsx';",
         "export * as prahaModul from './src/praha.ts';",
@@ -229,7 +229,11 @@ await blok('V', async () => {
 });
 
 /* ---------------- F) fronta architektů: napřed bez vlastního webu (migrace 054, Albert 25. 10. 2026) ---------------- */
+// ⚠ Od migrace 101 (Albert 1. 12. 2026, fronta podle hodnocení webu 90/10) platí pořadí 054 s vypnutým přepínačem
+// architektů; blok ho vypne a na konci zapne (vrstvy podle webu měří tests/hodnocenifronta.test.mjs). NAHRAZUJE blok
+// bez přepínače (s náhodným bočním hodem by F2 padal v půlce běhů).
 await blok('F', async () => {
+  bundle.nastavFrontuPodleWebuDemo('architekt', false);
   // pomocník = app_kontakt_ma_web na serveru (stejná tabulka jako test 054, 54a)
   const tab = [[null, null, false], ['', '', false], ['   ', ' ', false], [null, 'nemá web', false], [null, 'NEMÁ WEB', false],
     ['', '773126585', false], [null, 'ne', false], [' ', 'nevím', false], ['https://atelier.example.cz', null, true],
@@ -259,10 +263,13 @@ await blok('F', async () => {
   if (druhy) await api.returnContact(honza, druhy.id);
   // chaty: přednost se nepoužije (u chat s webem i bez web náhodně jako dřív); měří se zdroj, náhodu nejde změřit napevno
   const m = readFileSync(join(ROOT, 'src/api/mock.ts'), 'utf8');
+  // ⚠ od migrace 101 jeden klíč klicFronty (s vypnutým přepínačem vrstvaFronty 054); NAHRAZUJE vrstvaFronty přímo v pick
   over('F4', /const nedovolani = \(c: Kontakt\) => callLog\.filter\(\(l\) => l\.kontakt_id === c\.id && l\.outcome === 'nedovolano'\)\.length;/.test(m)
-    && /const v = pool\.map\(\(c\) => vrstvaFronty\(segment, c\.web, c\.ma_web, nedovolani\(c\)\)\);\s*const nejnizsi = Math\.min\(\.\.\.v\);\s*const z = pool\.filter\(\(_, i\) => v\[i\] === nejnizsi\);/.test(m)
+    && /const poradi = poradiKarty\(segment, pool, Math\.random\(\)\);\s*const v = pool\.map\(\(c\) => klicFronty\(segment, c, poradi, nedovolani\(c\)\)\);\s*const nejnizsi = Math\.min\(\.\.\.v\);\s*const z = pool\.filter\(\(_, i\) => v\[i\] === nejnizsi\);/.test(m)
+    && /if \(segment === 'architekt'\) return vrstvaFronty\(segment, c\.web, c\.ma_web, nedovolani\);/.test(m)
     && (m.match(/pick\(callable\.filter/g) ?? []).length === 2,
-    'oba průchody (1 i 2) vybírají přes pick nejnižší vrstvu, nedovolání = řádky callLog s nedovolano');
+    'oba průchody (1 i 2) vybírají přes pick nejnižší klíč (klicFronty, s vypnutým přepínačem vrstvaFronty), nedovolání = řádky callLog s nedovolano');
+  bundle.nastavFrontuPodleWebuDemo('architekt', true);
 });
 
 /* ---------------- M) Moji klienti a čas: formátování ceny, data a času v Praze ---------------- */
@@ -955,23 +962,33 @@ await blok('X', async () => {
   const barvy = U.ALL_STATUSES.map((s) => U.STATUS_COLORS[s]?.bg);
   over('X2', Object.keys(NOVE).every((s) => U.STATUS_COLORS[s]?.bg && U.STATUS_COLORS[s]?.fg) && new Set(barvy).size === barvy.length,
     'každý stav má vlastní barvu (nové nejsou stejné jako jiný stav)', barvy.join());
-  over('X3', U.stavChceDuvod(2) === true && U.stavChceDuvod(1) === false && U.STATUS_DUVOD_MAX === 500,
-    'důvod změny stavu chce každý kromě Alberta (users.id 1), nejvýš 500 znaků');
+  // ⚠ migrace 088 (Albert 29. 11. 2026): důvod nemusí ani super admin (NAHRAZUJE „každý kromě Alberta“); ⚠ migrace 089
+  // (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“) ani Volající, jen firma
+  // oboru na Mají zájem ho chce od každého kromě Alberta (stavChceDuvod bez role; NAHRAZUJE „chce jen Volající“ z 088);
+  // podrobně tests/ulozeni.test.mjs (U1 až U13)
+  over('X3', U.stavChceDuvod(2, 'odmitnuto', 'chata') === false && U.stavChceDuvod(1, 'odmitnuto', 'chata') === false
+    && U.stavChceDuvod(4, 'odmitnuto', 'chata') === false && U.stavChceDuvod(2, 'zajem', 'autoservis') === true
+    && U.STATUS_DUVOD_MAX === 500,
+    'důvod změny stavu nechce appka od Volajícího ani super admina (migrace 089), jen u firmy oboru na Mají zájem; nejvýš 500 znaků');
   // vlastní klient Petry (smí ho upravit) pro změny stavu
   const mojiRows = (await api.myKontakty(petra, 500, 0)).rows.filter((r) => r.smi_upravit !== false);
   const k = mojiRows.find((r) => r.status === 'navrh_odeslan') ?? mojiRows[0];
   if (!k) { over('X0', false, 'Petra nemá vlastního klienta, test by nic neměřil'); return; }
   const stary = k.status;
   const cil = stary === 'odmitnuto' ? 'pozdeji' : 'odmitnuto';
-  await chyba('X4', () => api.updateKontakt(petra, k.id, { status: cil }),
-    presne(`Napište krátce důvod změny stavu (z ${stary} na ${cil}). Bez důvodu stav změnit nejde.`), 'Volající bez důvodu stav nezmění (hláška jako server)');
-  await chyba('X5', () => api.updateKontakt(petra, k.id, { status: cil, status_duvod: '  \n\t ' }),
-    /^Napište krátce důvod změny stavu/, 'důvod jen z mezer je jako žádný');
   await chyba('X6', () => api.updateKontakt(petra, k.id, { status: cil, status_duvod: 'a'.repeat(501) }),
     presne('Důvod změny stavu je moc dlouhý: nejvýš 500 znaků.'), 'důvod delší než 500 znaků neprojde');
   await chyba('X7', () => api.updateKontakt(petra, k.id, { status_duvod: 'jen důvod' }),
     presne('Důvod změny stavu (status_duvod) patří jen ke změně stavu (status).'), 'důvod bez změny stavu neprojde');
   over('X8', (await radek(k.id)).status === stary, 'odmítnutá změna stav nezměnila');
+  // ⚠ migrace 089: Volající bez důvodu i s důvodem jen z mezer stav svého klienta změní (NAHRAZUJE X4 a X5 z 059 a 088:
+  // „Volající bez důvodu stav nezmění“); Albert stav pak vrátí
+  const bez = await api.updateKontakt(petra, k.id, { status: cil });
+  over('X4', bez.status === cil && (await radek(k.id)).status === cil, 'Volající bez důvodu stav svého klienta změní (migrace 089, jako server)');
+  await api.updateKontakt(albert, k.id, { status: stary });
+  const mezery = await api.updateKontakt(petra, k.id, { status: cil, status_duvod: '  \n\t ' });
+  over('X5', mezery.status === cil, 'důvod jen z mezer je jako žádný: stav se změní taky');
+  await api.updateKontakt(albert, k.id, { status: stary });
   const ok = await api.updateKontakt(petra, k.id, { status: cil, status_duvod: 'nechce web, řekl v telefonu' });
   over('X9', ok.status === cil && (await radek(k.id)).status === cil && !('status_duvod' in (await radek(k.id))),
     's důvodem projde, důvod se do kontaktu neuloží (server ho píše do události stav_rucne)');
@@ -1041,10 +1058,18 @@ await blok('X', async () => {
   const drawer = readFileSync(join(ROOT, 'src/components/KontaktDrawer.tsx'), 'utf8');
   // ⚠ Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): tlačítko je vypnuté i bez povinného důvodu odmítnutí klienta s návrhem
   // (chybiDuvodOdmitnuti, tests/pracovnicas.test.mjs W4); NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi}“ bez něj
-  over('X15', /const duvodChybi = stavZmenen && stavChceDuvod\(session\.user_id\) && duvod\.trim\(\) === '';/.test(drawer)
-    && /if \(duvod\.trim\(\)\) patch\.status_duvod = duvod\.trim\(\);/.test(drawer) && /disabled=\{busy \|\| !dirty \|\| duvodChybi \|\| chybiDuvodOdmitnuti\}/.test(drawer)
+  // ⚠ migrace 088 (Albert 29. 11. 2026): tlačítko je vypnuté jen bez změny nebo při ukládání, co chybí, řekne věta u něj a klik
+  // (if (chybi) { … }) nic neodešle; důvod podle role (NAHRAZUJE kotvu „disabled={busy || !dirty || duvodChybi ||
+  // chybiDuvodOdmitnuti}“ a stavChceDuvod(session.user_id) bez role; od výjimky S48 i s novým stavem a segmentem kvůli
+  // souhlasu firmy oboru; podrobně tests/ulozeni.test.mjs U9 a U12)
+  // ⚠ migrace 089: stavChceDuvod zase bez role (Volající důvod nemusí), s novým stavem a segmentem (NAHRAZUJE kotvu
+  // „stavChceDuvod(session.user_id, session.role, status, segmentOf(kontakt))“ z 088)
+  over('X15', /const duvodPovinny = stavChceDuvod\(session\.user_id, status, segmentOf\(kontakt\)\);/.test(drawer)
+    && /const duvodChybi = stavZmenen && duvodPovinny && duvod\.trim\(\) === '';/.test(drawer)
+    && /if \(duvod\.trim\(\)\) patch\.status_duvod = duvod\.trim\(\);/.test(drawer) && /disabled=\{busy \|\| !dirty\}/.test(drawer)
+    && /if \(chybi\) \{/.test(drawer)
     && /\{stavZmenen && \(/.test(drawer) && /maxLength=\{STATUS_DUVOD_MAX\}/.test(drawer),
-    'detail: pole důvodu jen při změně stavu, nejvýš 500 znaků, bez důvodu nejde uložit, důvod jde jako status_duvod');
+    'detail: pole důvodu jen při změně stavu, nejvýš 500 znaků, bez povinného důvodu (firma oboru na Mají zájem) neuloží (věta u tlačítka, vypnuté jen bez změny), důvod jde jako status_duvod');
 });
 
 /* ---------------- Y) migrace 060 (Albert 1. 11. 2026): dovolání označeného klienta není nový hovor ---------------- */
@@ -1190,6 +1215,8 @@ await blok('AU', async () => {
 // segment. Blok je poslední: zapnutí ukázkových firem mění demo data.
 const { zapniDemoObory, poradiFronty } = bundle;
 await blok('FO', async () => {
+  // ⚠ od migrace 101: pořadí R7 = vypnutý přepínač oborů (vrstvy podle webu měří tests/hodnocenifronta.test.mjs)
+  bundle.nastavFrontuPodleWebuDemo('obor', false);
   zapniDemoObory(['autoservis', 'stavby']);
   const MIN = 60 * 1000;
   // F1: chata a architekt beze změny
@@ -1227,6 +1254,22 @@ await blok('FO', async () => {
     'stránka volání ukáže „Máš naplánovaný hovor: {segment} ({počet})“ s přepnutím');
   over('FO5b', /nikaKarty\?\.cena_web_vzor/.test(call) && /nikaKarty\?\.hosting_vzor/.test(call) && /nikaKarty\?\.cena_funkce_vzor/.test(call),
     'ceny u oboru z registru (R12: 7 000 Kč, 1 000 Kč ročně, funkce podle domluvy)');
+  // migrace 089 (Albert 29. 11. 2026 večer: „Keep the trade-firm zajem consent reason“): Volající mění stav svého klienta bez
+  // důvodu (X4), firmu oboru na Mají zájem ale jen s důvodem (souhlas s e-mailem, jako server 089); firmu Albert dá Petře
+  // (ukázkové firmy nikdo nevolal) a pak vrátí. Mutaci mocku „důvod nikdy“ chytí kontrola 222 tímhle případem. Autoservisy
+  // obvolal Honza v FO2b, proto firma stavby (mimo 421 z FO3).
+  const firma = (await api.listKontakty(albert, { limit: 1000 })).rows.find((r) => r.segment === 'stavby' && r.id !== 421 && r.status === 'nekontaktovano' && !r.last_caller);
+  if (!firma) {
+    over('FO6', false, 'žádná ukázková firma oboru bez volajícího, test by nic neměřil');
+  } else {
+    await api.updateKontakt(albert, firma.id, { last_caller: 'Petra' });
+    await chyba('FO6', () => api.updateKontakt(petra, firma.id, { status: 'zajem' }),
+      presne('Napište krátce důvod změny stavu (z nekontaktovano na zajem). Bez důvodu stav změnit nejde.'),
+      'Volající svou firmu oboru na Mají zájem bez důvodu nezmění (souhlas s e-mailem, migrace 089)');
+    const sDuvodem = await api.updateKontakt(petra, firma.id, { status: 'zajem', status_duvod: 'chce náhled' });
+    over('FO6b', sDuvodem.status === 'zajem', 'Volající s důvodem svou firmu oboru na Mají zájem změní');
+    await api.updateKontakt(albert, firma.id, { status: 'nekontaktovano', last_caller: null });
+  }
 });
 
 if (chyby === 0) {

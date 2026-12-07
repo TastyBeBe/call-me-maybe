@@ -56,6 +56,8 @@ import {
   useOkno,
 } from '../ui';
 import { zobrazenyStav } from '../zobrazeni';
+import { WebNaMiruPrepinac, ulozWebNaMiru } from './WebNaMiru';
+import type { WnmVolba } from '../superKlient';
 
 /** Nejvýš znaků poznámky dovolání (jako poznámka z hovoru v resolve_call, 2 000). */
 export const DOVOLANI_MAX = 2000;
@@ -100,7 +102,8 @@ export const DOVOLANI_VOLBY: { v: VysledekDovolani; text: string; co: string }[]
   {
     v: 'nechce',
     text: 'Nechce web',
-    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.',
+    // ⚠ 30. 11. 2026 (S49, Albert 29. 11. 2026: architektům žádná nabídka za polovinu): obecný popis bez architektů
+    co: 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle (architektům ne).',
   },
   {
     v: 'nekontaktovat',
@@ -164,6 +167,9 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
     case 'mluvili':
       return `${k.oznaceno ? 'Označení se uzavře a automatizace pokračuje podle toho, co klient chce.' : 'Automatizace pokračuje podle toho, co klient chce.'} Když web objednává, vyber „Chce web“.`;
     case 'nechce':
+      // ⚠ 30. 11. 2026 (S49): architekt po odmítnutí žádnou nabídku za polovinu nedostane (Albert 29. 11. 2026: „don't send
+      // any half-price offers to architects“; ARCHITEKTI-PRAVIDLA N bod 0). NAHRAZUJE nabídku i pro architekty.
+      if (k.architekt) return 'Stav se změní na Odmítnuto, automatizace mu nic nepošle (architektům se nabídka za polovinu neposílá).';
       return k.navrh
         ? 'Stav se změní na Odmítnuto. Když klient ještě nedostal nabídku poloviční ceny, automatizace mu ji jednou pošle.'
         : 'Stav se změní na Odmítnuto, automatizace mu nic nepošle.';
@@ -178,7 +184,7 @@ export function coDovolani(v: VysledekDovolani, k: DovolaniKontext): string {
 
 /**
  * Proč okno „Nechce web“ a „Nechce, abychom ho kontaktovali“ nenabídne (věty serveru z rozhodnutí D2 a D3 zadání 062; null =
- * jde). Po prodeji nikdo (stav se mění v detailu s důvodem); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
+ * jde). Po prodeji nikdo (stav se mění v detailu, od migrací 088 a 089 i bez důvodu); Eskalace a Pozastaveno Volající ne (rozhodne Albert nebo super
  * admin); bez označení Volající jen u klienta, kterého vede (appka to pozná podle posledního volajícího, kolega je „jiný
  * volající“; server podle posledního zájmu, oznaceni_vlastnik). Eskalaci a Pozastaveno po prodeji pozná jen server: super
  * admin tam odmítnutí v okně má a server mu případně řekne, proč nejde.
@@ -300,6 +306,8 @@ export default function DovolaniOkno({
   const [chyba, setChyba] = useState('');
   // Přehled vedení úkol 12 (D8): důvod odmítnutí jen u „Nechce web“ klienta s návrhem
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
+  // Web na míru (oprava 28. 11. 2026, nález 1d): volba se podrží a pošle až po zapsaném hovoru (server pak čte stav po hovoru)
+  const [wnm, setWnm] = useState<WnmVolba | null>(null);
   const ptatSeNaDuvod = vysledek === 'nechce' && chceDuvod(kontakt);
   const chybiDuvod = ptatSeNaDuvod && duvodChybi(volbaDuvodu) !== null;
   const okno = useRef<HTMLDivElement>(null);
@@ -341,6 +349,8 @@ export default function DovolaniOkno({
       audio.play('success');
       // úkol 12 (D8): důvod až po uloženém hovoru; chyba hovor nevrací, jen se připíše do věty pro stránku
       let duvodVeta = '';
+      // Web na míru až po uloženém hovoru (spec 8.14; oprava 28. 11. 2026): chyba hovor nevrací, jen se připíše do věty
+      const wnmVeta = await ulozWebNaMiru(session.token, kontakt.id, wnm);
       if (ptatSeNaDuvod) {
         const neulozen = await ulozDuvod(getApi(), session.token, kontakt.id, fazeOdmitnuti(kontakt.status), volbaDuvodu);
         if (neulozen) {
@@ -353,7 +363,8 @@ export default function DovolaniOkno({
           (v?.poznamka_predana === false ? ' Poznámka se uložila jen k záznamu pokusu, v appce ji nikdo neuvidí.' : '') +
           // migrace 062: kterou větev server vybral (oznaceno)
           vetaOznaceni(v?.oznaceno, oznaceno, vysledek) +
-          duvodVeta,
+          duvodVeta +
+          wnmVeta,
         { vysledek, text: volba?.text ?? vysledek, poznamka: text.trim() || null, odpoved: v ?? null }
       );
     } catch (e) {
@@ -482,6 +493,9 @@ export default function DovolaniOkno({
               <HvezdaIcon size={16} plna={hvezda} /> Velký zájem (hvězda)
             </label>
           )}
+          {/* Web na míru (migrace 086, Albert 27. 11. 2026): Volající ho zapne i během hovoru; ⚠ od 28. 11. 2026 se volba
+              uloží až po zapsání hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
+          <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
         </div>
         {/* mimo posouvané tělo okna: chyba serveru i tlačítka jsou vidět vždy */}
         <ErrorBox>{chyba}</ErrorBox>

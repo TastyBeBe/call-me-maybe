@@ -11,6 +11,7 @@ import { Blok, CisloTlacitko, TabulkaObal } from '../../components/prehled/Tabul
 import { mesicNazev } from '../../grafy';
 import { formatCastka, formatDny, formatPocet, formatPodil, nazevMetriky, pocetSlovy, souctyPresne, souctyText } from '../../prehled';
 import Karty from './Karty';
+import Navazani from './Navazani';
 import { useOtevriRadky, usePrehledData } from './kontext';
 
 const ZNAMKY: Record<string, string> = { A: 'Známka A', B: 'Známka B', C: 'Známka C', bez: 'Bez známky' };
@@ -222,6 +223,8 @@ export default function ZalozkaPipeline() {
           );
         }}
       </NacitanyObsah>
+      {/* migrace 087 (Pavel 25. 11. 2026): úplný seznam navázání po návrhu, vlastní načtení stejným filtrem */}
+      <Navazani />
     </section>
   );
 }

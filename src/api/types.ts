@@ -209,6 +209,14 @@ export interface Kontakt {
   cena_web: string | null;
   cena_hosting: string | null;
   last_caller: string | null;
+  /**
+   * Migrace 106 (Albert 5. 12. 2026: „make sure that there's still like the old mark of whose client it initially was“):
+   * klient Volajícího, který přišel o přístup, je pod super adminem nad ním (last_caller); puvodni_volajici říká, čí byl,
+   * predano_at kdy přešel. Server oba klíče pošle jen tomu, kdo to jméno vidí (Albert, super admin, ten Volající sám),
+   * jinak chybí; null = klient se nepředával. Server bez migrace 106 je neposílá (PredaniZnacka pak nic nevykreslí).
+   */
+  puvodni_volajici?: string | null;
+  predano_at?: string | null;
   /** kdo kartu volá; od migrace 045 Volajícímu jen u vlastního zámku (cizí = null, zamceno řekne, že je zamčená) */
   lock_by: number | null;
   lock_at: string | null;
@@ -492,6 +500,264 @@ export interface ChatMessage {
 export interface ThreadDetail {
   thread: ChatThreadInfo;
   messages: ChatMessage[];
+}
+
+/**
+ * Kontrola odpovědí (migrace 083, Albert 26. 11. 2026): super admin u klienta zapne kontrolu a automatizace mu nic nepošle
+ * bez schválení. Stav návrhu e-mailu, který brána odeslání uložila ke schválení.
+ */
+export type NavrhStav =
+  | 'ceka'
+  | 'schvaleno'
+  | 'odesila'
+  | 'odeslano'
+  | 'vraceno'
+  | 'nahrazeno'
+  | 'zruseno'
+  | 'neodeslano'
+  | 'chyba';
+
+/** Návrh e-mailu ke schválení (kontrola_odpovedi_detail, jen super admin). */
+export interface NavrhKeKontrole {
+  id: number;
+  kontakt_id: number;
+  stav: NavrhStav;
+  stav_text: string;
+  druh: 'odpoved' | 'nova';
+  komu: string;
+  predmet: string;
+  telo: string;
+  priloha_nazev: string | null;
+  chat_thread_id: number | null;
+  /** zpráva automatizace „KE SCHVÁLENÍ…“ ve vlákně; u super admina se místo ní ukáže karta návrhu */
+  zadost_zprava_id: number | null;
+  vytvoreno: string;
+  pripominek: number;
+  pripomenuto_at: string | null;
+  rozhodl: string | null;
+  rozhodnuto_at: string | null;
+  poznamka: string | null;
+  odeslat_po: string | null;
+  odeslano_at: string | null;
+  duvod: string | null;
+  nahrazen_id: number | null;
+  nahrazuje_id: number | null;
+  /** klient od té doby napsal: schválit nejde, agent připraví nový návrh */
+  zastaraly: boolean;
+  /** smí přihlášený schválit a vrátit (super admin, který klienta smí upravovat) */
+  smi_rozhodnout: boolean;
+  /* ---- koncept v Gmailu (migrace 093, Albert 30. 11. 2026); server bez 093 tahle pole neposílá ---- */
+  /** id zprávy konceptu v Gmailu automatizace pro odkaz „Upravit a poslat v Gmailu“: jen u čekajícího a schváleného návrhu
+   *  s živým konceptem (Gmail ho mění s každou úpravou, automatizace ho obnovuje každý tik), jinak null */
+  koncept_mid?: string | null;
+  /** zalozen | chybi | chyba | nejde | smazan | odeslan | odeslan_rucne; null = koncept se teprve zakládá */
+  koncept_stav?: KonceptStav | null;
+  /** proč koncept nejde (nejde) nebo proč se zatím nezaložil (chyba) */
+  koncept_duvod?: string | null;
+  /** odešlo znění upravené v Gmailu (automatizace poslala koncept tak, jak ho člověk upravil) */
+  upraveno_v_gmailu?: boolean;
+  /** koncept poslal člověk sám z Gmailu (návrh je odeslaný, automatizace jen udělala kroky po odeslání) */
+  odeslano_rucne?: boolean;
+  /* ---- typ e-mailu (migrace 105, Albert 5. 12. 2026: „filter out people by the type of the email … the first preview emails or
+     the emails of all the possible stages“); server bez 105 tahle pole neposílá a filtr „Typ e-mailu“ ani „Schválit vše“ nejsou ---- */
+  /** typ e-mailu podle fáze, ve které klientovi píšeme (určí ho server při uložení návrhu, kontrola_navrh_typ_urci): prvni_navrh,
+   *  web_na_miru, jiny_vzhled, pripominka, po_odmitnuti, odpoved, pokyn, faktura, ostatni (zpravyFiltr.ts TYPY_NAVRHU) */
+  typ?: string;
+  /** název typu ze serveru (kontrola_navrh_typ_text), třeba „První návrh webu“ */
+  typ_text?: string | null;
+}
+/** Stav konceptu návrhu v Gmailu (migrace 093). */
+export type KonceptStav = 'zalozen' | 'chybi' | 'chyba' | 'nejde' | 'smazan' | 'odeslan' | 'odeslan_rucne';
+
+/** Přepínač kontroly odpovědí u klienta a posledních 30 návrhů (kontrola_odpovedi_detail, jen super admin). */
+export interface KontrolaOdpovedi {
+  kontakt_id: number;
+  zapnuto: boolean;
+  zapnul: string | null;
+  zapnul_id: number | null;
+  zapnuto_at: string | null;
+  duvod: string | null;
+  /** smí přihlášený přepínač měnit: zapnout super admin, který klienta smí upravovat; vypnout od migrace 085 jen ten, kdo
+   *  kontrolu zapnul nebo klienta pozastavil, Mikuláš nebo Albert */
+  smi_menit: boolean;
+  /** od migrace 085: klient pozastavený z pokynu super admina (stav pozastaveno, předchozí stav stav_pred) */
+  pozastaveno?: boolean;
+  pozastaveno_at?: string | null;
+  stav_pred?: string | null;
+  /** aktuální stav kontaktu */
+  stav?: string | null;
+  /** návrhy, které čekají, jsou schválené nebo se odesílají */
+  cekajici: number;
+  navrhy: NavrhKeKontrole[];
+}
+
+/* ---- super klienti, web na míru (migrace 086, Albert 27. 11. 2026) ---- */
+export type SuperKlientFaze = 'ceka_na_zadani' | 'zadani_prijato' | 'prvni_verze';
+export interface SuperKlientDetail {
+  kontakt_id: number;
+  /** false = tenhle uživatel Web na míru u kontaktu nevidí (cizí klient Volajícího); pak nic dalšího */
+  viditelne: boolean;
+  smi_menit: boolean;
+  oznacen?: boolean;
+  chce_nahled?: boolean | null;
+  faze?: SuperKlientFaze | null;
+  faze_text?: string | null;
+  oznacil?: string | null;
+  oznaceno_at?: string | null;
+  /** odpovědný super admin = VLASTNÍK super klienta: ⚠ od migrace 099 (Albert 1. 12. 2026) podle toho, kdo klienta označil (super admin
+   *  sám, Volající svému super adminovi, jinak Albert); u neoznačeného kontaktu komu by patřil, kdyby ho přihlášený označil teď.
+   *  NAHRAZUJE „nadřízený volajícího, volající super admin, jinak Albert“ (086). */
+  odpovedny?: string | null;
+  odpovedny_id?: number | null;
+  /** ⚠ migrace 099 večer (Albert 1. 12. 2026: „No super clients are under me … Even if I mark someone, you should just ask me under
+   *  whom he is“): skutečný vlastník super klienta (kdo ho označil, Volající svému super adminovi); null = BEZ VLASTNÍKA (označil
+   *  Albert nebo jeho Volající: živá session se Alberta zeptá, do té doby schvaluje Albert = odpovedny). Server bez něj klíč nemá. */
+  vlastnik?: string | null;
+  vlastnik_id?: number | null;
+  kontrola_zapnuta?: boolean;
+  schvalovatel?: string | null;
+  pozastaveno?: boolean;
+  /** jen super admin */
+  zadani_shrnuti?: string | null;
+  zadani_at?: string | null;
+  zadani_prilohy?: string[];
+  web_url?: string | null;
+  prvni_verze_at?: string | null;
+  /** migrace 099, jen super admin: kdo klientovi volal první (nejstarší hovor, bez hovoru poslední volající); server bez 099 pole nemá */
+  volal_prvni?: string | null;
+  /** jen ve výsledku super_klient_nastav */
+  prevzeti?: 'beze_zmeny' | 'zapnuto' | 'prevzato' | 'odlozeno_pozastaveno' | 'ponechano';
+  zruseno_navrhu?: number;
+  /** nový náhled ze šablony, který označení zařadilo (rozhodnutí koordinátora 28. 11. 2026, Q2) */
+  nahled_job_id?: number | null;
+  /** proč se nový náhled nezařadil (oprava 28. 11. 2026: rozestavěný náhled, rozdělaný job, strop tahů, nika …) */
+  nahled_prekazka?: string | null;
+  /** kolik čekajících jobů z označení zrušení nebo „nechce“ ukončilo */
+  ukonceno_jobu?: number;
+}
+export interface SuperKlientOdznak {
+  kontakt_id: number;
+  chce_nahled: boolean;
+  faze: SuperKlientFaze;
+}
+export interface KeSchvaleniPolozka {
+  navrh: NavrhKeKontrole;
+  super_klient: {
+    chce_nahled: boolean; faze: SuperKlientFaze; faze_text: string;
+    /** migrace 099: komu super klient patří (kdo ho označil, Volající svému super adminovi), kdo ho označil, kdo mu volal první.
+     *  ⚠ Večer 1. 12. 2026: vlastnik null = BEZ VLASTNÍKA (Albert vlastníkem není); podle vlastnik kreslí stránka filtry
+     *  „Super klienti: <vlastník>“ a „Bez vlastníka“. Server bez 099 klíč nemá. */
+    vlastnik?: string | null; oznacil?: string | null; volal_prvni?: string | null;
+  } | null;
+  /** migrace 097: super klient přihlášeného (označil ho on nebo jeho Volající, je jeho odpovědný super admin nebo schvalovatel);
+   *  u obyčejného klienta false; server bez 097 pole nemá (filtr „Jen moji“ se pak nekreslí). ⚠ Od 099 = super klient a muj. */
+  muj_super_klient?: boolean;
+  /** migrace 099 (Albert 1. 12. 2026): klient přihlášeného pro filtr „Jen moji klienti a mých volajících“: super klient, kterého
+   *  vlastní (kdo ho označil), nebo obyčejný klient, kterému volal on nebo jeho Volající (bez volajícího Albert); server bez 099 pole nemá */
+  muj?: boolean;
+  schvalovatel: string | null;
+  /** migrace 107: kdo e-mail schvaluje a dostává souhrn (kontrola_schvaluje_id: kdo kontrolu zapnul, když je aktivní super admin,
+   *  jinak Albert); jen ve výsledku keSchvaleniSchvaluje, seznam Ke schválení je nemá */
+  schvaluje_id?: number | null;
+  schvaluje?: string | null;
+  gmail_thread_id: string | null;
+  kontakt: Kontakt;
+}
+/**
+ * Ke schválení jen pro jednoho schvalovatele (ke_schvaleni_schvaluje, migrace 107, Albert 5. 12. 2026 ~23:25: „he should be able to
+ * like click on it and view all the emails, which. Need him and need his approval“): odkaz ze souhrnu ke schválení. Čekající návrhy,
+ * které schvaluje schvaluje_id, nejstarší napřed (nejvýš 200); pocet a pocet_stare (déle než 48 h) počítají všechny.
+ */
+export interface KeSchvaleniSchvaluje {
+  schvaluje_id: number;
+  schvaluje: string | null;
+  pocet: number;
+  pocet_stare: number;
+  navrhy: KeSchvaleniPolozka[];
+}
+export interface KeSchvaleni {
+  pocet_ceka: number;
+  /** migrace 097: čekající návrhy výchozího filtru (obyčejní klienti a moji super klienti); ⚠ od 099 návrhy s muj */
+  pocet_moje?: number;
+  /** migrace 103 (Albert 1. 12. 2026 ~23:45): čekající návrhy super klientů (všechny / s muj) a běžných klientů (všechny / s muj);
+   *  pocet_ceka = super + běžní, pocet_moje = super_moje + bezni_moje. Server bez 103 je nemá. */
+  pocet_super_ceka?: number;
+  pocet_super_moje?: number;
+  pocet_bezni_ceka?: number;
+  pocet_bezni_moje?: number;
+  /** ⚠ Migrace 104 (Albert 4. 12. 2026: „in the for approval section, he should essentially have all the clients“): přihlášený super
+   *  admin má zapnuté schvalování týmu (každý e-mail jeho klientům a klientům jeho Volajících čeká na schválení), stránka mu proto
+   *  ukáže napřed i běžné klienty (zpravyFiltr.ts bezniPodleTymu). Server bez 104 klíč nemá (= vypnuté, po staru 103). */
+  schvaluje_tym?: boolean;
+  navrhy: KeSchvaleniPolozka[];
+}
+/** Jen počet pro pilulku „ke schválení“ (ke_schvaleni_pocet, oprava 28. 11. 2026; od 097 i pocet_moje, pilulka bere ten).
+ *  ⚠ Od migrace 103 i počty super klientů a běžných klientů zvlášť; pilulka bere super klienty (superKlient.ts pocetCeka). */
+export interface KeSchvaleniPocet {
+  pocet_ceka: number;
+  pocet_moje?: number;
+  pocet_super_ceka?: number;
+  pocet_super_moje?: number;
+  pocet_bezni_ceka?: number;
+  pocet_bezni_moje?: number;
+  /** ⚠ Migrace 104: zapnuté schvalování týmu; pilulka pak počítá super i běžné klienty (superKlient.ts pocetCeka) */
+  schvaluje_tym?: boolean;
+}
+/**
+ * Výsledek „Schválit vše“ na stránce Ke schválení (kontrola_navrh_schvalit_vse, migrace 105, Albert 5. 12. 2026: „the approve all
+ * only means that it approves all the emails which are waiting for approval in that specific filter“): server schválí jen poslaná id
+ * (to, co stránka s filtry ukazuje), každé jednotlivým schválením; co neprojde (už schválený, klient mezitím napsal, neexistuje …),
+ * přeskočí s důvodem.
+ */
+export interface SchvalitVseVysledek {
+  schvaleno: number;
+  preskoceno: number;
+  /** kolik různých id appka poslala */
+  celkem: number;
+  schvalene: number[];
+  preskocene: { id: number; duvod: string }[];
+}
+
+/**
+ * Příznaky vláken pro filtry Zpráv (zpravy_priznaky, migrace 091, Albert 29. 11. 2026 večer; jen super admin): id vláken, která
+ * přihlášený vidí. Co který příznak znamená, definuje server na jednom místě (db/migration_091_filtry_zprav_karta_klienta.sql).
+ */
+export interface ZpravyPriznaky {
+  verze: number;
+  /** automatizace čeká na člověka: otázka bez platné odpovědi, návrh ke schválení, poslední slovo s otazníkem, zeptat-* */
+  ceka: number[];
+  /** návrh e-mailu nebo zmínka o e-mailu (ne holá adresa) */
+  email: number[];
+  /** připomínka návrhu, nová verze vráceného návrhu, znovu poslaný návrh nebo e-mail, zopakovaná otázka */
+  znovu: number[];
+  /** jen s hledaným textem: vlákna, kde je v předmětu, ve zprávě nebo ve jménu klienta; bez hledání null */
+  hledani: number[] | null;
+}
+
+/**
+ * Soukromé poznámky lidí ke klientovi (poznamky_lidi_cti a poznamky_lidi_uloz, migrace 092, Albert 30. 11. 2026, Pavlova žádost):
+ * jedna poznámka na člověka a klienta, jen pro autora a super adminy; automatizace je nečte. Co kdo dostane, rozhoduje server.
+ */
+export interface PoznamkaLidiVlastni {
+  text: string;
+  vytvoreno_at: string;
+  upraveno_at: string;
+}
+export interface PoznamkaLidiCizi extends PoznamkaLidiVlastni {
+  autor_id: number;
+  autor: string;
+}
+export interface PoznamkyLidi {
+  verze: number;
+  kontakt_id: number;
+  /** strop textu (4 000 znaků), stejný jako na serveru */
+  max: number;
+  /** smí si tu poznámku napsat: super admin u každého klienta, Volající u svého, u karty, kterou volá, a kde ji už má */
+  smi_psat: boolean;
+  /** vlastní poznámka přihlášeného (autor ji čte vždy) */
+  moje: PoznamkaLidiVlastni | null;
+  /** poznámky ostatních lidí, nejnovější první: jen super admin s plným přístupem ke klientovi, jinak null */
+  ostatni: PoznamkaLidiCizi[] | null;
 }
 
 export interface ListKontaktyResult {
@@ -968,6 +1234,39 @@ export interface ZajemPodleVolajicich {
 }
 
 /**
+ * Kategorie webu v „Úspěšnosti podle hodnocení webu“ (statistiky_hodnoceni_webu, migrace 101, Albert 1. 12. 2026): bez webu,
+ * známka A až F, web se při kontrole nenačetl, web bez známky.
+ */
+export type HodnoceniKategorie = 'bez_webu' | 'F' | 'E' | 'D' | 'C' | 'B' | 'A' | 'nenacten' | 'nehodnoceno';
+
+/**
+ * Počty KONTAKTŮ jedné kategorie (nebo celkem): voláno = aspoň jeden hovor, dovoláno = hovor s jiným výsledkem než
+ * nedovoláno, zájem jako „Zájem podle volajících“ (069), návrh = odešel první návrh, odpověděl = jakákoli odpověď,
+ * prodáno = stav schváleno a dál, odmítnuto = stav odmítnuto; úspěšnost = % zájmu mezi dovolanými (null bez dovolaných).
+ */
+export interface HodnoceniPocty {
+  kontaktu: number;
+  volano: number;
+  dovolano: number;
+  zajem: number;
+  navrh: number;
+  odpovedel: number;
+  prodano: number;
+  odmitnuto: number;
+  uspesnost: number | null;
+}
+
+export interface HodnoceniRadek extends HodnoceniPocty {
+  kategorie: HodnoceniKategorie;
+}
+
+/** statistiky_hodnoceni_webu: architekti a niky oborů (chaty hodnocené nejsou), řádek jen kategorie s kontakty. Jen super admin. */
+export interface StatistikyHodnoceniWebu {
+  kategorie: HodnoceniKategorie[];
+  segmenty: { segment: Segment; radky: HodnoceniRadek[]; celkem: HodnoceniPocty }[];
+}
+
+/**
  * Zobrazený stav kontaktu jen pro přihlášeného (zobrazene_stavy, migrace 071, Albert 17. 11. 2026): stav, který u toho
  * kontaktu uvidí JEN on (odznak a popisek stavu, src/zobrazeni.ts); skutečný stav (`Kontakt.status`) se nemění a logika,
  * filtry i zápisy jdou dál s ním. Prodáno a Vyděláno s ním počítá server (my_stats, statistiky_volani).
@@ -1265,11 +1564,44 @@ export interface KrokPoNavrhu {
   duvod: string | null;
   proklik: PrehledProklik | null;
 }
+/**
+ * Kanál odpovědi, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026: „… how many people answered with email and how many
+ * people we had to call, and how many people refused us via email and how many people refused us via call. And how many people
+ * approved us via email, and how many people approved us via call?“). nezjisteno jen u přijetí: ⚠ od migrace 102 (Albert 1. 12. 2026
+ * ~22:10) se odmítnutí s neznámým kanálem počítá jako odmítnutí telefonem (NAHRAZUJE „nezjisteno u odmítnutí a přijetí“ z 096).
+ */
+export type KanalPoNavrhu = 'email' | 'telefon' | 'nezjisteno';
+export interface BunkaKanalu {
+  kanal: KanalPoNavrhu;
+  nazev: string;
+  /** klientů s tímhle kanálem; null = nedostupné */
+  n: number | null;
+  /** řádky: vyber po_navrhu s krokem řádku a kanal */
+  proklik: PrehledProklik | null;
+}
+export interface RadekKanalu {
+  klic: 'odpovedel' | 'odmitl' | 'prijal';
+  nazev: string;
+  /** co se počítá a jak se určí kanál (věta ze serveru, appka ji ukáže pod tabulkou) */
+  pravidlo: string;
+  /** klientů v řádku (každý jednou); u odpovedel = krok Odpověděl */
+  n: number | null;
+  kvalita: KvalitaMetriky;
+  duvod: string | null;
+  proklik: PrehledProklik | null;
+  /** E-mailem, Telefonem a (u prijal; ⚠ u odmitl jen do migrace 102) Kanál nezjištěn */
+  kanaly: BunkaKanalu[];
+}
+export interface KanalyPoNavrhu {
+  popis: string;
+  radky: RadekKanalu[];
+}
 export interface DataTrychtyr {
   kohorta: KohortaTrychtyre;
   kroky: KrokTrychtyre[];
   stavy: { popis: string; polozky: { status: StavPrehledu; nazev: string; n: number; proklik: PrehledProklik | null }[] };
-  po_navrhu: { kohorta: KohortaTrychtyre; kroky: KrokPoNavrhu[] };
+  /** kanaly od migrace 096; server bez ní klíč nepošle (appka pak tabulku kanálů neukáže) */
+  po_navrhu: { kohorta: KohortaTrychtyre; kroky: KrokPoNavrhu[]; kanaly?: KanalyPoNavrhu };
 }
 
 /* prehled_pipeline (§5.6) */
@@ -1507,6 +1839,126 @@ export interface PripadAkce {
 export interface DataAkce {
   pripady: PripadAkce[];
   souhrn: { pripadu: number | null; podle_signalu: { kod: SignalKod; nazev: string; n: number }[] };
+}
+
+/* ---- Pavlovy reporty (migrace 087, Pavel 25. 11. 2026, Albert 26. 11. 2026; spec docs/superpowers/specs/2026-11-28-pavel-reporty-design.md
+   §3): kombinace segment × šablona × varianta × volající a úplný seznam navázání po návrhu. Jen super admin (strážce první na serveru,
+   v appce jen ve stránce Přehledu); pravidla z 073 (kohorta návrhů, odpověď, atribuce, prodej, akční seznam). ---- */
+export type SablonaZdroj = 'architekt_weby' | 'obor_weby' | 'web_sablony';
+/** Počty kombinace (řádek i součet): odpověď může být i odmítnutí a za zájem se nepočítá; null = k datu neznámé, nikdy 0. */
+export interface PoctyKombinace {
+  navrhy: number;
+  odpovedelo: number;
+  odpovedi_neznamo: number;
+  zajem: number;
+  upravy: number | null;
+  prodano: number | null;
+  odmitlo: number | null;
+  podil_odpovedi: number | null;
+  podil_zajmu: number | null;
+  podil_prodeje: number | null;
+  bez_sablony: number;
+  web_upraven_po_navrhu: number;
+  zmena_webu_neznama: number;
+  jiny_vzhled_odeslan: number;
+  web_zrusen: number;
+  prvni_navrh_at: string | null;
+  posledni_navrh_at: string | null;
+}
+export interface RadekKombinace extends PoctyKombinace {
+  segment: string;
+  nazev_segmentu: string;
+  /** odkud je šablona (dnešní záznam webu); null = bez šablony */
+  sablona_zdroj: SablonaZdroj | null;
+  sablona: string | null;
+  /** architekti {kresba}, obory {varianta, barva, podtyp, uvod}, chaty {rodina}; null = bez šablony */
+  varianta: Record<string, string | number | null> | null;
+  varianta_text: string | null;
+  /** komu se návrhy řádku připíšou podle atribuce filtru; null = bez doloženého volajícího */
+  osoba: OsobaPrehledu | null;
+}
+export type SloupecKombinace =
+  | 'navrhy' | 'odpovedelo' | 'odpovedi_neznamo' | 'zajem' | 'upravy' | 'prodano' | 'odmitlo' | 'osoba' | 'sablona' | 'varianta'
+  | 'bez_sablony' | 'web_upraven_po_navrhu' | 'zmena_webu_neznama' | 'jiny_vzhled_odeslan' | 'web_zrusen';
+/** data funkce prehled_kombinace. */
+export interface DataKombinace {
+  popis: string;
+  atribuce: AtribucePrehledu;
+  /** testovací kontakty (obor_udaje.test, architekt_udaje.test) vyřazené z kohorty */
+  vylouceno_testu: number;
+  /** stav k datu je známý (bez k_datu vždy; před historií stavů false a upravy, prodano, odmitlo jsou null) */
+  stavy_znamy: boolean;
+  sloupce: Record<SloupecKombinace, string>;
+  radky: RadekKombinace[];
+  soucet: PoctyKombinace;
+}
+export type SkupinaNavazani = 'k_navazani' | 'overit' | 'zakaznik' | 'archiv' | 'nenavazovat';
+export type ZnamkaNavazani = 'A' | 'B' | 'C' | 'bez';
+/** Volby seznamu navázání (normalizované serverem): null = všechny skupiny a známky. */
+export interface VolbyNavazani {
+  skupina: SkupinaNavazani[] | null;
+  znamka: ZnamkaNavazani[] | null;
+}
+export interface DalsiKrokNavazani {
+  /** signál akčního seznamu (SignalKod), naplanovany_hovor, oznaceni nebo sleva_plati */
+  kod: string;
+  text: string;
+  problem: string | null;
+  /** okamžik, u označení jen den RRRR-MM-DD */
+  termin: string;
+  po_terminu: boolean;
+  zdroj: string;
+}
+export interface RadekNavazani {
+  kontakt_id: number;
+  jmeno: string;
+  segment: string;
+  nazev_segmentu: string;
+  status: StavPrehledu;
+  nazev_stavu: string;
+  skupina: SkupinaNavazani;
+  nazev_skupiny: string;
+  /** proč napřed ověřit (jen ve skupině overit) */
+  duvody_overeni: string[];
+  znamka: 'A' | 'B' | 'C' | null;
+  hvezda: boolean;
+  priznak: FlagKind | null;
+  nahled_url: string | null;
+  jiny_vzhled_url: string | null;
+  /** kdo klienta vede podle atribuce filtru (jako akční seznam) */
+  vlastnik: OsobaPrehledu | null;
+  /** current last_caller (atribuce spravuje) */
+  spravuje: OsobaPrehledu | null;
+  navrh_at: string;
+  status_od: string | null;
+  posledni_klient_at: string | null;
+  posledni_my_at: string | null;
+  naposled: 'klient' | 'my' | null;
+  klient_psal_po_navrhu: boolean;
+  zajem_po_navrhu: boolean;
+  posledni_hovor: { at: string; vysledek: string; osoba: OsobaPrehledu | null } | null;
+  posledni_dovolani: { at: string; vysledek: string | null } | null;
+  dalsi_krok: DalsiKrokNavazani | null;
+  ukoly: {
+    naplanovany_hovor: { kdy: string; osoba: OsobaPrehledu | null; poznamka: string | null } | null;
+    oznaceni: { kategorie: string; lhuta_do: string; pokusy: number; posledni_pokus_at: string | null } | null;
+    ke_schvaleni: number;
+    automatizace_pracuje: boolean;
+    otazka: boolean;
+  };
+  odmitnuti: { faze: FazeOdmitnuti; duvod: DuvodOdmitnutiKod; nazev: string | null; at: string } | null;
+  kontrola_odpovedi: { zapnuta: boolean; pozastaveno_at: string | null };
+  prehled: { ted: string | null; klient_chce: string[]; pozor: string[]; at: string | null } | null;
+}
+/** data funkce prehled_navazani: stránka řádků; se zadaným k_datu prázdná s celkem a počty null. */
+export interface DataNavazani {
+  popis: string;
+  radky: RadekNavazani[];
+  celkem: number | null;
+  /** počty po skupinách po volbě známky (čipy) */
+  pocty: Record<SkupinaNavazani, number> | null;
+  dalsi_kurzor: string | null;
+  volby: VolbyNavazani;
 }
 
 /* prehled_radky (§5.15): řádek podle zdroje (pole zdroj); klíče doslova jako §7 Radek*. ⚠ Úkol 14c (kontrakt §5.15 a §9 5b,
@@ -1850,8 +2302,11 @@ export interface Api {
   /**
    * Další kontakt z fronty volání v daném segmentu (migrace 028). Server bez segmentu vrací
    * chaty (výchozí 'chata'), na neznámou hodnotu hází chybu.
+   * Od migrace 110 (Albert 7. 12. 2026, filtr „Jen kontakty s webem“): `jenSWebem` = true nedá kontakt bez vlastního webu
+   * (průchody 0c, 1 a 2; vlastní zamčená karta a vlastní naplánovaný hovor přijdou i bez webu). Výchozí false = fronta
+   * přesně jako před 110 (jako výchozí hodnota serveru); appka posílá volbu filtru z volání (src/filtrWebu.ts).
    */
-  nextContact(token: string, segment: Segment): Promise<Kontakt | null>;
+  nextContact(token: string, segment: Segment, jenSWebem?: boolean): Promise<Kontakt | null>;
   /**
    * Registr nik pro přepínač „Koho voláš“ (app_obor_niky, migrace 064). Server bez migrace 064 funkci nemá: appka pak
    * dostane prázdný seznam a vypadá jako dřív (jen chaty a architekti).
@@ -1984,6 +2439,42 @@ export interface Api {
     token: string,
     threadId: number
   ): Promise<{ ok: boolean; thread_id: number; status: string }>;
+  /* ---- kontrola odpovědí (migrace 083, Albert 26. 11. 2026; jen super admin, server to hlídá sám) ---- */
+  /** Přepínač u klienta a jeho návrhy e-mailů ke schválení. Volající dostane chybu. */
+  kontrolaDetail(token: string, kontaktId: number): Promise<KontrolaOdpovedi>;
+  /** Zapne nebo vypne kontrolu (jen super admin, který klienta smí upravovat); vypnutí zruší nerozhodnuté návrhy. */
+  kontrolaNastav(token: string, kontaktId: number, zapnout: boolean): Promise<KontrolaOdpovedi>;
+  /** Schválí návrh ve stavu ceka; odeslání zařadí automatizace do 15 minut. */
+  navrhSchvalit(token: string, navrhId: number): Promise<NavrhKeKontrole>;
+  /** Vrátí návrh s poznámkou; poznámka jde do vlákna jako zpráva člověka a agent e-mail přepíše. */
+  navrhVratit(token: string, navrhId: number, poznamka: string): Promise<NavrhKeKontrole>;
+  /** „Schválit vše“ na Ke schválení (migrace 105, jen super admin): schválí jen poslaná id (to, co stránka s filtry ukazuje, nejvýš
+   *  200), každé jako navrhSchvalit; co neprojde, přeskočí s důvodem. Server bez 105 = chyba BEZ_105_SCHVALIT_VSE. */
+  navrhySchvalitVse(token: string, navrhIds: number[]): Promise<SchvalitVseVysledek>;
+  /* ---- super klienti, web na míru (migrace 086, Albert 27. 11. 2026; co kdo smí, hlídá server) ---- */
+  /** Stav označení u kontaktu; Volající jen u klienta, kterého smí označit (svého nebo karty, kterou volá). */
+  superKlientDetail(token: string, kontaktId: number): Promise<SuperKlientDetail>;
+  /** Označí nebo zruší Web na míru (a volbu našeho náhledu); zapne kontrolu odpovědí se schvalovatelem = odpovědný super admin. */
+  superKlientNastav(token: string, kontaktId: number, zapnout: boolean, chceNahled: boolean | null): Promise<SuperKlientDetail>;
+  /** Stránka Ke schválení: návrhy e-mailů, o kterých super admin smí rozhodnout, super klienti napřed (jen super admin). */
+  keSchvaleni(token: string): Promise<KeSchvaleni>;
+  /** Ke schválení jen s e-maily jednoho schvalovatele (odkaz ze souhrnu, migrace 107; jen super admin). Server bez 107 = chyba
+   *  BEZ_107_SCHVALUJE. */
+  keSchvaleniSchvaluje(token: string, schvaluje: number): Promise<KeSchvaleniSchvaluje>;
+  /** Jen počet čekajících návrhů (horní lišta; super admin) */
+  keSchvaleniPocet(token: string): Promise<KeSchvaleniPocet>;
+  /** Odznaky Web na míru do seznamů: super admin všechny, Volající jen svoje. */
+  superKlientiOdznaky(token: string): Promise<SuperKlientOdznak[]>;
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ---- */
+  /** Příznaky vláken pro filtry Zpráv a hledání v textu všech zpráv (jen super admin; server bez 091 = BEZ_091_FILTRY). */
+  zpravyPriznaky(token: string, hledat?: string | null): Promise<ZpravyPriznaky>;
+  /** Řádek klienta do detailu podle čísla (jako řádek Kontaktů); Volající jen svého klienta (server bez 091 = BEZ_091_KARTA). */
+  kontaktKarta(token: string, kontaktId: number): Promise<Kontakt>;
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026; co kdo vidí, hlídá server) ---- */
+  /** Vlastní poznámka přihlášeného u klienta; super admin s plným přístupem i poznámky ostatních (server bez 092 = BEZ_092_POZNAMKY). */
+  poznamkyLidi(token: string, kontaktId: number): Promise<PoznamkyLidi>;
+  /** Uloží vlastní poznámku (prázdný text ji smaže) a vrátí stav po uložení; cizí poznámku nepřepíše nikdo. */
+  poznamkyLidiUloz(token: string, kontaktId: number, text: string): Promise<PoznamkyLidi>;
   /* ---- přepínání účtů Claude (migrace 011) ---- */
   /** Stav přepínače: kdo veze automatizaci, běžící joby, fronta (admin). */
   getAutomationStatus(token: string): Promise<AutomationStatus>;
@@ -2054,6 +2545,12 @@ export interface Api {
    */
   zajemPodleVolajicich(token: string, segment?: Segment | null): Promise<ZajemPodleVolajicich>;
   /**
+   * Blok „Úspěšnost podle hodnocení webu“ ve Statistikách (migrace 101, Albert 1. 12. 2026: „proper statistics on all the
+   * grades, and even with no website“): kontakty architektů a nik oborů po kategorii webu. Jen super admin. Server bez 101 =
+   * chyba BEZ_101_HODNOCENI.
+   */
+  statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu>;
+  /**
    * Vlastní zobrazené stavy přihlášeného (migrace 071, Albert 17. 11. 2026): jen jeho řádky [{kontakt_id, stav}], nikdy
    * cizí (ani super adminovi). Appka jimi nahradí jen popisek stavu (src/zobrazeni.ts). Server bez 071 = prázdný seznam.
    */
@@ -2115,6 +2612,13 @@ export interface Api {
   prehledKontakt(token: string, kontaktId: number): Promise<PrehledObalka<DataKontakt>>;
   /** Katalog metrik a registry (§5.17); appka ho drží podle definice_verze. */
   prehledDefinice(token: string): Promise<PrehledObalka<DataDefinice>>;
+  /** Kombinace segment × šablona × varianta × volající pro návrhy období (migrace 087, Pavel 25. 11. 2026); server bez 087 = BEZ_087_PREHLED. */
+  prehledKombinace(token: string, filtr?: PrehledFiltrVstup | null): Promise<PrehledObalka<DataKombinace>>;
+  /**
+   * Úplný seznam klientů po návrhu po stránkách (migrace 087): `volby` skupina a známka (null = vše), `kurzor` = dalsi_kurzor předchozí
+   * stránky (patří k filtru a volbám), `limit` 1 až 200; období filtru se nepoužije, se zadaným k_datu je seznam prázdný.
+   */
+  prehledNavazani(token: string, filtr?: PrehledFiltrVstup | null, volby?: Partial<VolbyNavazani> | null, kurzor?: string | null, limit?: number): Promise<PrehledObalka<DataNavazani>>;
   /*
    * Přehled vedení, nastavení (migrace 072, úkol 14b, kontrakt §4.3 až §4.5): všechny jen super admin („Přehled vidí jen super
    * admin.“ před kontrolou parametrů), bez obálky; server bez 072 (PGRST202) = chyba BEZ_072_NASTAVENI. Zrušení je měkké

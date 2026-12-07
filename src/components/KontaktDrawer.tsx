@@ -29,6 +29,22 @@
 // Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): změna stavu na Odmítnuto u klienta, kterému odešel návrh, chce povinný
 // výběr „Proč návrh odmítl“ (DuvodOdmitnuti). Stav se uloží napřed a beze změny (update_kontakt), důvod (odmitnuti_duvod_zapis)
 // hned po něm; když se neuloží, stav zůstane uložený a detail řekne proč. Klient bez návrhu se na důvod neptá.
+// Migrace 088 (Albert 29. 11. 2026: změna jediné věci, jen stav nebo jen poznámka, „99 % of the time can't be saved“, tlačítko
+// má „some requirements“): super admin (i Albert) důvod změny stavu ani výběr „Proč návrh odmítl“ psát nemusí (obě pole
+// „nepovinné“, vyplněné se uloží jako dřív); Volající dál ano, žádné nové právo. Výjimka (koordinátor S48 29. 11. 2026): firmu
+// oboru na Mají zájem uloží i super admin jen s důvodem (z něj se počítá souhlas s e-mailem, bez něj by náhled firmě nikdy
+// neodešel; věta u tlačítka to řekne, souhlasOboruZDuvodu v ui.tsx). Tlačítko Uložit změny je vypnuté JEN bez
+// změny nebo při ukládání (⚠ NAHRAZUJE „disabled i bez povinného důvodu“ s vysvětlením jen v title, které na telefonu nikdo
+// neviděl): co chybí, říká věta u tlačítka, dokud to chybí, a klik s chybějícím polem ukáže hlášku (role alert), pole posune
+// do obrazu a zaměří (ulozeniChybi v ui.tsx).
+// Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason. Keep the
+// trade-firm zajem consent reason.“): důvod změny stavu nemusí ani Volající u svého klienta (⚠ NAHRAZUJE „Volající dál ano“
+// z 088); povinný zůstává pro každého kromě Alberta jen u firmy oboru na Mají zájem (stavChceDuvod bez role). Výběr „Proč návrh
+// odmítl“ Volajícímu zůstává povinný (statistika D8, ne důvod změny stavu). Kdo smí kterého klienta upravit, se pro Volající
+// nemění (server: smi_upravit).
+// Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): pod tlačítky plného detailu „Moje poznámka (jen pro mě, automatizace ji
+// nečte)“ (SoukromaPoznamka): vlastní poznámka přihlášeného, super admin s plným přístupem pod ní i poznámky ostatních. Stávající
+// Poznámky (vzkaz automatizaci, 062) beze změny; zúžený detail cizího kontaktu Volajícího (jenZaklad) ji nemá.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -75,6 +91,8 @@ import {
   priznakProRoli,
   priznakVidi,
   stavChceDuvod,
+  souhlasOboruZDuvodu,
+  ulozeniChybi,
   VOLITELNE_FLAGS,
   STAVY_BEZ_HOVORU,
   ZMENA_RUSI_HOVORY,
@@ -86,8 +104,8 @@ import DuvodOdmitnuti, {
   DUVOD_NEULOZEN,
   PRAZDNA_VOLBA,
   chceDuvod,
-  // v detailu je duvodChybi už důvod změny stavu (migrace 059)
-  duvodChybi as chybiVDuvoduOdmitnuti,
+  // v detailu je duvodChybi už důvod změny stavu (migrace 059); migrace 088: výběr super admina nepovinný (duvodChybiPro)
+  duvodChybiPro,
   fazeOdmitnuti,
   ulozDuvod,
   type VolbaDuvodu,
@@ -110,6 +128,12 @@ import {
   XIcon,
 } from '../icons';
 import { useZobrazenyStav } from '../zobrazeni';
+import { KontrolaOdpovediPanel, NavrhKarta, useKontrola } from './KontrolaOdpovedi';
+import { WebNaMiruOdznak, WebNaMiruPrepinac } from './WebNaMiru';
+import SoukromaPoznamka from './SoukromaPoznamka';
+import { predaniNapoveda, predaniText } from './PredaniZnacka';
+import { navrhProZpravu } from '../kontrola';
+import type { NavrhKeKontrole } from '../api';
 
 /**
  * Migrace 045, recenze 20. 10. 2026: Volající dostává řádky kolegů v poznámce jako „jiný volající“ a jsou pro něj
@@ -329,7 +353,20 @@ function FlagPanel({
  * `obnova` (migrace 062): číslo, které detail zvedne po uložení poznámky; vzkazy se pak potichu načtou znovu (nové řádky
  * poznámky dostane automatizace jako vzkaz „Poznámka (jméno): …“ do vlákna kontaktu, rozhodnutí D15).
  */
-function KontaktThreads({ kontakt, canWrite, obnova = 0 }: { kontakt: Kontakt; canWrite: boolean; obnova?: number }) {
+function KontaktThreads({
+  kontakt,
+  canWrite,
+  obnova = 0,
+  navrhy,
+  onNavrh,
+}: {
+  kontakt: Kontakt;
+  canWrite: boolean;
+  obnova?: number;
+  /** kontrola odpovědí (migrace 083): návrhy e-mailů ke schválení, jen super admin; bublina žádosti se nahradí kartou */
+  navrhy?: NavrhKeKontrole[];
+  onNavrh?: () => void;
+}) {
   const session = useSession();
   const [details, setDetails] = useState<ThreadDetail[]>([]);
   const [loading, setLoading] = useState(true);
@@ -428,17 +465,30 @@ function KontaktThreads({ kontakt, canWrite, obnova = 0 }: { kontakt: Kontakt; c
                 {d.thread.status === 'open' ? 'otevřeno' : 'vyřešeno'}
               </span>
             </div>
-            {d.messages.map((m: ChatMessage) => (
-              <div key={m.id} className={`bubble-row ${m.sender_type}`}>
-                <div className={`bubble ${m.sender_type}`}>
-                  <div className="bubble-meta">
-                    {m.sender_name} · {formatDateTime(m.created_at)}
-                    {pravidloPopisek(m)}
+            {d.messages.map((m: ChatMessage) => {
+              const nv = navrhProZpravu(navrhy, m);
+              return (
+                <div key={m.id} className={`bubble-row ${m.sender_type}`}>
+                  <div className={`bubble ${m.sender_type}`}>
+                    <div className="bubble-meta">
+                      {m.sender_name} · {formatDateTime(m.created_at)}
+                      {pravidloPopisek(m)}
+                    </div>
+                    {nv ? (
+                      <NavrhKarta
+                        navrh={nv}
+                        onZmena={() => {
+                          onNavrh?.();
+                          void load(true);
+                        }}
+                      />
+                    ) : (
+                      m.body
+                    )}
                   </div>
-                  {m.body}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ))
       )}
@@ -493,6 +543,7 @@ function ArchitektUdaje({ kontakt, icoVidi: vidi }: { kontakt: Kontakt; icoVidi:
         <p className="meta-line">studio: {kontakt.firma || nezjisteno}</p>
         <p className="meta-line">město: {kontakt.mesto || nezjisteno}</p>
         <p className="meta-line">obrat: {obratArchitekta(kontakt.dph_osobni, kontakt.dph_firma) ?? nezjisteno}</p>
+        <WebArchitekta kontakt={kontakt} />
       </div>
     );
   }
@@ -514,6 +565,23 @@ function ArchitektUdaje({ kontakt, icoVidi: vidi }: { kontakt: Kontakt; icoVidi:
         IČO studia: {icoDph(kontakt.ico_firma, kontakt.dph_firma) ?? nezjisteno}
         {kontakt.ico_firma && <> (DPH studia neříká nic o DPH architekta)</>}
       </p>
+      <WebArchitekta kontakt={kontakt} />
+    </div>
+  );
+}
+
+/**
+ * Web architekta v detailu (migrace 100, Albert 1. 12. 2026: „the grades should work the same way as they work for the
+ * trades“): tentýž panel „jejich web“ jako u firmy oboru a na kartě hovoru (odkaz, hodnocení webu A až F, věta o stavu,
+ * nejvýš dvě věty o nedostatcích, den kontroly). Jen u architekta, který web má; bez webu nic (jako dřív). Odkaz na web
+ * je jen tady (řádek s odkazem nahoře detailu je od 100 jen u chaty; ⚠ NAHRAZUJE holý odkaz na web architekta).
+ */
+function WebArchitekta({ kontakt }: { kontakt: Kontakt }) {
+  if (!(kontakt.web ?? '').trim()) return null;
+  return (
+    <div className="meta-line">
+      jejich web:
+      <JejichWeb kontakt={kontakt} />
     </div>
   );
 }
@@ -689,15 +757,38 @@ export default function KontaktDrawer({
   // Migrace 071 (Albert 17. 11. 2026): zobrazený stav přihlášeného u tohohle kontaktu (src/zobrazeni.ts), jen popisek;
   // hodnota v menu a uložení zůstávají skutečný stav (kontakt.status)
   const zobrazeny = useZobrazenyStav(kontakt.id, kontakt.status);
-  // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne; Albert ho mít nemusí).
-  // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; důvod jde serveru jako status_duvod.
+  // Migrace 059 (Albert 30. 10. 2026): změna stavu chce krátký důvod (server ho bez něj odmítne). ⚠ Migrace 088 (Albert
+  // 29. 11. 2026): Albert ani super admin ho mít nemusí (pole „nepovinné“), Volající ano (NAHRAZUJE „Albert ho mít nemusí“);
+  // super admin ale ano u firmy oboru měněné na Mají zájem (z důvodu se počítá souhlas s e-mailem, koordinátor S48).
+  // ⚠ Migrace 089 (Albert 29. 11. 2026 večer: „Callers may change the status of THEIR OWN clients without a reason“): důvod
+  // nemusí ani Volající (NAHRAZUJE „Volající ano“ z 088); povinný je pro každého kromě Alberta jen u firmy oboru na Mají zájem.
+  // Pole se ukáže, jen když se stav v rozbalovacím seznamu změní; napsaný důvod jde serveru jako status_duvod.
   const [duvod, setDuvod] = useState('');
   const stavZmenen = status !== kontakt.status;
-  const duvodChybi = stavZmenen && stavChceDuvod(session.user_id) && duvod.trim() === '';
-  // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá)
+  const souhlasOboru = souhlasOboruZDuvodu(status, segmentOf(kontakt));
+  const duvodPovinny = stavChceDuvod(session.user_id, status, segmentOf(kontakt));
+  const duvodChybi = stavZmenen && duvodPovinny && duvod.trim() === '';
+  // Přehled vedení úkol 12 (D8): proč klient s návrhem web nechce, jen při změně na Odmítnuto (bez návrhu se neptá).
+  // ⚠ Migrace 088: super admin (i Albert) ho vybrat nemusí, vybraný se uloží jako dřív; Volající dál povinně. Migrace 089
+  // (důvod změny stavu Volající psát nemusí) tenhle výběr nemění: je to statistika Přehledu vedení (D8), ne důvod změny stavu,
+  // a Volajícímu zůstává povinný (jedno kliknutí, i „Neřekl proč“); co chybí, řekne věta u tlačítka
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
   const ptatSeNaDuvod = status === 'odmitnuto' && kontakt.status !== 'odmitnuto' && chceDuvod(kontakt);
-  const chybiDuvodOdmitnuti = ptatSeNaDuvod && chybiVDuvoduOdmitnuti(volbaDuvodu) !== null;
+  const odmitnutiPovinne = !isSuperAdmin(session.role);
+  const coChybiVOdmitnuti = ptatSeNaDuvod ? duvodChybiPro(volbaDuvodu, odmitnutiPovinne) : null;
+  const chybiDuvodOdmitnuti = coChybiVOdmitnuti !== null;
+  // migrace 088: co chybí k uložení (věta u tlačítka); klik s chybějícím polem ji ukáže jako hlášku a pole zaměří
+  const chybi = ulozeniChybi({
+    duvodStavu: duvodChybi,
+    odmitnuti: coChybiVOdmitnuti,
+    poleOdmitnuti: volbaDuvodu.duvod ? 'detail-duvod-text' : 'detail-duvod-vyber',
+    souhlasOboru,
+  });
+  const [kliknutoChybi, setKliknutoChybi] = useState(false);
+  const nicNechybi = chybi === null;
+  useEffect(() => {
+    if (nicNechybi) setKliknutoChybi(false);
+  }, [nicNechybi]);
   const [email, setEmail] = useState(kontakt.email ?? '');
   const [note, setNote] = useState(kontakt.note ?? '');
   const [cenaWeb, setCenaWeb] = useState(kontakt.cena_web ?? '');
@@ -708,6 +799,8 @@ export default function KontaktDrawer({
   const [savedFlash, setSavedFlash] = useState(false);
   // migrace 062 (D15): po uložení poznámky se vzkazy agentovi načtou znovu (nové řádky v nich má automatizace)
   const [obnovaVlaken, setObnovaVlaken] = useState(0);
+  // kontrola odpovědí (migrace 083): jen super admin dostane přepínač a karty návrhů (useKontrola jinak nic nenačte)
+  const kontrola = useKontrola(kontakt.id, obnovaVlaken);
 
   // Obsah kontaktu (stav, e-mail, ceny, poznámku) smí měnit jen ten, komu kontakt patří,
   // jeho super admin a Albert — rozhoduje server (smi_upravit, migrace 024). Příznak
@@ -747,6 +840,18 @@ export default function KontaktDrawer({
     rating !== (kontakt.rating ?? '');
 
   const save = async () => {
+    // migrace 088 (Albert 29. 11. 2026): tlačítko nebývá potichu vypnuté; když něco povinného chybí, hláška u tlačítka a pole
+    // se posune do obrazu a zaměří (nic se neodešle)
+    if (chybi) {
+      setKliknutoChybi(true);
+      audio.play('error');
+      const pole = document.getElementById(chybi.pole);
+      if (pole) {
+        pole.scrollIntoView({ block: 'center' });
+        pole.focus({ preventScroll: true });
+      }
+      return;
+    }
     const patch: Record<string, unknown> = {};
     if (status !== kontakt.status) {
       patch.status = status;
@@ -761,8 +866,7 @@ export default function KontaktDrawer({
     if (cenaHosting !== (kontakt.cena_hosting ?? '')) patch.cena_hosting = cenaProServer(cenaHosting);
     if (rating !== (kontakt.rating ?? '')) patch.rating = rating;
     if (Object.keys(patch).length === 0) return;
-    if (chybiDuvodOdmitnuti) return;
-    // úkol 12 (D8): fáze ze stavu PŘED změnou (po uložení už je Odmítnuto)
+    // úkol 12 (D8): fáze ze stavu PŘED změnou (po uložení už je Odmítnuto); super admin bez výběru nic neuloží (ulozDuvod)
     const duvodPoUlozeni = ptatSeNaDuvod && 'status' in patch ? { faze: fazeOdmitnuti(kontakt.status), volba: volbaDuvodu } : null;
     setBusy(true);
     setError('');
@@ -822,12 +926,12 @@ export default function KontaktDrawer({
             <XIcon size={20} />
           </button>
           <p className="eyebrow">kontakt #{kontakt.id}</p>
-          <h2>{kontaktJmeno(kontakt)}</h2>
+          <h2>{kontaktJmeno(kontakt)} <WebNaMiruOdznak kontaktId={kontakt.id} /></h2>
           <p className="meta-line">
             <PhoneIcon size={15} /> {kontakt.phone || '—'}
             {kontakt.obor ? ` · obor: ${kontakt.obor}` : ''} <SegmentBadge kontakt={kontakt} />
           </p>
-          {kontakt.web && rodinaOf(segmentOf(kontakt)) !== 'obor' && (
+          {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
             <p className="meta-line">
               <GlobeIcon size={15} />{' '}
               <a href={kontakt.web} target="_blank" rel="noreferrer">
@@ -858,16 +962,19 @@ export default function KontaktDrawer({
           <XIcon size={20} />
         </button>
         <p className="eyebrow">kontakt #{kontakt.id}</p>
-        <h2>{kontaktJmeno(kontakt)}</h2>
+        <h2>{kontaktJmeno(kontakt)} <WebNaMiruOdznak kontaktId={kontakt.id} /></h2>
         <p className="meta-line">
           <PhoneIcon size={15} /> {kontakt.phone || '—'} · obor: {kontakt.obor}{' '}
           <SegmentBadge kontakt={kontakt} />
         </p>
         <p className="meta-line">
           {/* migrace 057: změněno = poslední změna jako sloupec Změněno v seznamu (z něj, jinak updated_at) */}
-          naposledy volal/a: {kontakt.last_caller || '—'} · změněno {formatDateTime(zmenenoKdy(kontakt))}
+          naposledy volal/a: {kontakt.last_caller || '—'}
+          {/* migrace 106 (Albert 5. 12. 2026): klient Volajícího bez přístupu, čí byl a kdy přešel k super adminovi */}
+          {predaniText(kontakt) ? <> · <span className="predani-text" title={predaniNapoveda(kontakt) ?? undefined}>{predaniText(kontakt)}</span></> : null}
+          {' '}· změněno {formatDateTime(zmenenoKdy(kontakt))}
         </p>
-        {kontakt.web && rodinaOf(segmentOf(kontakt)) !== 'obor' && (
+        {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
           <p className="meta-line">
             <GlobeIcon size={15} />{' '}
             <a href={kontakt.web} target="_blank" rel="noreferrer">
@@ -989,26 +1096,32 @@ export default function KontaktDrawer({
                 ))}
               </select>
             </div>
-            {/* úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem web nechce, povinně (bez návrhu se neptá) */}
+            {/* úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem web nechce, povinně (bez návrhu se neptá);
+                migrace 088: super admin nepovinně (povinne), po kliku s chybějícím výběrem zvýrazněné (chybi) */}
             {ptatSeNaDuvod && (
-              <DuvodOdmitnuti
-                id="detail-duvod"
-                faze={fazeOdmitnuti(kontakt.status)}
-                volba={volbaDuvodu}
-                onVolba={setVolbaDuvodu}
-                disabled={busy}
-              />
+              <div className={kliknutoChybi && chybiDuvodOdmitnuti ? 'duvod-odmitnuti-obal chybi' : 'duvod-odmitnuti-obal'}>
+                <DuvodOdmitnuti
+                  id="detail-duvod"
+                  faze={fazeOdmitnuti(kontakt.status)}
+                  volba={volbaDuvodu}
+                  onVolba={setVolbaDuvodu}
+                  disabled={busy}
+                  povinne={odmitnutiPovinne}
+                />
+              </div>
             )}
             {stavZmenen && (
-              <div className="field duvod-stavu">
+              <div className={kliknutoChybi && duvodChybi ? 'field duvod-stavu chybi' : 'field duvod-stavu'}>
                 <label htmlFor="duvod-stavu">
-                  Proč měníš stav{stavChceDuvod(session.user_id) ? '' : ' (nepovinné)'}
+                  Proč měníš stav <span className="req">{duvodPovinny ? '(povinné)' : '(nepovinné)'}</span>
                 </label>
                 <textarea
                   id="duvod-stavu"
                   rows={2}
                   maxLength={STATUS_DUVOD_MAX}
                   value={duvod}
+                  aria-required={duvodPovinny ? 'true' : undefined}
+                  aria-invalid={(kliknutoChybi && duvodChybi) || undefined}
                   placeholder="Krátce, třeba „nechce web, řekl v telefonu“"
                   onChange={(e) => setDuvod(e.target.value)}
                 />
@@ -1076,24 +1189,44 @@ export default function KontaktDrawer({
         )}
 
         {!obsahJenCteni && (
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="pill-btn go" onClick={() => void save()} disabled={busy || !dirty || duvodChybi || chybiDuvodOdmitnuti}
-              title={duvodChybi ? 'Napiš krátce, proč stav měníš' : chybiDuvodOdmitnuti ? 'Vyber, proč klient návrh odmítl' : undefined}>
-              {busy ? 'Ukládám…' : 'Uložit změny'}
-            </button>
-            <button className="pill-btn" onClick={onClose} disabled={busy}>
-              Zavřít
-            </button>
-          </div>
+          <>
+            {/* migrace 088 (Albert 29. 11. 2026): co chybí, stojí hned u tlačítka, dokud to chybí (na telefonu title nikdo
+                nevidí); po kliku jako hláška (role alert) a pole se zaměří. Vypnuté jen bez změny nebo při ukládání. */}
+            {dirty && chybi && (
+              <p id="ulozit-chybi" className={kliknutoChybi ? 'ulozit-chybi chyba' : 'muted ulozit-chybi'} role={kliknutoChybi ? 'alert' : undefined}>
+                {kliknutoChybi ? chybi.kliknuto : chybi.napoveda}
+              </p>
+            )}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="pill-btn go" onClick={() => void save()} disabled={busy || !dirty}
+                aria-describedby={dirty && chybi ? 'ulozit-chybi' : undefined}>
+                {busy ? 'Ukládám…' : 'Uložit změny'}
+              </button>
+              <button className="pill-btn" onClick={onClose} disabled={busy}>
+                Zavřít
+              </button>
+            </div>
+          </>
         )}
+
+        {/* Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): soukromá poznámka přihlášeného, jen pro něj a super adminy
+            (super admin pod ní i „Poznámky ostatních“); automatizace ji nečte. Má vlastní Uložit, „Uložit změny“ výš ji neukládá.
+            Zúžený detail cizího kontaktu Volajícího (jenZaklad výš) ji nemá. key: jiný klient = nová poznámka (rozepsaná se uloží). */}
+        <SoukromaPoznamka key={kontakt.id} kontaktId={kontakt.id} />
 
         {/* Vzkaz agentovi je pro workera závazný pokyn, takže ke klientovi píše jen ten, kdo ho
             smí upravovat (migrace 025): volající svůj klient (je_muj), admin a super admin
             podle smi_upravit (migrace 024). Server to hlídá sám. */}
+        {/* Kontrola odpovědí (migrace 083, Albert 26. 11. 2026): jen super admin; zapnout a vypnout smí, kdo klienta smí upravit */}
+        {/* Web na míru (migrace 086): označení zapne kontrolu odpovědí, proto se panel kontroly po změně načte znovu */}
+        <WebNaMiruPrepinac kontaktId={kontakt.id} onZmena={() => void kontrola.nacti()} />
+        <KontrolaOdpovediPanel kontrola={kontrola} kontaktId={kontakt.id} />
         <KontaktThreads
           kontakt={kontakt}
           canWrite={readOnly ? kontakt.je_muj !== false : kontakt.smi_upravit !== false}
           obnova={obnovaVlaken}
+          navrhy={kontrola.data?.navrhy}
+          onNavrh={() => void kontrola.nacti()}
         />
       </div>
     </>

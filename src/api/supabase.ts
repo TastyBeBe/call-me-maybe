@@ -17,17 +17,20 @@ import type {
   DataDodani,
   DataFinance,
   DataKlienti,
+  DataKombinace,
   DataKomunikace,
   DataKontakt,
   DataKvalita,
   DataLide,
   DataMoznosti,
+  DataNavazani,
   DataPipeline,
   DataPrognoza,
   DataRada,
   DataRadky,
   DataSouhrn,
   DataTrychtyr,
+  VolbyNavazani,
   DuvodOdmitnutiKod,
   FazeOdmitnuti,
   FiltryMlceni,
@@ -57,6 +60,14 @@ import type {
   Session,
   StatistikyVolani,
   ThreadDetail,
+  KontrolaOdpovedi,
+  NavrhKeKontrole,
+  KeSchvaleni,
+  KeSchvaleniPocet,
+  KeSchvaleniSchvaluje,
+  SchvalitVseVysledek,
+  SuperKlientDetail,
+  SuperKlientOdznak,
   ThreadScope,
   ThreadStatus,
   UpdatedUser,
@@ -67,11 +78,14 @@ import type {
   VysledekDovolani,
   ZapisHovoruVysledek,
   ZajemPodleVolajicich,
+  StatistikyHodnoceniWebu,
   ZavolatJinde,
   ZavolatPolozka,
   ZavolatSeznam,
   ZobrazenyStav,
+  ZpravyPriznaky,
   ZrnitostRady,
+  PoznamkyLidi,
 } from './types';
 
 /**
@@ -107,6 +121,9 @@ export const BEZ_068_ODPOVEDEL =
 /** Migrace 069 (Albert 15. 11. 2026): tabulka „Zájem podle volajících“ proti serveru bez 069 (PGRST202). */
 export const BEZ_069_ZAJEM =
   'Tabulku zájmu podle volajících server ještě neumí (chybí na něm migrace 069). Ostatní statistiky fungují dál.';
+/** Migrace 101 (Albert 1. 12. 2026): blok „Úspěšnost podle hodnocení webu“ proti serveru bez 101 (PGRST202). */
+export const BEZ_101_HODNOCENI =
+  'Úspěšnost podle hodnocení webu server ještě neumí (chybí na něm migrace 101). Ostatní statistiky fungují dál.';
 export const BEZ_060_RAZENI = 'Řazení podle mlčení a hvězdy server ještě neumí (chybí na něm migrace 060). Vyber jiné řazení.';
 export const BEZ_060_OZNACENE =
   'Označení k zavolání server ještě neumí (chybí na něm migrace 060). Níž jsou jen klienti s příznakem jako dřív.';
@@ -142,6 +159,13 @@ const neniNaServeru = (e: unknown): boolean => e instanceof RpcChyba && e.kod ==
  */
 export const BEZ_064_OBOR = 'Server ještě neumí volat tenhle obor (chybí na něm migrace 064). Chaty volat jde.';
 /**
+ * Migrace 110 (Albert 7. 12. 2026, filtr ve volání „Jen kontakty s webem“): zapnutý filtr proti serveru bez 110 (PGRST202 na
+ * p_jen_s_webem). Appka pak nevolá tiše bez filtru (dostal by kontakt bez webu, ačkoli filtr říká opak): řekne tuhle větu a
+ * odškrtnutý filtr volá dál jako dřív.
+ */
+export const BEZ_110_FILTR =
+  'Filtr „Jen kontakty s webem“ server ještě neumí (chybí na něm migrace 110). Odškrtni ho a volání pojede jako dřív.';
+/**
  * Migrace 072 (Přehled vedení, Albert 17. 11. 2026, D8): důvod odmítnutí návrhu proti serveru bez 072 (PGRST202). Appka ho
  * ukládá až po výsledku hovoru nebo změně stavu, takže výsledek je uložený a hláška jen řekne, co server neumí (stránka
  * k ní připíše „Důvod odmítnutí se ale neuložil:“). Časovač práce (prace_tep) na serveru bez 072 nic neříká, jen se zastaví.
@@ -169,6 +193,43 @@ export const BEZ_073_LIDE = 'Součty víc lidí server ještě neumí (chybí na
  * funkce prehled_*). Přehled pak ukáže chybu s touhle větou, nikdy ukázková data místo skutečných (koordinátor 18. 11. 2026).
  */
 export const BEZ_073_PREHLED = 'Přehled potřebuje migraci 073. Server ji zatím nemá, takže čísla Přehledu ještě nejdou ukázat.';
+/**
+ * Migrace 087 (Pavlovy reporty, Pavel 25. 11. 2026, Albert 26. 11. 2026): bloky Kombinace a Navázání po návrhu proti serveru, který
+ * má 073, ale ještě ne 087 (PGRST202 = prehledRpc hodí BEZ_073_PREHLED). Blok pak ukáže tuhle větu, nikdy ukázková data.
+ */
+export const BEZ_087_PREHLED = 'Tahle část Přehledu potřebuje migraci 087. Server ji zatím nemá, takže ji ještě nejde ukázat.';
+/**
+ * Migrace 091 (Albert 29. 11. 2026 večer): filtry zpráv super admina a profil klienta ze jména proti serveru bez 091 (PGRST202).
+ * Filtry, které příznaky ze serveru nepotřebují (Super klienti), a celé Zprávy jedou dál; klik na jméno řekne tuhle větu.
+ */
+export const BEZ_091_FILTRY = 'Filtry zpráv potřebují migraci 091. Server ji zatím nemá; funguje jen filtr Super klienti.';
+export const BEZ_091_KARTA = 'Profil klienta ze jména potřebuje migraci 091. Server ji zatím nemá; klienta najdete v Kontaktech.';
+/**
+ * Migrace 092 (Albert 30. 11. 2026): soukromé poznámky lidí ke klientům proti serveru bez 092 (PGRST202). Detail klienta i karta
+ * hovoru jedou dál, místo pole „Moje poznámka“ je jen tahle věta.
+ */
+export const BEZ_092_POZNAMKY = 'Soukromé poznámky potřebují migraci 092. Server ji zatím nemá; detail klienta i volání fungují dál.';
+/**
+ * Migrace 105 (Albert 5. 12. 2026: „all of us should have the option, approve all“): „Schválit vše“ proti serveru bez 105 (PGRST202).
+ * Stránka Ke schválení tlačítko bez typu u návrhů (server bez 105) nekreslí; tahle věta je pojistka (appka nasazená dřív než migrace).
+ */
+export const BEZ_105_SCHVALIT_VSE =
+  'Hromadné schválení potřebuje migraci 105. Server ji zatím nemá; e-maily schvaluj jednotlivě tlačítkem u každého návrhu.';
+/**
+ * Migrace 107 (Albert 5. 12. 2026: jeden souhrn ke schválení s odkazem na e-maily schvalovatele): stránka Ke schválení s ?schvaluje=N
+ * proti serveru bez 107 (PGRST202). Stránka pod větou nabídne celé Ke schválení.
+ */
+export const BEZ_107_SCHVALUJE =
+  'E-maily jednoho schvalovatele potřebují migraci 107. Server ji zatím nemá; všechny e-maily ke schválení jsou na celé stránce Ke schválení.';
+/** Funkce Přehledu z migrace 087 přes prehledRpc: chybějící funkce (BEZ_073_PREHLED) = BEZ_087_PREHLED, jiná chyba projde. */
+async function prehled087<T>(volani: Promise<T>): Promise<T> {
+  try {
+    return await volani;
+  } catch (e) {
+    if (e instanceof Error && e.message === BEZ_073_PREHLED) throw new Error(BEZ_087_PREHLED);
+    throw e;
+  }
+}
 /** Volání funkce Přehledu (073): PGRST202 = BEZ_073_PREHLED, jiná chyba projde doslova. */
 async function prehledRpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
   try {
@@ -295,17 +356,21 @@ export const supabaseApi: Api = {
     return rpc<MeInfo>('me', { p_token: token });
   },
 
-  async nextContact(token: string, segment: Segment): Promise<Kontakt | null> {
+  async nextContact(token: string, segment: Segment, jenSWebem = false): Promise<Kontakt | null> {
     // Segment se posílá VŽDY (migrace 028). Server bez něj vrací chaty, takže přepínač
     // „Architekti" by jinak tiše volal chaty (kontrola 75).
+    // Od migrace 110 (filtr „Jen kontakty s webem“, Albert 7. 12. 2026): p_jen_s_webem jde jen zapnutý, vypnutý filtr pošle
+    // přesně dřívější tělo (server bez parametru = bez filtru, kontrola 361).
     try {
-      return await rpc<Kontakt | null>('next_contact', { p_token: token, p_segment: segment });
+      return await rpc<Kontakt | null>('next_contact', { p_token: token, p_segment: segment, ...(jenSWebem ? { p_jen_s_webem: true } : {}) });
     } catch (e) {
       // Server bez migrace 028 (appka pushnutá dřív, nebo 028 vrácená dřív než appka) zná jen
       // next_contact(p_token) a na p_segment odpoví PGRST202. Ten starý server má jen chaty,
       // takže chaty se zkusí znovu bez segmentu a volání nestojí. Architekty NIKDY: dostali by
       // chatu pod přepínačem „Architekti" (revize 28. 9.).
       if (!(e instanceof RpcChyba) || e.kod !== 'PGRST202') throw e;
+      // Od migrace 110: zapnutý filtr na serveru bez 110 nikdy tiše bez filtru (ani druhým pokusem níž), jen hláška
+      if (jenSWebem) throw new Error(BEZ_110_FILTR);
       if (segment === 'architekt') {
         throw new Error('Server ještě neumí volat architekty (chybí na něm migrace 028). Chaty volat jde.');
       }
@@ -700,6 +765,128 @@ export const supabaseApi: Api = {
     });
   },
 
+  /* ---- kontrola odpovědí (migrace 083) ---- */
+
+  async kontrolaDetail(token: string, kontaktId: number) {
+    return rpc<KontrolaOdpovedi>('kontrola_odpovedi_detail', { p_token: token, p_kontakt_id: kontaktId });
+  },
+
+  async kontrolaNastav(token: string, kontaktId: number, zapnout: boolean) {
+    return rpc<KontrolaOdpovedi>('kontrola_odpovedi_nastav', { p_token: token, p_kontakt_id: kontaktId, p_zapnout: zapnout });
+  },
+
+  async navrhSchvalit(token: string, navrhId: number) {
+    return rpc<NavrhKeKontrole>('kontrola_navrh_schvalit', { p_token: token, p_navrh_id: navrhId });
+  },
+
+  async navrhVratit(token: string, navrhId: number, poznamka: string) {
+    return rpc<NavrhKeKontrole>('kontrola_navrh_vratit', { p_token: token, p_navrh_id: navrhId, p_poznamka: poznamka });
+  },
+
+  // migrace 105 (Albert 5. 12. 2026): „Schválit vše“ pošle jen id návrhů, které stránka s filtry ukazuje; server každé schválí jako
+  // navrhSchvalit a co neprojde, přeskočí s důvodem; server bez 105 = BEZ_105_SCHVALIT_VSE
+  async navrhySchvalitVse(token: string, navrhIds: number[]) {
+    try {
+      return await rpc<SchvalitVseVysledek>('kontrola_navrh_schvalit_vse', { p_token: token, p_navrh_ids: navrhIds });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_105_SCHVALIT_VSE);
+      throw e;
+    }
+  },
+
+  /* ---- super klienti, web na míru (migrace 086); server bez 086 (PGRST202) = nikdo není super klient ---- */
+
+  async superKlientDetail(token: string, kontaktId: number) {
+    try {
+      return await rpc<SuperKlientDetail>('super_klient_detail', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) return { kontakt_id: kontaktId, viditelne: false, smi_menit: false };
+      throw e;
+    }
+  },
+
+  async superKlientNastav(token: string, kontaktId: number, zapnout: boolean, chceNahled: boolean | null) {
+    return rpc<SuperKlientDetail>('super_klient_nastav', {
+      p_token: token, p_kontakt_id: kontaktId, p_zapnout: zapnout, p_chce_nahled: chceNahled,
+    });
+  },
+
+  async keSchvaleni(token: string) {
+    return rpc<KeSchvaleni>('ke_schvaleni_seznam', { p_token: token });
+  },
+
+  // migrace 107 (Albert 5. 12. 2026 ~23:25): odkaz ze souhrnu ke schválení, jen e-maily jednoho schvalovatele; server bez 107 = BEZ_107_SCHVALUJE
+  async keSchvaleniSchvaluje(token: string, schvaluje: number) {
+    try {
+      return await rpc<KeSchvaleniSchvaluje>('ke_schvaleni_schvaluje', { p_token: token, p_schvaluje: schvaluje });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_107_SCHVALUJE);
+      throw e;
+    }
+  },
+
+  // jen počet pro pilulku (oprava 28. 11. 2026): horní lišta netahá celé návrhy; server bez ní (PGRST202) = 0
+  async keSchvaleniPocet(token: string) {
+    try {
+      return await rpc<KeSchvaleniPocet>('ke_schvaleni_pocet', { p_token: token });
+    } catch (e) {
+      if (neniNaServeru(e)) return { pocet_ceka: 0 };
+      throw e;
+    }
+  },
+
+  async superKlientiOdznaky(token: string) {
+    try {
+      return await rpc<SuperKlientOdznak[]>('super_klienti_odznaky', { p_token: token });
+    } catch (e) {
+      if (neniNaServeru(e)) return [];
+      throw e;
+    }
+  },
+
+  /* ---- filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ---- */
+
+  async zpravyPriznaky(token: string, hledat: string | null = null) {
+    // hledaný text oříznutý, prázdný jako null (server pak hledani nevrací); strop 200 znaků hlídá server i appka (zpravyFiltr.ts)
+    const h = (hledat ?? '').trim();
+    try {
+      return await rpc<ZpravyPriznaky>('zpravy_priznaky', { p_token: token, p_hledat: h ? h : null });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_091_FILTRY);
+      throw e;
+    }
+  },
+
+  async kontaktKarta(token: string, kontaktId: number) {
+    try {
+      return await rpc<Kontakt>('kontakt_karta', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_091_KARTA);
+      throw e;
+    }
+  },
+
+  /* ---- soukromé poznámky lidí ke klientům (migrace 092, Albert 30. 11. 2026) ---- */
+
+  async poznamkyLidi(token: string, kontaktId: number) {
+    try {
+      return await rpc<PoznamkyLidi>('poznamky_lidi_cti', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_092_POZNAMKY);
+      throw e;
+    }
+  },
+
+  async poznamkyLidiUloz(token: string, kontaktId: number, text: string) {
+    // text jde doslova (mezery na krajích ořízne server, prázdný poznámku smaže); strop 4 000 znaků hlídá server i pole
+    try {
+      return await rpc<PoznamkyLidi>('poznamky_lidi_uloz', { p_token: token, p_kontakt_id: kontaktId, p_text: text });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_092_POZNAMKY);
+      throw e;
+    }
+  },
+
   /* ---- přepínání účtů Claude (migrace 011) ---- */
 
   async getAutomationStatus(token: string): Promise<AutomationStatus> {
@@ -834,6 +1021,16 @@ export const supabaseApi: Api = {
     }
   },
 
+  async statistikyHodnoceniWebu(token: string): Promise<StatistikyHodnoceniWebu> {
+    // Migrace 101 (Albert 1. 12. 2026): jen super admin (server Volajícímu odmítne); server bez 101 funkci nezná
+    try {
+      return await rpc<StatistikyHodnoceniWebu>('statistiky_hodnoceni_webu', { p_token: token });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_101_HODNOCENI);
+      throw e;
+    }
+  },
+
   async praceTep(token: string, druh: DruhSignalu, kontaktId: number | null = null): Promise<boolean> {
     // prace_tep (migrace 072, kontrakt §4.1): kontakt jen u karty; konec s keepalive (pagehide, zavírání stránky). Server bez
     // 072 funkci nemá (PGRST202) = false, časovač se zastaví; jiné chyby hodí (časovač je spolkne).
@@ -933,6 +1130,19 @@ export const supabaseApi: Api = {
   },
   async prehledDefinice(token: string): Promise<PrehledObalka<DataDefinice>> {
     return prehledRpc('prehled_definice', { p_token: token });
+  },
+  // Pavlovy reporty (migrace 087): přes prehledRpc (kontrola 271), server bez 087 = BEZ_087_PREHLED; parametry doslova jako server
+  async prehledKombinace(token: string, filtr: PrehledFiltrVstup | null = null): Promise<PrehledObalka<DataKombinace>> {
+    return prehled087(prehledRpc('prehled_kombinace', { p_token: token, p_filtr: filtr }));
+  },
+  async prehledNavazani(
+    token: string,
+    filtr: PrehledFiltrVstup | null = null,
+    volby: Partial<VolbyNavazani> | null = null,
+    kurzor: string | null = null,
+    limit = 50
+  ): Promise<PrehledObalka<DataNavazani>> {
+    return prehled087(prehledRpc('prehled_navazani', { p_token: token, p_filtr: filtr, p_volby: volby, p_kurzor: kurzor, p_limit: limit }));
   },
 
   // Přehled vedení, nastavení (migrace 072, úkol 14b, kontrakt §4.3 až §4.5): parametry doslova jako server; seznam bez řádků

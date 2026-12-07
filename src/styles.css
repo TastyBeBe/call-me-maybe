@@ -1628,6 +1628,20 @@ body.pig-layer .drawer {
   cursor: default;
 }
 
+/* filtr „Jen kontakty s webem“ pod přepínačem ve volání (migrace 110, Albert 7. 12. 2026); klikací jen popisek, ne celý řádek */
+.checkbox-row.filtr-webu {
+  width: fit-content;
+  margin: -4px 0 14px;
+}
+
+.checkbox-row.filtr-webu input:disabled {
+  cursor: default;
+}
+
+.filtr-webu-prazdno {
+  margin-top: 4px;
+}
+
 .segmented.segment-filter button {
   font-size: 13px;
   padding: 5px 12px;
@@ -1751,7 +1765,8 @@ body.pig-layer .drawer {
   min-width: 96px;
 }
 
-.call-card.seg-obor .call-row.jejich-web-radek {
+.call-card.seg-obor .call-row.jejich-web-radek,
+.call-card.seg-architekt .call-row.jejich-web-radek {
   align-items: flex-start;
 }
 
@@ -1804,7 +1819,8 @@ body.pig-layer .drawer {
   padding-top: 8px;
 }
 
-.obor-udaje .jejich-web {
+.obor-udaje .jejich-web,
+.arch-udaje .jejich-web {
   margin: 4px 0 0;
 }
 
@@ -2870,18 +2886,23 @@ table.kontakty tbody tr.selected .cena-hosting {
 }
 
 /* Zájem podle volajících (migrace 069, Albert 15. 11. 2026): tabulka klientů po volajících ve Statistikách, jen super admin.
-   Jazyk tabulky Kontaktů (table.kontakty), ale bez šířky 760 px: pět sloupců se vejde i na telefon. */
-.zajem-wrap {
+   Jazyk tabulky Kontaktů (table.kontakty), ale bez šířky 760 px: pět sloupců se vejde i na telefon.
+   Tytéž styly má tabulka „Úspěšnost podle hodnocení webu“ (migrace 101) pod vlastní třídou table.hodnoceni-webu-tabulka
+   (a obal .hodnoceni-webu-wrap), ať ji lokátory tabulky zájmu nenajdou (1. 12. 2026, S52); řádek zajem-bez nemá. */
+.zajem-wrap,
+.hodnoceni-webu-wrap {
   margin-top: 4px;
 }
 
-table.zajem-tabulka {
+table.zajem-tabulka,
+table.hodnoceni-webu-tabulka {
   border-collapse: collapse;
   width: 100%;
   font-size: 15px;
 }
 
-table.zajem-tabulka thead th {
+table.zajem-tabulka thead th,
+table.hodnoceni-webu-tabulka thead th {
   text-align: left;
   font-size: 12px;
   font-weight: 800;
@@ -2895,23 +2916,29 @@ table.zajem-tabulka thead th {
 
 table.zajem-tabulka td,
 table.zajem-tabulka tbody th,
-table.zajem-tabulka tfoot th {
+table.zajem-tabulka tfoot th,
+table.hodnoceni-webu-tabulka td,
+table.hodnoceni-webu-tabulka tbody th,
+table.hodnoceni-webu-tabulka tfoot th {
   padding: 9px 12px;
   border-bottom: 2px solid var(--butter-dot);
   text-align: left;
   vertical-align: middle;
 }
 
-table.zajem-tabulka .cislo {
+table.zajem-tabulka .cislo,
+table.hodnoceni-webu-tabulka .cislo {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-table.zajem-tabulka .zajem-kdo {
+table.zajem-tabulka .zajem-kdo,
+table.hodnoceni-webu-tabulka .zajem-kdo {
   font-weight: 800;
 }
 
-table.zajem-tabulka td.zajem-celkem {
+table.zajem-tabulka td.zajem-celkem,
+table.hodnoceni-webu-tabulka td.zajem-celkem {
   font-weight: 800;
   color: var(--orange);
 }
@@ -2922,12 +2949,15 @@ table.zajem-tabulka tr.zajem-bez .zajem-kdo {
   color: var(--ink-soft);
 }
 
-table.zajem-tabulka tfoot tr.zajem-soucet {
+table.zajem-tabulka tfoot tr.zajem-soucet,
+table.hodnoceni-webu-tabulka tfoot tr.zajem-soucet {
   background: var(--butter);
 }
 
 table.zajem-tabulka tfoot td,
-table.zajem-tabulka tfoot th {
+table.zajem-tabulka tfoot th,
+table.hodnoceni-webu-tabulka tfoot td,
+table.hodnoceni-webu-tabulka tfoot th {
   border-top: var(--border);
   border-bottom: none;
   font-weight: 800;
@@ -2939,11 +2969,15 @@ table.zajem-tabulka tfoot th {
 @media (max-width: 560px) {
   table.zajem-tabulka,
   table.zajem-tabulka > tbody,
-  table.zajem-tabulka > tfoot {
+  table.zajem-tabulka > tfoot,
+  table.hodnoceni-webu-tabulka,
+  table.hodnoceni-webu-tabulka > tbody,
+  table.hodnoceni-webu-tabulka > tfoot {
     display: block;
   }
 
-  table.zajem-tabulka > thead {
+  table.zajem-tabulka > thead,
+  table.hodnoceni-webu-tabulka > thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2956,7 +2990,9 @@ table.zajem-tabulka tfoot th {
   }
 
   table.zajem-tabulka tbody tr,
-  table.zajem-tabulka tfoot tr {
+  table.zajem-tabulka tfoot tr,
+  table.hodnoceni-webu-tabulka tbody tr,
+  table.hodnoceni-webu-tabulka tfoot tr {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px 8px;
@@ -2964,7 +3000,8 @@ table.zajem-tabulka tfoot th {
     border-bottom: 2px solid var(--butter-dot);
   }
 
-  table.zajem-tabulka tfoot tr {
+  table.zajem-tabulka tfoot tr,
+  table.hodnoceni-webu-tabulka tfoot tr {
     border-top: var(--border);
     border-bottom: none;
   }
@@ -2972,21 +3009,28 @@ table.zajem-tabulka tfoot th {
   table.zajem-tabulka td,
   table.zajem-tabulka tbody th,
   table.zajem-tabulka tfoot td,
-  table.zajem-tabulka tfoot th {
+  table.zajem-tabulka tfoot th,
+  table.hodnoceni-webu-tabulka td,
+  table.hodnoceni-webu-tabulka tbody th,
+  table.hodnoceni-webu-tabulka tfoot td,
+  table.hodnoceni-webu-tabulka tfoot th {
     padding: 0;
     border: none;
   }
 
-  table.zajem-tabulka .zajem-kdo {
+  table.zajem-tabulka .zajem-kdo,
+  table.hodnoceni-webu-tabulka .zajem-kdo {
     grid-column: 1 / -1;
   }
 
-  table.zajem-tabulka td.cislo {
+  table.zajem-tabulka td.cislo,
+  table.hodnoceni-webu-tabulka td.cislo {
     text-align: left;
     font-size: 17px;
   }
 
-  table.zajem-tabulka td[data-label]::before {
+  table.zajem-tabulka td[data-label]::before,
+  table.hodnoceni-webu-tabulka td[data-label]::before {
     content: attr(data-label);
     display: block;
     font-size: 12px;
@@ -3000,7 +3044,9 @@ table.zajem-tabulka tfoot th {
 /* úzký telefon (rámeček pod 300 px): čísla po dvou, ať se popisky jako „Odpověděl“ nelámou uprostřed slova */
 @media (max-width: 380px) {
   table.zajem-tabulka tbody tr,
-  table.zajem-tabulka tfoot tr {
+  table.zajem-tabulka tfoot tr,
+  table.hodnoceni-webu-tabulka tbody tr,
+  table.hodnoceni-webu-tabulka tfoot tr {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -4615,6 +4661,28 @@ table.kontakty.kompakt .mlceni-bunka > * {
   margin: 0 0 12px;
 }
 
+/* Migrace 088 (Albert 29. 11. 2026): co chybí k uložení detailu stojí hned nad tlačítkem Uložit změny (title na telefonu
+   nikdo neviděl); po kliku jako hláška a chybějící pole zvýrazněné (pole mají v appce outline: none) */
+.drawer .ulozit-chybi {
+  margin: 12px 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.drawer .ulozit-chybi.chyba {
+  background: var(--pink);
+  color: var(--paper-on-dark);
+  border: var(--border);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow-hard-sm);
+  padding: 10px 16px;
+}
+.drawer .field.chybi textarea,
+.drawer .duvod-odmitnuti-obal.chybi select,
+.drawer .duvod-odmitnuti-obal.chybi textarea {
+  outline: 3px solid var(--pink);
+  outline-offset: 2px;
+}
+
 /* Potvrzení Odmítnuto ve volání s výběrem důvodu: nad sloupcem prasátka (pig.css z-index 1001) jako okno Zavolal/a jsem
    (.dovolani-scrim, migrace 061), jinak by na telefonu zakrýval začátek výběru. Potvrzení studené karty zůstává jako dřív. */
 .scrim.nad-prokchopem {
@@ -5964,6 +6032,42 @@ table.kontakty.kompakt .mlceni-bunka > * {
   line-height: 1.35;
 }
 
+/* pravidla kanálů pod tabulkou kanálů po návrhu (migrace 096) */
+.prehled-kanaly-pravidla {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-tlumena);
+  max-width: 75ch;
+}
+
+.prehled-kanaly-pravidla li + li {
+  margin-top: 4px;
+}
+
+.prehled-kanaly-pravidla strong {
+  color: var(--ink);
+}
+
+/* tabulka kanálů se na telefonu vejde celá (čtyři sloupce, menší písmo a užší okraje buněk, „Kanál nezjištěn“ smí zalomit;
+   změřeno 390 px: 299 → pod 286 px rámečku; kontrola e2e PK5) */
+@media (max-width: 480px) {
+  .prehled-tabulka[data-tabulka="kanaly"] {
+    font-size: 12.5px;
+  }
+
+  .prehled-tabulka[data-tabulka="kanaly"] th,
+  .prehled-tabulka[data-tabulka="kanaly"] td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+
+  .prehled-tabulka[data-tabulka="kanaly"] tbody th {
+    white-space: normal;
+  }
+}
+
 .prehled-radek-neprirazeno th,
 .prehled-radek-neprirazeno td {
   border-top: 2px dashed var(--ink-soft);
@@ -6541,4 +6645,504 @@ table.kontakty.kompakt .mlceni-bunka > * {
   .nastaveni-tabulka .nastaveni-akce {
     white-space: normal;
   }
+}
+
+/* Kontrola odpovědí (migrace 083, Albert 26. 11. 2026): přepínač v detailu klienta a karta návrhu e-mailu ve vlákně */
+.kontrola-panel {
+  margin: 14px 0 0;
+}
+.kontrola-popis {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.badge.navrh-ok {
+  background: var(--green);
+  color: var(--paper-on-dark);
+}
+.navrh-karta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+}
+.navrh-hlava {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.navrh-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.navrh-telo {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--cream);
+  border: var(--border);
+  border-radius: var(--r-ctl);
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.navrh-vysledek {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+}
+.navrh-akce {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.navrh-vraceni {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.navrh-vraceni textarea {
+  width: 100%;
+  min-height: 80px;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .navrh-akce .pill-btn {
+    flex: 1 1 100%;
+  }
+}
+/* Koncept návrhu v Gmailu (migrace 093): odkaz „Upravit a poslat v Gmailu“ vypadá jako tlačítko vedle Schválit a Vrátit */
+.navrh-akce a.pill-btn {
+  text-decoration: none;
+  text-align: center;
+}
+.navrh-koncept-veta {
+  font-size: 13px;
+  margin: 0;
+}
+
+/* Web na míru, super klienti (migrace 086, Albert 27. 11. 2026): přepínač v detailu, okně po hovoru a na kartě hovoru,
+   odznak v seznamech a stránka Ke schválení. Barvy z palety appky, žádná nová rodina barev. */
+.web-na-miru-prepinac {
+  margin-top: 10px;
+}
+.web-na-miru-volba {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0 22px;
+}
+.web-na-miru-popis {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+/* ⚠ od 30. 11. 2026: v detailu předvybrané „chce“ a tlačítko Uložit Web na míru (na telefonu pod textem, bez vodorovného posunu) */
+.web-na-miru-vyber {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px 0 0 22px;
+}
+.web-na-miru-vyber .web-na-miru-popis {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.badge.web-na-miru {
+  background: var(--green);
+  color: var(--paper-on-dark);
+}
+.ke-schvaleni-karta {
+  margin: 12px 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.ke-schvaleni-meta {
+  font-size: 13px;
+  margin-top: 2px;
+}
+/* migrace 099: řádek „Super klient: <vlastník> (označil/a …) · Volal(a): …“ stejně malý jako řádek nad ním, dlouhá jména se zalomí */
+.ke-schvaleni-vlastnik {
+  font-size: 13px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.ke-schvaleni-odkazy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (max-width: 480px) {
+  .web-na-miru-volba {
+    flex-direction: column;
+    margin-left: 0;
+  }
+  .ke-schvaleni-odkazy .btn {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+}
+.badge.web-na-miru {
+  white-space: nowrap;
+}
+/* oprava 28. 11. 2026 (nález 12): v řádcích seznamů „na míru“ a „bez náhledu“ vedle sebe, na úzkém řádku se zalomí (žádný
+   posun do strany, e2e O61a) */
+.web-na-miru-odznaky {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  vertical-align: middle;
+  max-width: 100%;
+}
+.web-na-miru-bez {
+  white-space: nowrap;
+}
+/* zrušení Web na míru se napřed potvrdí přímo pod přepínačem (i v okně po hovoru, kde by druhé okno překrylo první) */
+.web-na-miru-potvrzeni {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 2px solid var(--orange);
+  border-radius: var(--r-ctl);
+  background: var(--cream);
+}
+.web-na-miru-potvrzeni-tlacitka {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Legenda (Albert 27. 11. 2026): tlačítko v horní liště a okno s vysvětlením každého stavu a odznaku */
+.legenda-btn {
+  white-space: nowrap;
+}
+.legenda-okno {
+  max-width: 640px;
+  width: calc(100vw - 32px);
+}
+.legenda-okno .modal-body {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.legenda-skupina h4 {
+  margin: 12px 0 6px;
+}
+.legenda-skupina ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.legenda-skupina li {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Pavlovy reporty (migrace 087, 28. 11. 2026): čipy bloku Navázání po návrhu, tlačítko karty klienta v řádku, definice sloupců Kombinací */
+.navazani-volby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.navazani-volby .segmented {
+  flex-wrap: wrap;
+}
+.navazani-karta {
+  display: block;
+  margin-top: 6px;
+}
+.prehled-definice-sloupcu {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.prehled-definice-sloupcu dt {
+  font-weight: 700;
+}
+.prehled-definice-sloupcu dd {
+  margin: 0 0 0 12px;
+}
+
+/* ---------- Filtry zpráv a profil klienta ze jména (migrace 091, Albert 29. 11. 2026 večer) ----------
+   Jméno klienta je tlačítko, které vypadá jako text s tečkovaným podtržením (jako jméno v kalendáři), v odznaku jako odznak.
+   Položka seznamu vláken je rám: vlákno otevře tlačítko přes celou plochu (::after), jméno klienta leží nad ním (z-index). */
+.klient-odkaz {
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.klient-odkaz:hover {
+  text-decoration-style: solid;
+}
+.klient-odkaz:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* v odznaku (Zprávy): vzhled odznaku zůstává, podtržení řekne, že jde kliknout */
+.klient-odkaz.badge {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-pill);
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.klient-odkaz.badge:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.thread-item {
+  position: relative;
+}
+.thread-item-open {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.thread-item-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-ctl);
+}
+.thread-item-open:focus-visible {
+  outline: none;
+}
+.thread-item-open:focus-visible::after {
+  outline: 3px solid var(--orange);
+  outline-offset: 1px;
+}
+.thread-item .klient-odkaz {
+  position: relative;
+  z-index: 1;
+}
+/* detail ze jména nad panelem řádků Přehledu (ten je taky .drawer) */
+.karta-klienta-vrstva .drawer-scrim {
+  z-index: 60;
+}
+.karta-klienta-vrstva .drawer {
+  z-index: 61;
+}
+.karta-klienta-stav {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 75;
+  width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.karta-klienta-stav.chyba {
+  background: var(--yellow);
+}
+.filtry-zprav {
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.filtry-zprav-rada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.filtry-zprav .segmented {
+  flex-wrap: wrap;
+}
+.filtry-zprav-hledat {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.filtry-zprav-hledat .search-input {
+  padding: 7px 16px;
+  font-size: 15px;
+}
+.filtry-zprav-veta {
+  margin: 0;
+  font-size: 13px;
+}
+/* migrace 103 (Albert 1. 12. 2026 ~23:45: „by default they are filtered out“): věta o skrytých e-mailech běžných klientů hned pod
+   větou „Zobrazeno …“, výraznější, ať nic nezmizí potichu */
+.filtry-zprav-skryto {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  .filtry-zprav .pill-btn.sm {
+    flex: 1 1 auto;
+  }
+}
+/* migrace 097 (balíček N1): dlouhá pilulka „Jen moji super klienti a mých volajících“ se na úzkém displeji zalomí, ať stránka
+   nepřeteče do strany (telefon 390 px) */
+.filtry-zprav .pill-btn.filtr-zprav-moje {
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.25;
+}
+/* migrace 105 (Albert 5. 12. 2026: filtr podle typu e-mailu a „Schválit vše“ jen pro to, co filtr ukazuje): řada „Typ e-mailu“
+   na Ke schválení (popisek malý, dlouhé pilulky se na telefonu zalomí) a tlačítko „Schválit vše“ nad kartami s výsledkem pod ním */
+.filtry-zprav-popisek {
+  font-size: 13px;
+  font-weight: 600;
+}
+.filtry-zprav .pill-btn.filtr-zprav-typ {
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.25;
+}
+/* migrace 107: tlačítko ze souhrnu ke schválení ve Zprávách */
+.souhrn-odkaz {
+  margin-top: 8px;
+  white-space: normal;
+}
+.ke-schvaleni-hromadne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.ke-schvaleni-hromadne .muted {
+  font-size: 13px;
+  min-width: 0;
+}
+.ke-schvaleni-vysledek {
+  margin: 0 0 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ke-schvaleni-vysledek ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 480px) {
+  .ke-schvaleni-hromadne .pill-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- soukromá poznámka ke klientovi (migrace 092, Albert 30. 11. 2026) ----------
+   Detail klienta i karta hovoru: „Moje poznámka (jen pro mě, automatizace ji nečte)“, pod ní pro super admina poznámky ostatních.
+   Na telefonu (≈ 400 px) se řádek s tlačítkem zalomí a dlouhé slovo nepřeteče do strany. */
+.poznamka-lidi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.poznamka-lidi.na-karte {
+  margin-top: 14px;
+}
+.poznamka-lidi-nadpis label {
+  cursor: pointer;
+}
+.poznamka-lidi.na-karte .poznamka-lidi-nadpis {
+  margin-top: 0;
+}
+.poznamka-lidi-pole {
+  min-height: 64px;
+  overflow-wrap: anywhere;
+}
+.poznamka-lidi-radek {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.poznamka-lidi-stav,
+.poznamka-lidi-napoveda,
+.poznamka-lidi-rozsah {
+  margin: 0;
+  font-size: 13px;
+}
+.poznamka-lidi-ostatni {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.poznamka-lidi-ostatni-nadpis {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.poznamka-lidi-cizi {
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--cream);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.poznamka-lidi-cizi-hlava {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-bottom: 2px;
+}
+.poznamka-lidi-cizi-hlava strong {
+  color: var(--ink);
+}
+.poznamka-lidi-cizi-text,
+.poznamka-lidi-ro {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* migrace 106 (Albert 5. 12. 2026): značka předaného klienta „původně X“ (čí byl, než Volající přišel o přístup); v řádcích
+   seznamů menší a vždy na jednom řádku (na úzkém displeji spadne celá pod jméno), příliš dlouhé jméno končí třemi tečkami
+   místo posunu do strany; v řádku seznamu (flex) se nezužuje, zalomí se jméno klienta */
+.badge.predani-znacka {
+  font-weight: 700;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.badge.predani-znacka.compact {
+  font-size: 11.5px;
+  padding: 1px 7px;
+  box-shadow: none;
+}
+.predani-text {
+  font-weight: 700;
 }

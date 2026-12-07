@@ -10,6 +10,7 @@ import { useSession } from '../auth';
 import { accountLabel, justStarted, powerSummary } from '../automation';
 import { PowerIcon } from '../icons';
 import { ConfirmModal, ErrorBox, Spinner, errMsg, formatDateTime } from '../ui';
+import { KlientJmeno } from '../components/KartaKlienta';
 
 const JOB_LABELS: Record<string, string> = {
   build: 'stavba webu',
@@ -138,7 +139,7 @@ function StatusBox({ st }: { st: AutomationStatus }) {
               {running.map((j) => (
                 <li key={j.id}>
                   {JOB_LABELS[j.type] ?? j.type}
-                  {j.kontakt_name ? ` — ${j.kontakt_name}` : ''}
+                  {j.kontakt_name ? <> — <KlientJmeno kontaktId={j.kontakt_id} jmeno={j.kontakt_name} /></> : ''}
                   <span className="auto-meta"> · běží od {formatDateTime(j.updated_at)}</span>
                 </li>
               ))}
@@ -180,7 +181,7 @@ function StatusBox({ st }: { st: AutomationStatus }) {
           {running.map((j) => (
             <li key={j.id}>
               {JOB_LABELS[j.type] ?? j.type}
-              {j.kontakt_name ? ` — ${j.kontakt_name}` : ''}
+              {j.kontakt_name ? <> — <KlientJmeno kontaktId={j.kontakt_id} jmeno={j.kontakt_name} /></> : ''}
               <span className="auto-meta">
                 {' '}
                 · účet {j.account ? labelOf(st, j.account) : '—'} · od {formatDateTime(j.updated_at)}

@@ -22,6 +22,10 @@
 // Spuštění: node tests/prehled.test.mjs (APP_ROOT=/cesta/ke/kopii pro mutace). Výsledek „ALL OK (N kontrol)“ nebo řádky
 // „FAIL <id>: …“ a kód 1.
 
+// Pevné hodiny (1. 12. 2026, balíček D S51): test počítá s dneškem a obdobím „Tento měsíc“ dema; tests/hodiny.mjs ho pustí
+// v pevném okamžiku (TEST_NOW, výchozí středa 18. 11. 2026 10:00), takže výsledek nezávisí na kalendáři (první v měsíci, přechod
+// času, svátek).
+import './hodiny.mjs';
 import { build } from 'esbuild';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

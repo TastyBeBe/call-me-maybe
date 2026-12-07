@@ -41,6 +41,8 @@ import {
   ArrowRightIcon,
   SearchIcon,
 } from '../icons';
+import { WebNaMiruOdznak } from '../components/WebNaMiru';
+import PredaniZnacka from '../components/PredaniZnacka';
 
 const PAGE_SIZE = 50;
 
@@ -471,7 +473,7 @@ export default function AdminPage() {
                   <td role="cell" className="row-name kompakt-hlavni">
                     {/* migrace 061: příznak „Údaje z internetu“ jen super adminovi */}
                     <HvezdaPrepinac kontakt={r} onZmena={onHvezda} /> <FlagBadge kontakt={priznakProRoli(r, isSuper)} compact />{' '}
-                    <SegmentBadge kontakt={r} compact /> {kontaktJmeno(r)}
+                    <SegmentBadge kontakt={r} compact /> {kontaktJmeno(r)} <WebNaMiruOdznak kontaktId={r.id} compact />
                   </td>
                   <td role="cell" className="kompakt-hlavni tel-cell">{r.phone || '—'}</td>
                   {/* migrace 062: „Zavolal/a jsem“ v 1. řádku jen u vlastního řádku (u cizího kontaktu prázdná buňka, CSS ji
@@ -486,7 +488,10 @@ export default function AdminPage() {
                   <td role="cell" className="mlci-cell">
                     <MlceniBunka kontakt={r} />
                   </td>
-                  <td role="cell" data-label="volal/a">{jenZaklad(r) ? <Skryto /> : r.last_caller || '—'}</td>
+                  <td role="cell" data-label="volal/a">
+                    {/* migrace 106: u předaného klienta i značka „původně X“ (čí byl, než Volající přišel o přístup) */}
+                    {jenZaklad(r) ? <Skryto /> : <>{r.last_caller || '—'} <PredaniZnacka kontakt={r} compact /></>}
+                  </td>
                   <td role="cell" data-label="web">
                     {r.web ? (
                       <a
@@ -500,7 +505,8 @@ export default function AdminPage() {
                     ) : (
                       <span className="muted">nemá</span>
                     )}
-                    {/* migrace 064 (návrh 6.4): u firmy oboru písmeno hodnocení webu, věta jako title */}
+                    {/* migrace 064 (návrh 6.4): u firmy oboru písmeno hodnocení webu, věta jako title; od migrace 100 (Albert
+                        1. 12. 2026) i u architekta s hodnoceným webem */}
                     <HodnoceniVSeznamu kontakt={r} />
                   </td>
                   {cekani ? (
