@@ -5900,7 +5900,12 @@ const zavriDetailPL = async (page) => {
 };
 const prihlasZnovuPL = async (page, kdo) => {
   await zavriDetailPL(page);
-  if (await page.locator('.hub-dock button').isVisible()) await page.locator('.hub-dock button').click();
+  // After setViewportSize the media query can change before React swaps navigation.
+  if (await page.evaluate(() => matchMedia('(max-width: 980px)').matches)) {
+    await page.locator('.hub-dock button').click();
+  } else {
+    await page.locator('.hub-rail').waitFor({ state: 'visible' });
+  }
   await page.getByRole('button', { name: /odhlásit/i }).click();
   await page.waitForFunction(() => location.hash.includes('login'));
   await page.fill('#username', kdo);
