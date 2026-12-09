@@ -156,14 +156,21 @@ export default function UzivatelePage() {
   const roleBadgeClass = (r: Role) => (r === 'super_admin' ? 'rating' : 'yellow');
 
   return (
-    <div>
-      <p className="eyebrow">lidé</p>
+    <div className="accounts-page">
+      <p className="eyebrow">Správa týmu</p>
       <h1 className="page-title">Uživatelé</h1>
 
+      {isSuper && (
+        <button type="button" className="pill-btn account-jump" onClick={() => {
+          const title = document.getElementById('new-account-title');
+          title?.focus({ preventScroll: true });
+          title?.scrollIntoView({ block: 'start' });
+        }}>Přidat uživatele</button>
+      )}
       <div className="two-col">
         {isSuper ? (
           <div className="card panel">
-            <p className="panel-title">{isOwner ? 'všichni uživatelé' : 'všichni uživatelé — upravit smíš sebe a lidi pod sebou'}</p>
+            <p className="panel-title">{isOwner ? 'Všichni uživatelé' : 'Upravit můžeš sebe a svůj tým'}</p>
             <div className="panel-body">
               <ErrorBox>{error}</ErrorBox>
               {loading ? (
@@ -172,22 +179,25 @@ export default function UzivatelePage() {
                 users.map((u) => (
                   <div key={u.user_id}>
                     <div className="user-row">
-                      <span className="u-name">{u.display_name}</span>
-                      <span className="muted">@{u.username}</span>
-                      <span className={`badge ${roleBadgeClass(u.role)}`}>{roleLabel(u.role)}</span>
-                      {!u.active && <span className="badge neutral">neaktivní</span>}
-                      {u.manager_name && u.manager_id !== session.user_id && (
-                        <span className="muted" style={{ fontSize: 13 }}>pod: {u.manager_name}</span>
-                      )}
-                      <span className="spacer" />
-                      <span className="muted" style={{ fontSize: 13 }}>
-                        {u.calls} hovorů · {u.zajem} zájmů
+                      <div className="account-person">
+                        <span className="u-name">{u.display_name}</span>
+                        <span className="muted">@{u.username}</span>
+                        <span className={`badge ${roleBadgeClass(u.role)}`}>{roleLabel(u.role)}</span>
+                        {!u.active && <span className="badge neutral">neaktivní</span>}
+                        {u.manager_name && u.manager_id !== session.user_id && (
+                          <span className="muted" style={{ fontSize: 13 }}>Vedoucí: {u.manager_name}</span>
+                        )}
+                      </div>
+                      <span className="muted account-numbers">
+                        Hovory {u.calls} · Zájem {u.zajem}
                       </span>
                       {canEdit(u) && (
                         <button
                           type="button"
                           className={`tb-btn${editId === u.user_id ? ' active' : ''}`}
                           title="Upravit uživatele"
+                          aria-label={`Upravit uživatele ${u.display_name}`}
+                          aria-expanded={editId === u.user_id}
                           onClick={() => (editId === u.user_id ? cancelEdit() : startEdit(u))}
                         >
                           <PencilIcon size={16} />
@@ -207,7 +217,7 @@ export default function UzivatelePage() {
                           />
                           <p className="muted" style={{ fontSize: 13, margin: '2px 0 0' }}>
                             Musí být jedinečné: podle jména se lidem přiřazují klienti a zprávy. Velikost písmen ani
-                            diakritika nerozhodují („Mikulas“ je totéž co „Mikuláš“, migrace 046).
+                            diakritika nerozhodují („Mikulas“ je totéž co „Mikuláš“).
                           </p>
                         </div>
                         <div className="field">
@@ -309,7 +319,7 @@ export default function UzivatelePage() {
 
         {isSuper && (
         <div className="card panel">
-          <p className="panel-title">nový uživatel</p>
+          <h2 className="panel-title" id="new-account-title" tabIndex={-1}>Nový uživatel</h2>
           <div className="panel-body">
             <form onSubmit={onSubmit}>
               <div className="field">

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="ocean" x2=".28" y2="1">
+      <stop stop-color="#55ccff"/><stop offset=".5" stop-color="#0885fa"/><stop offset="1" stop-color="#0643c8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".1" cy=".35" r=".85">
+      <stop stop-color="#6bfaff" stop-opacity=".85"/><stop offset="1" stop-color="#248dff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".4" y2="1">
+      <stop stop-color="#fff" stop-opacity=".85"/><stop offset=".58" stop-color="#c5f0ff" stop-opacity=".08"/><stop offset="1" stop-color="#c0efff" stop-opacity=".5"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".55" y2="1">
+      <stop stop-color="white"/><stop offset=".55" stop-color="#f8ffff"/><stop offset="1" stop-color="#d8f3ff"/>
+    </linearGradient>
+    <path id="tile" d="M92 1h72c32 0 48 2 62 11 8 5 13 10 18 18 9 14 11 30 11 62v72c0 32-2 48-11 62-5 8-10 13-18 18-14 9-30 11-62 11H92c-32 0-48-2-62-11-8-5-13-10-18-18C3 212 1 196 1 164V92c0-32 2-48 11-62 5-8 10-13 18-18C44 3 60 1 92 1Z"/>
+    <clipPath id="bounds"><use href="#tile"/></clipPath>
+    <path id="phone" d="M65 70c9-10 18-16 26-15 5 0 8 3 12 9l15 27c4 7 3 13-2 18l-11 11c-2 2-2 5 0 8 7 11 16 20 27 27 3 2 6 2 8 0l11-11c5-5 11-6 18-2l27 15c6 4 9 7 9 12 1 8-5 17-15 26-9 8-21 10-33 6-43-13-85-55-98-98-4-12-2-24 6-33Z"/>
+  </defs>
+  <use href="#tile" fill="url(#ocean)"/>
+  <g clip-path="url(#bounds)">
+    <path d="M-25 168C65 136 162 169 288 55V0H-25Z" fill="#fff" opacity=".14"/>
+    <path d="M-50 144Q86 80 273 204V304H-50Z" fill="url(#glow)"/>
+    <path d="M-50 144Q86 80 273 204" fill="none" stroke="#fff" stroke-opacity=".23" stroke-width="1.5"/>
+  </g>
+  <use href="#tile" fill="none" stroke="url(#edge)" stroke-width="2"/>
+  <use href="#phone" fill="#003fb9" opacity=".26" transform="translate(-2 4)"/>
+  <use href="#phone" fill="url(#porcelain)" stroke="white" stroke-width="1.3" transform="translate(-2 -1)"/>
+  <path d="M150 61c23 4 41 22 45 45M149 84c11 3 19 11 22 22" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+</svg>

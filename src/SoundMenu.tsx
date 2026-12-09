@@ -2,35 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { audio, useAudioSettings } from './audio';
 import { MusicIcon, MusicOffIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 
-/**
- * Zvukové menu (Albert 2026-09-03).
- *
- * Tři nezávislé kanály, každý s vlastním vypínačem A vlastním posuvníkem:
- *   • zvuky aplikace (klik, přechod, odeslání…)
- *   • Prokchop (kviky, zbraně, fanfáry)
- *   • hudba
- *
- * Proč posuvníky a ne jen vypínače: Prokchop je hlasitý a hraje často, kdežto
- * klikání tlačítek chce člověk slyšet pořád. Bez oddělené hlasitosti se dřív
- * musely vypnout obě věci najednou.
- *
- * Náhled: při tažení posuvníku se přehraje ukázka toho kanálu, ať je slyšet,
- * co si člověk nastavuje (u hudby to není potřeba — ta hraje).
- */
-
-interface PigRuntimeLike {
-  play?: (name: string, vol?: number) => void;
-}
-
-function previewPig() {
-  const rt = (window as unknown as { __pig?: PigRuntimeLike }).__pig;
-  try {
-    rt?.play?.('oink_happy', 0.7);
-  } catch {
-    // Prokchop zrovna neběží (odhlášeno / vypnutý) — náhled prostě nebude
-  }
-}
-
 function Row({
   icon,
   label,
@@ -56,6 +27,7 @@ function Row({
         className="snd-toggle"
         data-sfx="none"
         aria-pressed={on}
+        aria-label={label}
         title={on ? `Vypnout: ${label}` : `Zapnout: ${label}`}
         onClick={onToggle}
       >
@@ -86,10 +58,10 @@ function Row({
 
 export default function SoundMenu() {
   const {
-    sfxOn, musicOn, pigOn,
-    sfxVolume, musicVolume, pigVolume,
-    setSfx, setMusic, setPig,
-    setSfxVolume, setMusicVolume, setPigVolume,
+    sfxOn, musicOn,
+    sfxVolume, musicVolume,
+    setSfx, setMusic,
+    setSfxVolume, setMusicVolume,
   } = useAudioSettings();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -101,7 +73,11 @@ export default function SoundMenu() {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        wrapRef.current?.querySelector('button')?.focus();
+      }
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
@@ -111,7 +87,7 @@ export default function SoundMenu() {
     };
   }, [open]);
 
-  const allOff = !sfxOn && !musicOn && !pigOn;
+  const allOff = !sfxOn && !musicOn;
 
   return (
     <div className="snd-wrap" ref={wrapRef}>
@@ -127,7 +103,7 @@ export default function SoundMenu() {
           if (sfxOn) audio.play('click');
         }}
       >
-        {allOff ? <SpeakerOffIcon size={18} /> : <SpeakerIcon size={18} />}
+        {allOff ? <SpeakerOffIcon size={18} /> : <SpeakerIcon size={18} />} Zvuk
       </button>
 
       {open && (
@@ -147,30 +123,6 @@ export default function SoundMenu() {
             onValue={(v) => {
               setSfxVolume(v);
               audio.play('click');
-            }}
-          />
-
-          <Row
-            icon={
-              <img
-                className="snd-pig-ico"
-                src={import.meta.env.BASE_URL + 'icons/procop_icon_32.png'}
-                alt=""
-                aria-hidden="true"
-                style={{ opacity: pigOn ? 1 : 0.35 }}
-              />
-            }
-            label="Prokchop"
-            on={pigOn}
-            value={pigVolume}
-            onToggle={() => {
-              const next = !pigOn;
-              setPig(next);
-              if (next) previewPig();
-            }}
-            onValue={(v) => {
-              setPigVolume(v);
-              previewPig();
             }}
           />
 

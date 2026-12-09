@@ -4,15 +4,16 @@ import { getApi, type AutomationStatus, type Rozvrh } from '../api';
 import { OWNER_USER_ID, useSession } from '../auth';
 import { accountLabel, powerSummary } from '../automation';
 import { isAdminRole, isSuperAdmin } from '../roles';
-import { AlarmIcon, CalendarIcon, ChartIcon, DashboardIcon, FlagIcon, MessageIcon, PhoneIcon, RocketIcon, TableIcon, UsersIcon } from '../icons';
+import { AlarmIcon, ArrowRightIcon, BoltIcon, BookIcon, BriefcaseIcon, CalendarIcon, ChartIcon, DashboardIcon, FlagIcon, GearIcon, InboxIcon, MessageIcon, PhoneIcon, UsersIcon } from '../icons';
 import { dnesHlaska, stavHlaska } from '../rozvrh';
 import { formatCas, formatDateTime, formatKdy, kontaktJmeno } from '../ui';
 import { useZavolat } from '../zavolat';
 import { prahaDen } from '../praha';
+import { useNiky, viditelneNiky } from '../obory';
 
 /** Podtitulek dlaždice Automatizace: stejný stav jako na stránce, ať ho Albert vidí hned. */
 function AutomationTileSub({ st }: { st: AutomationStatus | null }) {
-  if (!st) return <span className="tile-sub">který účet Claude veze agenty</span>;
+  if (!st) return <span className="tile-sub">Stav automatizace a aktivní účet</span>;
   const sum = powerSummary(st);
   const { control } = st;
   let extra = '';
@@ -105,6 +106,7 @@ function ZavolatPripominka() {
 
 export default function HomePage() {
   const session = useSession();
+  const maNavody = viditelneNiky(useNiky()).some((n) => !!n.jak_volat?.trim());
   const isAdmin = isAdminRole(session.role);
   const isSuper = isSuperAdmin(session.role);
   const isOwner = isAdmin && session.user_id === OWNER_USER_ID;
@@ -130,85 +132,111 @@ export default function HomePage() {
   }, [isOwner, session.token]);
 
   return (
-    <div>
-      <p className="eyebrow">webdomov · interní</p>
+    <main className="hub-home">
+      <p className="eyebrow">{new Intl.DateTimeFormat('cs-CZ', {
+        weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Prague',
+      }).format(new Date())}</p>
       <h1 className="page-title">Ahoj, {session.display_name}!</h1>
       <ZavolatPripominka />
       <RozvrhPripominka token={session.token} jaSuper={isSuper} />
-      <div className="home-grid">
-        <Link to="/call" className="big-tile hot">
-          <span className="tile-emoji"><PhoneIcon size={42} /></span>
-          <span className="tile-label">VOLAT</span>
-          <span className="tile-sub">další kontakt z fronty</span>
-        </Link>
-        <Link to="/kalendar" className="big-tile">
-          <span className="tile-emoji"><AlarmIcon size={42} /></span>
-          <span className="tile-label">KALENDÁŘ</span>
-          <span className="tile-sub">{isSuper ? 'komu kdy zavolat, i kalendáře ostatních' : 'komu kdy zavolat'}</span>
-        </Link>
-        <Link to="/stats" className="big-tile">
-          <span className="tile-emoji"><ChartIcon size={42} /></span>
-          <span className="tile-label">MOJE STATISTIKY</span>
-          <span className="tile-sub">hovory, zájem, konverze</span>
-        </Link>
-        <Link to="/moji" className="big-tile">
-          <span className="tile-emoji"><TableIcon size={42} /></span>
-          <span className="tile-label">MOJI KLIENTI</span>
-          <span className="tile-sub">
-            {isSuper ? 'moje kontakty + klienti kohokoli' : 'moje kontakty + vzkazy agentům'}
-          </span>
-        </Link>
-        <Link to="/rozvrh" className="big-tile">
-          <span className="tile-emoji"><CalendarIcon size={42} /></span>
-          <span className="tile-label">ROZVRH</span>
-          <span className="tile-sub">{isSuper ? 'kdy kdo volá a kdo je pozadu' : 'kdy a jak dlouho volám'}</span>
-        </Link>
-        <Link to="/admin" className="big-tile">
-          <span className="tile-emoji"><TableIcon size={42} /></span>
-          <span className="tile-label">KONTAKTY</span>
-          {/* migrace 045 (Albert 20. 10. 2026): Volající vidí stav jen u svých klientů */}
-          <span className="tile-sub">{isSuper ? 'celá databáze + úpravy' : 'všechny kontakty, stav jen u mých'}</span>
-        </Link>
-        {isAdmin && (
-          <>
-            <Link to="/oznacene" className="big-tile">
-              <span className="tile-emoji"><FlagIcon size={42} /></span>
-              <span className="tile-label">OZNAČENÉ</span>
-              <span className="tile-sub">
-                {isSuper ? 'nedořešení klienti — všech lidí' : 'moji klienti, co nejsou dořešení'}
-              </span>
+
+      <div className="hub-home-groups">
+        <section>
+          <h2>Volání</h2>
+          <div className="home-grid">
+            <Link to="/call" className="big-tile hot">
+              <span className="tile-emoji"><PhoneIcon /></span>
+              <span className="tile-label">Volat</span>
+              <span className="tile-sub">Další kontakt ve frontě</span>
+              <ArrowRightIcon className="hub-next" size={18} />
             </Link>
-            <Link to="/zpravy" className="big-tile">
-              <span className="tile-emoji"><MessageIcon size={42} /></span>
-              <span className="tile-label">ZPRÁVY</span>
-              <span className="tile-sub">chat s AI agenty</span>
+            <Link to="/kalendar" className="big-tile">
+              <span className="tile-emoji"><CalendarIcon /></span>
+              <span className="tile-label">Kalendář</span>
+              <span className="tile-sub">{isSuper ? 'Plánované hovory moje i týmu' : 'Komu a kdy mám zavolat'}</span>
             </Link>
-            {/* Přehled vedení (migrace 073, Albert 17. 11. 2026, D2): jen super admin */}
-            {isSuper && (
-              <Link to="/prehled" className="big-tile">
-                <span className="tile-emoji"><DashboardIcon size={42} /></span>
-                <span className="tile-label">PŘEHLED</span>
-                <span className="tile-sub">prodeje, inkaso, lidé a pipeline celé firmy</span>
+            <Link to="/rozvrh" className="big-tile">
+              <span className="tile-emoji"><AlarmIcon /></span>
+              <span className="tile-label">Rozvrh</span>
+              <span className="tile-sub">{isSuper ? 'Směny a plnění plánu' : 'Moje směny a plán volání'}</span>
+            </Link>
+            {maNavody && (
+              <Link to="/jak-volat" className="big-tile">
+                <span className="tile-emoji"><BookIcon /></span>
+                <span className="tile-label">Jak volat</span>
+                <span className="tile-sub">Návody podle oboru</span>
               </Link>
             )}
-            {/* lidi zakládá a spravuje jen super admin (migrace 024) */}
+          </div>
+        </section>
+        <section>
+          <h2>Klienti</h2>
+          <div className="home-grid">
+            <Link to="/moji" className="big-tile">
+              <span className="tile-emoji"><BriefcaseIcon /></span>
+              <span className="tile-label">Moji klienti</span>
+              <span className="tile-sub">{isSuper ? 'Moji klienti a klienti kolegů' : 'Moje kontakty a vzkazy agentům'}</span>
+            </Link>
+            <Link to="/admin" className="big-tile">
+              <span className="tile-emoji"><UsersIcon /></span>
+              <span className="tile-label">Všechny kontakty</span>
+              <span className="tile-sub">{isSuper ? 'Databáze kontaktů a úpravy údajů' : 'Celá databáze, stav u mých klientů'}</span>
+            </Link>
+            {isAdmin && (
+              <Link to="/oznacene" className="big-tile">
+                <span className="tile-emoji"><FlagIcon /></span>
+                <span className="tile-label">Označení klienti</span>
+                <span className="tile-sub">Komu zavolat a co dořešit</span>
+              </Link>
+            )}
+            {isAdmin && (
+              <Link to="/zpravy" className="big-tile">
+                <span className="tile-emoji"><MessageIcon /></span>
+                <span className="tile-label">Zprávy</span>
+                <span className="tile-sub">Konverzace s AI agenty</span>
+              </Link>
+            )}
+            {isSuper && (
+              <Link to="/ke-schvaleni" className="big-tile">
+                <span className="tile-emoji"><InboxIcon /></span>
+                <span className="tile-label">Ke schválení</span>
+                <span className="tile-sub">Návrhy e-mailů ke kontrole</span>
+              </Link>
+            )}
+          </div>
+        </section>
+        <section>
+          <h2>{isSuper || isOwner ? 'Výsledky a správa' : 'Výsledky'}</h2>
+          <div className="home-grid">
+            <Link to="/stats" className="big-tile">
+              <span className="tile-emoji"><ChartIcon /></span>
+              <span className="tile-label">Statistiky</span>
+              <span className="tile-sub">Hovory, zájem a konverze</span>
+            </Link>
+            {isSuper && (
+              <Link to="/prehled" className="big-tile">
+                <span className="tile-emoji"><DashboardIcon /></span>
+                <span className="tile-label">Přehled</span>
+                <span className="tile-sub">Prodeje, platby a výsledky týmu</span>
+              </Link>
+            )}
             {isSuper && (
               <Link to="/uzivatele" className="big-tile">
-                <span className="tile-emoji"><UsersIcon size={42} /></span>
-                <span className="tile-label">UŽIVATELÉ</span>
-                <span className="tile-sub">{isOwner ? 'všichni lidé a role' : 'všichni lidé, upravuješ své'}</span>
+                <span className="tile-emoji"><GearIcon /></span>
+                <span className="tile-label">Uživatelé</span>
+                <span className="tile-sub">{isOwner ? 'Členové týmu a jejich role' : 'Členové týmu a správa mých lidí'}</span>
               </Link>
             )}
             {isOwner && (
               <Link to="/automatizace" className="big-tile">
-                <span className="tile-emoji"><RocketIcon size={42} /></span>
-                <span className="tile-label">AUTOMATIZACE</span>
+                <span className="tile-emoji"><BoltIcon /></span>
+                <span className="tile-label">Automatizace</span>
                 <AutomationTileSub st={auto} />
               </Link>
             )}
-          </>
-        )}
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

@@ -24,7 +24,7 @@ import { ErrorBox, errMsg, formatDateTime } from '../ui';
 
 /** Strop textu, stejný jako na serveru (char_length 4 000, migrace 092). */
 export const POZNAMKA_LIDI_MAX = 4000;
-export const POZNAMKA_LIDI_NADPIS = 'Moje poznámka (jen pro mě, automatizace ji nečte)';
+export const POZNAMKA_LIDI_NADPIS = 'Moje poznámka (vidí ji i super admini)';
 export const POZNAMKA_LIDI_OSTATNI = 'Poznámky ostatních';
 export const POZNAMKA_LIDI_NAPOVEDA = 'Vidíš ji jen ty a super admini. Automatizace ji nečte, takže pokyny pro ni sem nepiš.';
 export const POZNAMKA_LIDI_PLACEHOLDER = 'Co si chceš pamatovat na příští hovor? Třeba „volat po 17. hodině, rozhoduje manželka“.';

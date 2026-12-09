@@ -20,7 +20,7 @@ import LidePicker from '../components/LidePicker';
 import HodnoceniWebuStatistiky from '../components/HodnoceniWebuStatistiky';
 import { ArrowLeftIcon, ArrowRightIcon } from '../icons';
 import { VYBER_JA, clovekZ, odkazPrehleduLidi, rozbalVyber, shrnutiVyberu, type Vyber } from '../lide';
-import { dayWord, topDaysFor } from '../pig/progress';
+import { dayWord, topDaysFor } from '../salesDays';
 import { posunDen, prahaDen } from '../praha';
 import { isSuperAdmin } from '../roles';
 import { datumKratce } from '../rozvrh';
@@ -243,75 +243,77 @@ export default function StatsPage() {
   const nacita = loading || nacitaDen || (kombinace && kombiNacita);
 
   return (
-    <div>
-      <p className="eyebrow">výsledky volání</p>
+    <div className="stats-page">
+      <p className="eyebrow">Výsledky volání</p>
       <h1 className="page-title">Statistiky</h1>
 
-      {isSuper && allStats && allStats.some((u) => u.user_id !== session.user_id) && (
-        <LidePicker
-          value={vyber}
-          onChange={setVyber}
-          lide={lide}
-          ja={session.user_id}
-          popisek="Čí statistiky zobrazit"
-          vychozi={VYBER_JA}
-          className="lide-stranka"
-        />
-      )}
+      <div className="stats-filters">
+        {isSuper && allStats && allStats.some((u) => u.user_id !== session.user_id) && (
+          <LidePicker
+            value={vyber}
+            onChange={setVyber}
+            lide={lide}
+            ja={session.user_id}
+            popisek="Volající"
+            vychozi={VYBER_JA}
+            className="lide-stranka"
+          />
+        )}
 
-      {/* 056 (Albert 27. 10. 2026): období jen super admin (Volající vidí jen svoje čísla celkem, 045) */}
-      {isSuper && (
-        <div className="field stats-obdobi">
-          <label htmlFor="obdobi-select">Za jaké období</label>
-          <div className="den-picker">
-            <select
-              id="obdobi-select"
-              value={den === null ? 'celkem' : 'den'}
-              onChange={(e) => setDen(e.target.value === 'den' ? (den ?? dnes) : null)}
-            >
-              <option value="celkem">Celkem (od začátku)</option>
-              <option value="den">Jeden den</option>
-            </select>
-            {den !== null && (
-              <>
-                <button
-                  type="button"
-                  className="pill-btn sm den-predchozi"
-                  onClick={() => setDen(posunDen(den, -1))}
-                  aria-label="Předchozí den"
-                  title="Předchozí den"
-                >
-                  <ArrowLeftIcon size={16} />
-                </button>
-                <input
-                  id="den-datum"
-                  type="date"
-                  value={den}
-                  max={dnes}
-                  aria-label="Den"
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) setDen(v > dnes ? dnes : v);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="pill-btn sm den-dalsi"
-                  disabled={den >= dnes}
-                  onClick={() => setDen(posunDen(den, 1))}
-                  aria-label="Další den"
-                  title="Další den"
-                >
-                  <ArrowRightIcon size={16} />
-                </button>
-                <button type="button" className="pill-btn sm den-dnes" disabled={den === dnes} onClick={() => setDen(dnes)}>
-                  Dnes
-                </button>
-              </>
-            )}
+        {/* 056 (Albert 27. 10. 2026): období jen super admin (Volající vidí jen svoje čísla celkem, 045) */}
+        {isSuper && (
+          <div className="field stats-obdobi">
+            <label htmlFor="obdobi-select">Období</label>
+            <div className="den-picker">
+              <select
+                id="obdobi-select"
+                value={den === null ? 'celkem' : 'den'}
+                onChange={(e) => setDen(e.target.value === 'den' ? (den ?? dnes) : null)}
+              >
+                <option value="celkem">Celkem (od začátku)</option>
+                <option value="den">Jeden den</option>
+              </select>
+              {den !== null && (
+                <>
+                  <button
+                    type="button"
+                    className="pill-btn sm den-predchozi"
+                    onClick={() => setDen(posunDen(den, -1))}
+                    aria-label="Předchozí den"
+                    title="Předchozí den"
+                  >
+                    <ArrowLeftIcon size={16} />
+                  </button>
+                  <input
+                    id="den-datum"
+                    type="date"
+                    value={den}
+                    max={dnes}
+                    aria-label="Den"
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) setDen(v > dnes ? dnes : v);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="pill-btn sm den-dalsi"
+                    disabled={den >= dnes}
+                    onClick={() => setDen(posunDen(den, 1))}
+                    aria-label="Další den"
+                    title="Další den"
+                  >
+                    <ArrowRightIcon size={16} />
+                  </button>
+                  <button type="button" className="pill-btn sm den-dnes" disabled={den === dnes} onClick={() => setDen(dnes)}>
+                    Dnes
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <ErrorBox>{error || (kombinace ? kombiChyba : den !== null ? denChyba : '')}</ErrorBox>
       {nacita && (
@@ -328,9 +330,8 @@ export default function StatsPage() {
             <>
               {den === null ? (
                 <p className="muted" style={{ margin: '10px 0 0' }}>
-                  {shownName} · Čísla nahoře jsou <strong>hovory</strong>, ne klienti: jeden
-                  klient může mít víc hovorů a po projeveném zájmu se přesune dál podle toho,
-                  jak daleko je jeho web.{isSuper && ' Kolik klientů je právě teď v jakém stavu, je níž.'}
+                  <strong>{shownName}</strong> · Počítají se jednotlivé hovory. Jeden klient může mít několik hovorů.
+                  {isSuper && ' Aktuální stav klientů najdeš níže.'}
                 </p>
               ) : (
                 <p className="muted stats-den-popis" style={{ margin: '10px 0 0' }}>
@@ -338,12 +339,6 @@ export default function StatsPage() {
                   ten den a prodáno = weby, které se ten den prodaly (klient je schválil).
                 </p>
               )}
-              {/* migrace 050 (Albert 21. 10. 2026): nerelevantní kontakty se do konverze nepočítají (ani jako odmítnutí)
-                  a přeplánovaný hovor taky ne; ⚠ NAHRAZUJE „dovoláno = odmítli + zájem“ bez vysvětlení */}
-              <p className="muted" style={{ margin: '4px 0 0' }}>
-                dovoláno = odmítli + zájem (nerelevantní ani přeplánované se nepočítají) · konverze = zájem / dovoláno ·
-                prodáno = klient web schválil (a dál)
-              </p>
               <StatCards stats={shown} />
               <div className="stat-grid" style={{ marginTop: 16 }}>
                 <div className="card stat-card">
@@ -366,7 +361,7 @@ export default function StatsPage() {
                     </div>
                   </>
                 )}
-                {/* kolik dní drží tenhle člověk korunu #1 prodejce (Prokchopovo počítadlo); jen super admin (045), den ho nemá (056) */}
+                {/* kolik dní drží tenhle člověk korunu #1 prodejce; jen super admin (045), den ho nemá (056) */}
                 {den === null && (
                   <>
                     {isSuper && (
@@ -378,6 +373,12 @@ export default function StatsPage() {
                   </>
                 )}
               </div>
+              {/* migrace 050 (Albert 21. 10. 2026): nerelevantní kontakty se do konverze nepočítají (ani jako odmítnutí)
+                  a přeplánovaný hovor taky ne; ⚠ NAHRAZUJE „dovoláno = odmítli + zájem“ bez vysvětlení */}
+              <p className="muted stats-definitions">
+                dovoláno = odmítli + zájem (nerelevantní ani přeplánované se nepočítají) · konverze = zájem / dovoláno ·
+                prodáno = klient schválil web
+              </p>
             </>
           ) : null}
           {den === null ? (
@@ -672,6 +673,7 @@ function ZajemVolajicich({ token }: { token: string }) {
         Zájem podle volajících
         {data && data.celkem.zajem > 0 && <span className="count-pill">{data.celkem.zajem}</span>}
       </h2>
+      <span className="section-field-label">Typ klienta v tomto přehledu</span>
       <SegmentFilter value={segment} onChange={setSegment} />
       <p className="muted" style={{ margin: '0 0 10px' }}>
         Tohle jsou <strong>klienti</strong>, ne hovory. Každý je u toho, kdo mu volal naposledy (jako filtr Volající
@@ -790,6 +792,7 @@ function KlientiFunnel({ token }: { token: string }) {
         Klienti podle stavu
         {celkem > 0 && <span className="count-pill">{celkem}</span>}
       </h2>
+      <span className="section-field-label">Typ klienta v tomto přehledu</span>
       <SegmentFilter value={segment} onChange={setSegment} />
       <p className="muted" style={{ margin: '0 0 10px' }}>
         Tohle jsou <strong>kontakty</strong> v databázi, ne hovory. Součet sedí na{' '}

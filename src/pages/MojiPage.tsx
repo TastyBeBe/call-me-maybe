@@ -341,7 +341,7 @@ export default function MojiPage() {
 
   return (
     <div>
-      <p className="eyebrow">{cizi ? `klienti: ${kohoJmeno}` : 'moji klienti'}</p>
+      <p className="eyebrow">Péče o klienty</p>
       <h1 className="page-title">
         {cizi ? `Klienti — ${kohoJmeno}` : 'Moji klienti'}
         {total > 0 && <span className="count-pill">{total}</span>}
@@ -434,7 +434,7 @@ export default function MojiPage() {
                   <td role="cell" className="row-name kompakt-hlavni">
                     {/* migrace 061: příznak „Údaje z internetu“ jen super adminovi */}
                     <HvezdaPrepinac kontakt={r} onZmena={onHvezda} /> <FlagBadge kontakt={priznakProRoli(r, isSuper)} compact />{' '}
-                    <SegmentBadge kontakt={r} compact /> {kontaktJmeno(r)}{' '}
+                    <SegmentBadge kontakt={r} compact /> <button type="button" className="kompakt-jmeno">{kontaktJmeno(r)}</button>{' '}
                     {/* migrace 106: předaný klient s „původně X“ (super admin vidí, čí byl, než Volající přišel o přístup) */}
                     <PredaniZnacka kontakt={r} compact />
                   </td>

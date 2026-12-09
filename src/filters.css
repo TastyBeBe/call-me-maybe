@@ -1,0 +1,230 @@
+/* One blue selection language across lists, inbox, approvals and people.
+   Keep the panel itself free of blur/containment so fixed phone sheets use
+   the viewport and desktop menus can extend over results. */
+.filtr-panel, .card.filtry-zprav {
+  --filter-rule: 1px solid #314c6d1c;
+  --filter-label: 106px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin: 16px 0;
+  padding: 18px 20px;
+  border: 1px solid #ffffffeb;
+  border-radius: 22px;
+  background: linear-gradient(120deg, #ffffffdc, #ffffffac);
+  box-shadow: inset 0 1px 0 white, 0 2px 6px #17315106, 0 10px 32px #1731510b;
+  overflow: visible;
+}
+.oznacene-uvod { margin: -4px 0 12px; }
+.filtr-rada-1 { gap: 12px 24px; }
+.filtr-obor, .filtr-nastroje, .filtr-hodnoty, .filtr-prepinace, .duvody-hlava {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 7px;
+}
+.filtr-obor { gap: 10px; }
+.filtr-nastroje { width: 100%; gap: 10px; }
+.filtr-nastroje .search-wrap, .filtr-panel.je-telefon .filtr-hledat {
+  position: relative; flex: 1 1 0; min-width: 0;
+}
+.filtr-nastroje .search-wrap > svg {
+  position: absolute; top: 50%; left: 13px;
+  transform: translateY(-50%); pointer-events: none; color: #536884;
+}
+.filtr-nastroje .search-wrap .search-input {
+  width: 100%; min-width: 0; min-height: 41px;
+  padding: 9px 14px 9px 40px;
+  border-radius: 15px; border: 1px solid #88a0bd30;
+  background: #e8eef698; box-shadow: inset 0 1px 2px #17223506;
+  font-size: 15px; color: var(--ink);
+  text-overflow: ellipsis;
+}
+.filtr-nastroje .search-input::placeholder { color: #53647b; }
+.filtr-nastroje .search-input:focus { background: white; }
+.filtr-nazev, .filtr-panel .filtr-skupina-popisek, .lide-picker .lide-picker-popisek {
+  font-size: 13px; font-weight: 610; color: #455972; letter-spacing: 0; line-height: 1.3;
+}
+.filtr-napoveda { font-size: 13px; color: #53647b; font-weight: 440; line-height: 1.45; }
+.filtr-podrobnosti:not([hidden]), .filtr-panel .filtr-volby {
+  display: flex; flex-direction: column; align-items: stretch;
+  min-width: 0; gap: 9px;
+}
+.filtr-panel .filter-bar.filtr-rada-2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.filtr-panel .filtr-volby { grid-column: 1 / -1; grid-row: 1; }
+.filtr-panel .filtr-razeni { grid-column: 2; grid-row: 1; align-self: start; max-width: 100%; }
+.filtr-panel .filtr-razeni .razeni-select { width: 235px; max-width: 100%; }
+.filtr-panel:not(.je-telefon) .filtr-volby > .filtr-skupina:first-child { padding-right: 248px; }
+.filtr-skupina, .filtry-zprav .filtry-zprav-rada {
+  display: grid; grid-template-columns: var(--filter-label) minmax(0, 1fr);
+  gap: 7px; align-items: start;
+}
+:is(.filtr-skupina,.filtry-zprav-rada) > .filtr-nazev { padding: 10px 0 0; }
+.filtr-panel .filtr-kose { padding-top: 10px; border-top: var(--filter-rule); gap: 7px; }
+.filtr-kose .filtr-skupina-popisek { min-width: var(--filter-label); }
+.filtr-panel .segmented, .filtry-zprav .segmented {
+  display: inline-flex; flex-wrap: wrap; align-self: center; justify-self: start; max-width: 100%;
+  border: 0; border-radius: 13px; padding: 3px; gap: 2px;
+  background: #dce5f18c; box-shadow: inset 0 1px 1px #132a4808;
+}
+.filtr-panel .segmented button, .filtry-zprav .segmented button {
+  min-width: 0; min-height: 31px; padding: 5px 10px; border: 0;
+  font-size: 14px; font-weight: 510; color: #31455e; overflow-wrap: anywhere;
+}
+.filtr-panel .segmented button::first-letter { text-transform: uppercase; }
+.filtr-panel .segmented button.active, .filtry-zprav .segmented button.active {
+  background: white; color: #045dbd; font-weight: 640;
+}
+.filtr-panel .segmented button:focus-visible, .filtry-zprav .segmented button:focus-visible { outline-offset: -2px; }
+.filtr-rozbalit, .vyber-vice .vyber-vice-btn, .lide-picker .lide-picker-btn,
+.filtr-panel select, .filtr-panel .filter-bar select {
+  max-width: 100%; min-width: 0; min-height: 36px;
+  padding: 7px 12px; color: #203854; background-color: #ffffffed;
+  border: 1px solid #c9d4e2; border-radius: 11px;
+  box-shadow: 0 1px 2px #19345608;
+  font-size: 14px; font-weight: 530; line-height: 1.32;
+}
+.filtr-rozbalit, .vyber-vice .vyber-vice-btn {
+  display: inline-flex; align-items: center; gap: 9px; cursor: pointer; justify-content: space-between;
+}
+.filtr-rozbalit { min-height: 41px; border-radius: 14px; color: #005fc8; }
+.vyber-vice { min-width: 0; max-width: 100%; }
+.vyber-vice .vyber-vice-btn { vertical-align: middle; }
+.vyber-vice-btn svg { flex: none; }
+.vyber-vice-btn[aria-expanded=true] svg { transform: rotate(180deg); }
+.vyber-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lide-picker .lide-picker-btn.zapnuto, .vyber-vice .vyber-vice-btn.zapnuto,
+.filtr-panel .filter-bar select.cekani-select.zapnuto {
+  color: #004eaa; background-color: #e5f1ff; border-color: #79b4f1;
+}
+.filtr-panel .pill-btn.sm, .card.filtry-zprav .pill-btn.sm, .lide-predvolby .pill-btn.sm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  max-width: 100%; min-height: 35px; min-width: 0; padding: 7px 12px;
+  color: #243b55; background: #edf2f8; border: 1px solid transparent;
+  border-radius: 11px; box-shadow: none; font-size: 14px; font-weight: 510;
+  white-space: normal; line-height: 1.28; text-align: left;
+}
+.filtr-panel .pill-btn.sm[aria-pressed=true], .card.filtry-zprav .pill-btn.sm[aria-pressed=true],
+.lide-predvolby .pill-btn.sm[aria-pressed=true], .filtr-panel .pill-btn.filtr-telefon-btn,
+.filtr-sheet .pill-btn.filtr-sheet-hotovo {
+  background: #0067d8; border-color: #0067d8; color: white; box-shadow: inset 0 1px 0 #ffffff25;
+}
+.filtr-panel .filtr-prepinace .pill-btn, .filtr-panel .oznacene-druhy .filtr-hodnoty .pill-btn {
+  justify-content: flex-start; background: transparent; padding-left: 6px;
+}
+.filtr-panel .filtr-prepinace .pill-btn[aria-pressed=true],
+.filtr-panel .oznacene-druhy .filtr-hodnoty .pill-btn[aria-pressed=true] {
+  background: #e5f1ff; color: #004eaa; border-color: #b7d6fa; box-shadow: none;
+}
+.filtr-panel :is(.filtr-prepinace,.oznacene-druhy .filtr-hodnoty) button::before {
+  content: ""; display: inline-grid; place-items: center; flex: none;
+  width: 17px; height: 17px; border: 1px solid #95a5b8; border-radius: 6px; background: white;
+}
+.filtr-panel :is(.filtr-prepinace,.oznacene-druhy .filtr-hodnoty) button[aria-pressed=true]::before {
+  content: "✓"; color: white; font: 650 13px/1 system-ui; background: #0067d8; border-color: #0067d8;
+}
+.filtr-panel .flag-filter-bar.oznacene-druhy {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: 7px; margin: 4px 0 0; padding-top: 13px; border-top: var(--filter-rule);
+}
+.duvody-hlava { gap: 8px 14px; }
+.duvody-hlava strong { font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+.duvody-hlava .pill-btn { margin-left: auto; }
+.duvod-pocet { font-size: 13px; color: #506782; font-variant-numeric: tabular-nums; }
+.filtr-panel .filtr-cipy { border-top: var(--filter-rule); padding-top: 12px; }
+.filtr-panel .filtr-cip {
+  min-height: 32px; padding: 5px 10px 5px 12px; border: 1px solid #b8d7fc;
+  border-radius: 99px; background: #e6f2ff; color: #004f9f;
+  box-shadow: none; font-weight: 540; overflow-wrap: anywhere;
+}
+.filtr-panel .pill-btn.zrusit-filtry, .card.filtry-zprav .pill-btn.zrusit-filtry {
+  background: transparent; color: #005eba; border: none; box-shadow: none;
+}
+.filtr-panel .filtr-cipy .zrusit-filtry { margin-left: auto; }
+.filtr-vysledky { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.filtr-vyber-souhrn { color: #004f9f; font-size: 14px; overflow-wrap: anywhere; }
+.vyber-vice .vyber-vice-panel, .lide-picker .lide-picker-panel {
+  background: #fcfdfffa; border: 1px solid #d5deeb;
+  border-radius: 17px; box-shadow: 0 14px 42px #132a4826, 0 2px 5px #132a480b;
+}
+.vyber-vice-panel .filtr-napoveda { padding: 5px 6px; }
+.vyber-vice-panel .vyber-vice-volba, .lide-picker-panel .lide-volba {
+  min-height: 35px; gap: 9px; padding: 5px 6px; border-radius: 9px; font-size: 14px; font-weight: 470;
+}
+.vyber-vice-volba input, .lide-volba input, .lide-aktivni input { accent-color: #0067d8; flex: none; margin: 0; }
+.vyber-vice-panel .vyber-vice-volba.vse, .lide-picker-panel .lide-seznam, .lide-picker-panel .lide-pata { border-color: #dbe3ec; border-width: 1px; border-style: solid none none; }
+.vyber-vice-panel .vyber-vice-volba.vse { border-style: none none solid; }
+.lide-picker-panel .lide-hledat-pole { padding-left: 34px; }
+.lide-picker-panel :is(.lide-jen,.lide-skupina-akce) { color: #005eba; font-weight: 570; }
+.lide-picker-panel .lide-pata { flex-wrap: wrap; }
+@media (hover: hover) {
+  .vyber-vice-panel .vyber-vice-volba:hover, .lide-picker-panel .lide-radek:hover,
+  .filtr-panel .filtr-prepinace .pill-btn:hover, .filtr-panel .oznacene-druhy .filtr-hodnoty .pill-btn:hover { background: #e0edfc; }
+  .filtr-rozbalit:hover, .vyber-vice-btn:hover, .lide-picker-btn:hover { border-color: #7aa4d6; }
+}
+@media (min-width: 641px) and (max-width: 850px) {
+  .filtr-panel .segment-filter.s-niky { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .filtr-obor:has(.s-niky) { width: 100%; }
+  .filtr-panel .segment-filter.s-niky button { min-height: 40px; }
+}
+@media (max-width: 850px) {
+  .filtr-panel .filter-bar.filtr-rada-2 { display: flex; flex-direction: column; align-items: stretch; }
+  .filtr-panel .filtr-volby { flex: none; }
+  .filtr-panel:not(.je-telefon) .filtr-volby > .filtr-skupina:first-child { padding-right: 0; }
+  .filtr-panel .filtr-razeni { margin: 0; }
+}
+@media (max-width: 640px) {
+  .filtr-panel.je-telefon, .card.filtry-zprav { padding: 12px; gap: 11px; border-radius: 19px; }
+  .filtr-obor { gap: 6px; }
+  .filtr-obor .filtr-nazev { width: 100%; }
+  .filtr-panel .segmented, .filtry-zprav .segmented { width: 100%; }
+  .filtr-panel .segmented button, .filtry-zprav .segmented button {
+    flex: 1 1 auto; min-height: 44px; padding: 6px 9px; font-size: 14px;
+  }
+  .filtr-nastroje { gap: 7px; }
+  .filtr-nastroje .search-wrap .search-input, .filtr-panel select, .filtr-panel .filter-bar select,
+  .filtr-panel .mlci-pole, .lide-picker-panel .lide-hledat-pole { min-height: 44px; font-size: 16px; }
+  .filtr-panel.je-telefon .pill-btn, .filtr-panel.je-telefon .filtr-cip, .card.filtry-zprav .pill-btn.sm,
+  .filtr-rozbalit, .lide-picker .lide-picker-btn, .vyber-vice .vyber-vice-btn, .vyber-vice-panel .vyber-vice-volba,
+  .lide-picker-panel :is(.lide-jen,.lide-volba,.lide-skupina-akce,.pill-btn.sm,.lide-aktivni) { min-height: 44px; }
+  .filtr-panel .filtr-telefon-btn { flex: none; }
+  .filtr-sheet-scrim, .lide-sheet-scrim { background: #10233d55; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  .filtr-panel .filtr-sheet, .lide-picker .lide-picker-panel.okno {
+    max-height: calc(100dvh - max(14px, env(safe-area-inset-top)));
+    border: 1px solid #fff; border-radius: 26px 26px 0 0;
+    background: #f7f9fd; box-shadow: 0 -12px 54px #10233d22;
+  }
+  .filtr-sheet .filtr-sheet-hlava, .lide-picker .lide-sheet-hlava { padding: 22px 65px 16px 18px; }
+  .filtr-sheet .filtr-sheet-zavrit, .lide-sheet .drawer-close { width: 44px; height: 44px; }
+  .filtr-sheet .filtr-sheet-telo { padding-inline: 16px; gap: 17px; }
+  .filtr-sheet .filtr-sheet-telo > * { flex: none; min-width: 0; }
+  .filtr-sheet .filtr-sheet-pata { border-top: var(--filter-rule); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); gap: 4px; }
+  .filtr-sheet .filtr-sheet-pata .pill-btn { padding: 8px 12px; font-size: 15px; }
+  .filtr-sheet .filtr-sheet-hotovo { flex: 1; }
+  .filtr-sheet .filtr-volby { gap: 16px; }
+  .filtr-skupina, .filtry-zprav .filtry-zprav-rada { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  :is(.filtr-skupina,.filtry-zprav-rada) > .filtr-nazev { padding: 0; }
+  .filtr-sheet :is(.filtr-hodnoty,.filtr-prepinace) { flex-direction: column; align-items: stretch; gap: 4px; }
+  .filtr-sheet .filtr-prepinace button { width: 100%; }
+  .filtr-sheet .vyber-vice-btn { white-space: normal; }
+  .filtr-sheet .vyber-vice .vyber-vice-panel, .filtr-sheet .lide-picker-panel.vlozeny {
+    min-width: 0; width: 100%; padding: 7px; box-shadow: none;
+  }
+  .filtr-sheet .filtr-razeni-rada { border-top: var(--filter-rule); }
+  .filtr-sheet .filtr-razeni-rada select { margin-top: 6px; }
+  .filtr-sheet .duvody-hlava { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .duvody-hlava .filtr-napoveda { grid-row: 2; grid-column: 1 / -1; }
+  .filtr-sheet .duvod-pocet { margin-left: auto; }
+  .filtr-panel .flag-filter-bar.oznacene-druhy { gap: 12px; }
+  .filtry-zprav .filtr-rozbalit[aria-expanded=false] { color: white; background: #0067d8; border-color: #0067d8; }
+  .card.filtry-zprav .filtr-vysledky .zrusit-filtry { flex: none; }
+  .filtry-zprav .filtr-podrobnosti { gap: 15px; }
+  .filtry-zprav .filtr-hodnoty { gap: 5px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .filtr-panel, .card.filtry-zprav, .vyber-vice .vyber-vice-panel, .lide-picker .lide-picker-panel { background: white; border-color: #68778b; }
+  .filtr-sheet-scrim, .lide-sheet-scrim { background: #162638b8; backdrop-filter: none; }
+}

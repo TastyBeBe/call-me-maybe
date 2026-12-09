@@ -105,7 +105,7 @@ function KeSchvaleniJeden({ schvaluje }: { schvaluje: number }) {
   };
   return (
     <div className="page ke-schvaleni" data-schvaluje={schvaluje}>
-      <h1>Ke schválení</h1>
+      <h1 className="page-title">Ke schválení</h1>
       {data && <p className="muted" data-schvaluje-veta>{schvalujeBanner(data)}</p>}
       {data && data.navrhy.length < data.pocet && (
         <p className="muted">Ukázáno nejstarších {data.navrhy.length}; další se ukážou, až se tyhle vyřídí.</p>
@@ -235,17 +235,16 @@ function KeSchvaleniVse() {
   };
   return (
     <div className="page ke-schvaleni">
-      <h1>Ke schválení</h1>
+      <h1 className="page-title">Ke schválení</h1>
       {tym ? (
         <p className="muted" data-schvaluje-tym>
-          E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Každý e-mail tvým klientům
-          a klientům tvých Volajících čeká na tvoje schválení, proto tu napřed vidíš všechny: super klienty i běžné klienty. Jen super
-          klienty ukáže vypnutý filtr „Běžní klienti“.
+          Každý e-mail tvým klientům a klientům tvých Volajících čeká na tvoje schválení.
+          Návrh můžeš i vrátit s poznámkou. Pro zobrazení jen super klientů vypni „Běžní klienti“.
         </p>
       ) : (
         <p className="muted">
-          E-maily, které automatizace připravila a čekají, až je schválíš nebo vrátíš s poznámkou. Napřed jen klienti s označením Web
-          na míru (super klienti); e-maily ostatních klientů ukáže filtr „Běžní klienti“.
+          Připravené e-maily můžeš schválit nebo vrátit s poznámkou. Ve výchozím zobrazení jsou jen klienti s označením
+          Web na míru (super klienti). Ostatní přidáš volbou „Běžní klienti“.
         </p>
       )}
       {data && vsechny.length > 0 && (

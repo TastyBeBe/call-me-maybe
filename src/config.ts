@@ -22,7 +22,11 @@ function safeGet(key: string): string {
   }
 }
 
+declare const __SHOWCASE__: boolean;
+export const showcase = typeof __SHOWCASE__ !== 'undefined' && __SHOWCASE__;
+
 export function getConfig(): AppConfig {
+  if (showcase) return { supabaseUrl: '', anonKey: '', demo: true };
   const url = (safeGet(LS_URL_KEY) || FALLBACK_SUPABASE_URL).trim().replace(/\/+$/, '');
   const key = (safeGet(LS_ANON_KEY) || FALLBACK_ANON_KEY).trim();
   return {

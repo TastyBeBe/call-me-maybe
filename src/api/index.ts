@@ -3,7 +3,7 @@ import { mockApi } from './mock';
 import { supabaseApi } from './supabase';
 import type { Api } from './types';
 
-/** Volání, která mění data, na kterých stojí Prokchopovy milníky. */
+/** Změny, po kterých se obnoví žebříček prodejců. */
 const MUTATING = new Set<PropertyKey>(['resolveCall', 'updateKontakt', 'setFlag', 'clearFlag']);
 
 /**
@@ -15,7 +15,7 @@ const MUTATING = new Set<PropertyKey>(['resolveCall', 'updateKontakt', 'setFlag'
 // odmítnutí je zruší), jinak by odznak připomínek čekal až minutu; NAHRAZUJE výčet bez nich
 const ZAVOLAT_ZMENY = new Set<PropertyKey>(['resolveCall', 'zavolatNaplanovat', 'zavolatPresunout', 'zavolatZrusit', 'zavolatHotovo', 'zapisHovor', 'updateKontakt']);
 
-/** Po úspěšném měnícím volání pošli `cmm:data-changed` (vrstva s Prokchopem si načte my_stats). */
+/** Po úspěšném měnícím volání pošli `cmm:data-changed`. */
 function withChangeEvents(api: Api): Api {
   return new Proxy(api, {
     get(target, prop, receiver) {

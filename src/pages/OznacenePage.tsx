@@ -71,10 +71,8 @@ import {
   ALL_OZNACENI,
   EmailSeVratil,
   ErrorBox,
-  FLAG_COLORS,
   FLAG_LABELS,
   FlagBadge,
-  OZNACENI_COLORS,
   OZNACENI_LABELS,
   OznaceniBadge,
   PhoneLinks,
@@ -215,9 +213,9 @@ export default function OznacenePage() {
   }, [rows]);
   const volbyDruhu = useMemo(
     () => [
-      ...ALL_OZNACENI.map((k) => ({ druh: k as string, text: OZNACENI_LABELS[k], barva: OZNACENI_COLORS[k].bg })),
+      ...ALL_OZNACENI.map((k) => ({ druh: k as string, text: OZNACENI_LABELS[k], skupina: 'Zavolat' })),
       // migrace 061: pilulku „Údaje z internetu“ má jen super admin a Albert
-      ...ALL_FLAGS.filter((f) => priznakVidi(f, jaSuper)).map((f) => ({ druh: f as string, text: FLAG_LABELS[f], barva: FLAG_COLORS[f].bg })),
+      ...ALL_FLAGS.filter((f) => priznakVidi(f, jaSuper)).map((f) => ({ druh: f as string, text: FLAG_LABELS[f], skupina: f === 'neodpovida' ? 'Zavolat' : 'Prověřit' })),
     ].filter((v) => pocty[v.druh] || druhy.includes(v.druh)),
     [pocty, druhy, jaSuper]
   );
@@ -286,13 +284,8 @@ export default function OznacenePage() {
         Označení klienti
         {filtered.length > 0 && <span className="count-pill">{filtered.length}</span>}
       </h1>
-      {/* migrace 061: o údajích z internetu jen super adminovi (Volající ten příznak nevidí) */}
-      <p className="muted" style={{ marginTop: -6 }}>
-        {jaSuper ? 'Všichni klienti k zavolání' : 'Tvoji klienti k zavolání'} (víc než 5 pracovních dní neodpověděli na návrh
-        nebo na změny) a klienti, u kterých něco nesedí:{' '}
-        {jaSuper
-          ? 'chybí e-mail, nevíme, o jaký objekt jde, nebo jsou údaje na webu stažené z internetu a klient je ještě nepotvrdil.'
-          : 'chybí e-mail nebo nevíme, o jaký objekt jde.'}
+      <p className="muted oznacene-uvod">
+        Tady najdeš klienty, kteří přes 5 pracovních dní neodpověděli na návrh nebo změny, a kontakty k ověření.
       </p>
 
       <FiltrPanel
@@ -332,26 +325,37 @@ export default function OznacenePage() {
         // pilulky „Co je potřeba“ s počty z načtených řádků (druhy vybírá appka, jako p_druhy na serveru)
         extra={
           volbyDruhu.length > 0 ? (
-            <div className="flag-filter-bar oznacene-druhy" role="group" aria-label="Co je potřeba">
-              <span className="filtr-skupina-popisek" aria-hidden="true">
-                Co je potřeba
-              </span>
-              <button type="button" className={`pill-btn sm${druhy.length === 0 ? ' go' : ''}`} aria-pressed={druhy.length === 0} onClick={() => setDruhy([])}>
-                Vše ({rows.length})
-              </button>
-              {volbyDruhu.map((v) => {
-                const ano = druhy.includes(v.druh);
+            <div className="flag-filter-bar oznacene-druhy" role="group" aria-label="Důvod označení">
+              <div className="duvody-hlava">
+                <strong>Důvod označení</strong>
+                <span className="filtr-napoveda">Stačí jeden z vybraných důvodů.</span>
+                <button type="button" className={`pill-btn sm${druhy.length === 0 ? ' go' : ''}`} aria-pressed={druhy.length === 0} onClick={() => setDruhy([])}>
+                  Vše ({rows.length})
+                </button>
+              </div>
+              {['Zavolat', 'Prověřit'].map((skupina) => {
+                const volby = volbyDruhu.filter((v) => v.skupina === skupina);
+                if (!volby.length) return null;
                 return (
-                  <button
-                    key={v.druh}
-                    type="button"
-                    className={`pill-btn sm${ano ? ' go' : ''}`}
-                    aria-pressed={ano}
-                    onClick={() => setDruhy(ano ? druhy.filter((d) => d !== v.druh) : [...druhy, v.druh])}
-                    style={ano ? undefined : { borderColor: v.barva, color: v.barva }}
-                  >
-                    {v.text} ({pocty[v.druh] ?? 0})
-                  </button>
+                  <div key={skupina} className="filtr-skupina" role="group" aria-label={skupina}>
+                    <span className="filtr-nazev">{skupina}</span>
+                    <div className="filtr-hodnoty">
+                      {volby.map((v) => {
+                        const ano = druhy.includes(v.druh);
+                        return (
+                          <button
+                            key={v.druh}
+                            type="button"
+                            className={`pill-btn sm${ano ? ' go' : ''}`}
+                            aria-pressed={ano}
+                            onClick={() => setDruhy(ano ? druhy.filter((d) => d !== v.druh) : [...druhy, v.druh])}
+                          >
+                            {v.text} <span className="duvod-pocet">({pocty[v.druh] ?? 0})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </div>

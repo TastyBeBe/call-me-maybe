@@ -1,16 +1,5 @@
-// ŘADA FILTRŮ SEZNAMŮ (migrace 060, Albert 1. 11. 2026: „the same combinable filters in Kontakty, Moji klienti
-// and Označené“): stav (víc najednou), známka (A, B, C, bez známky), skupina označení (Neodpověděl na návrh, na změny), kolik
-// pracovních dní klient mlčí (od a do, předvolby 5+, 10+, 20+, 30+), čekání na odpověď (Kontakty, Moji klienti), jen
-// s hvězdou, odpověděl a zatím nepotvrdil (068) a vpravo řazení. Volající má všechno taky (jen nad svými klienty, hlídá
-// server). Stav filtrů je src/filtry.ts (StavFiltru), převod na parametry serveru tamtéž.
-//
-// ⚠ Přehled vedení úkol 11 (Albert 17. 11. 2026: filtry jsou „super messy and clunky … not in terms of the content, but how
-// they are positioned and structured“) NAHRAZUJE jeden zalamovaný řádek se segmentem nad ním a hledáním a „Zrušit filtry“
-// v něm: tohle je řada 2 panelu filtrů (components/FiltrPanel.tsx) v pevném pořadí stav · známka · neodpověděl · mlčí ·
-// čekání · hvězda · odpověděl a řazení vpravo. Segment, osoba a hledání jsou v řadě 1 panelu, koše čekání, pilulky stránky,
-// čipy a „Zrušit vše“ pod touto řadou, na telefonu všechno v okně „Filtry (n)“. Mlčí je rozbalovací výběr jako stav
-// a známka (předvolby a od–do v něm), ⚠ NAHRAZUJE pole a předvolby přímo v řádku. Popisky „Stav: vše“ i s počtem
-// (⚠ NAHRAZUJE „Všechny statusy (n)“ super admina).
+// Podmínky seznamů. Skupiny oddělují vlastnosti klienta, komunikaci a přepínače.
+// Stav, parametry serveru a pravidla kombinací jsou v src/filtry.ts.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { CekaniKind, KontaktStatus, OznaceniKategorie, ZnamkaFiltr } from '../api';
@@ -71,27 +60,50 @@ function Rozbalovac({
         obal.current?.querySelector<HTMLButtonElement>('button.vyber-vice-btn')?.focus();
       }
     };
+    // Dlouhá vybraná hodnota může sousední tlačítko přesunout až k pravému okraji.
+    const host = obal.current;
+    const panel = host?.querySelector<HTMLElement>('.vyber-vice-panel');
+    const zarovnat = () => {
+      if (!host || !panel || getComputedStyle(panel).position !== 'absolute') return;
+      const vlevo = host.getBoundingClientRect().left;
+      const presah = vlevo + panel.offsetWidth + 12 - document.documentElement.clientWidth;
+      panel.style.left = `${Math.min(0, -presah)}px`;
+    };
+    const velikost = new ResizeObserver(zarovnat);
+    if (host) velikost.observe(host);
+    if (panel) velikost.observe(panel);
+    window.addEventListener('resize', zarovnat);
     document.addEventListener('mousedown', mimo);
     document.addEventListener('touchstart', mimo);
     document.addEventListener('keydown', klavesa);
     return () => {
+      velikost.disconnect();
+      window.removeEventListener('resize', zarovnat);
       document.removeEventListener('mousedown', mimo);
       document.removeEventListener('touchstart', mimo);
       document.removeEventListener('keydown', klavesa);
     };
   }, [otevreno]);
   return (
-    <div className={`vyber-vice ${className}`.trim()} ref={obal}>
+    <div className={`vyber-vice ${className}`.trim()} ref={obal}
+      onBlur={(e) => {
+        if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setOtevreno(false);
+      }}
+    >
       <button
         type="button"
         className={`vyber-vice-btn${zapnuto ? ' zapnuto' : ''}`}
         aria-label={aria}
         aria-expanded={otevreno}
-        aria-controls={id}
+        aria-description={text}
+        aria-controls={otevreno ? id : undefined}
         title={title}
         onClick={() => setOtevreno((o) => !o)}
       >
-        {text} <span aria-hidden="true">▾</span>
+        <span className="vyber-text">{text}</span>
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
       </button>
       {otevreno && (
         <div className="vyber-vice-panel" id={id} role="group" aria-label={panelAria ?? aria}>
@@ -140,6 +152,7 @@ export function VyberVice<T extends string>({
       className={className}
       title={vybrane.length > 1 ? vybrane.map((h) => volby.find((v) => v.hodnota === h)?.text ?? h).join(', ') : undefined}
     >
+      <small className="filtr-napoveda">Můžeš vybrat více možností.</small>
       <label className="vyber-vice-volba vse">
         <input type="checkbox" checked={vybrane.length === 0} onChange={() => onChange([])} /> vše
       </label>
@@ -168,13 +181,14 @@ function MlciFiltr({ filtry, zmen }: { filtry: StavFiltru; zmen: (patch: Partial
   return (
     <Rozbalovac
       aria="Filtr mlčení"
-      text={`Mlčí: ${rozsah ?? 'vše'}`}
+      text={rozsah ? `Bez odpovědi ${rozsah}` : 'Doba bez odpovědi'}
       zapnuto={rozsah !== null}
       panelAria="Mlčí (pracovní dny)"
       title="Kolik pracovních dní klient mlčí od naší poslední zprávy"
       className="mlci-vyber"
     >
       <div className="mlci-filtr">
+        <small className="filtr-napoveda">Počet pracovních dní bez odpovědi od naší poslední zprávy</small>
         <div className="mlci-predvolby">
           {MLCI_PREDVOLBY.map((n) => {
             const ano = filtry.mlciMin === n && filtry.mlciMax === null;
@@ -260,73 +274,86 @@ export default function SeznamFiltry({
   return (
     <div className={`filter-bar seznam-filtry filtr-rada-2 ${className}`.trim()}>
       <div className="filtr-volby">
-        <VyberVice
-          aria="Filtr statusu"
-          nazev="Stav"
-          vseText={`Stav: vše${statusPocty && statusSoucet ? ` (${statusSoucet})` : ''}`}
-          volby={statusVolby}
-          vybrane={filtry.statusy}
-          onChange={(v) => zmen({ statusy: v })}
-        />
-        <VyberVice
-          aria="Filtr známky"
-          nazev="Známka"
-          vseText="Známka: vše"
-          volby={znamkaVolby}
-          vybrane={filtry.znamky}
-          onChange={(v) => zmen({ znamky: v })}
-        />
-        {kategorie && (
-          <VyberVice
-            aria="Filtr označení"
-            nazev="Neodpověděl"
-            vseText="Neodpověděl: vše"
-            volby={oznaceniVolby}
-            vybrane={filtry.kategorie}
-            onChange={(v) => zmen({ kategorie: v })}
-          />
-        )}
-        <MlciFiltr filtry={filtry} zmen={zmen} />
-        {cekani && (
-          <select
-            className={`cekani-select${filtry.cekani ? ' zapnuto' : ''}`}
-            value={filtry.cekani}
-            onChange={(e) => onChange(sCekanim(filtry, e.target.value as CekaniKind | ''))}
-            aria-label="Filtr čekání na odpověď"
-            title={filtry.cekani ? CEKANI_HINTS[filtry.cekani] : 'Klienti, kteří nám neodpověděli'}
-          >
-            <option value="">Čekání: vše</option>
-            {ALL_CEKANI.map((c) => (
-              <option key={c} value={c}>
-                {CEKANI_LABELS[c]}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="filtr-skupina" role="group" aria-label="Klient">
+          <span className="filtr-nazev">Klient</span>
+          <div className="filtr-hodnoty">
+            <VyberVice
+              aria="Filtr statusu"
+              nazev="Stav"
+              vseText={`Stav: vše${statusPocty && statusSoucet ? ` (${statusSoucet})` : ''}`}
+              volby={statusVolby}
+              vybrane={filtry.statusy}
+              onChange={(v) => zmen({ statusy: v })}
+            />
+            <VyberVice
+              aria="Filtr známky"
+              nazev="Známka"
+              vseText="Známka: vše"
+              volby={znamkaVolby}
+              vybrane={filtry.znamky}
+              onChange={(v) => zmen({ znamky: v })}
+            />
+          </div>
+        </div>
+        <div className="filtr-skupina" role="group" aria-label="Komunikace">
+          <span className="filtr-nazev">Komunikace</span>
+          <div className="filtr-hodnoty">
+            {kategorie && (
+              <VyberVice
+                aria="Filtr označení"
+                nazev="Označení"
+                vseText="Na co neodpověděl"
+                volby={oznaceniVolby}
+                vybrane={filtry.kategorie}
+                onChange={(v) => zmen({ kategorie: v })}
+              />
+            )}
+            <MlciFiltr filtry={filtry} zmen={zmen} />
+            {cekani && (
+              <select
+                className={`cekani-select${filtry.cekani ? ' zapnuto' : ''}`}
+                value={filtry.cekani}
+                onChange={(e) => onChange(sCekanim(filtry, e.target.value as CekaniKind | ''))}
+                aria-label="Filtr čekání na odpověď"
+                title={filtry.cekani ? CEKANI_HINTS[filtry.cekani] : 'Klienti, kteří nám neodpověděli'}
+              >
+                <option value="">Fáze čekání na odpověď</option>
+                {ALL_CEKANI.map((c) => (
+                  <option key={c} value={c}>
+                    {CEKANI_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
         {cekani && kose}
-        <div className="filtr-prepinace">
-          <button
-            type="button"
-            className={`pill-btn sm hvezda-filtr${filtry.jenHvezda ? ' go' : ''}`}
-            aria-pressed={filtry.jenHvezda}
-            aria-label="Jen s hvězdou"
-            title="Jen klienti s hvězdou (velký zájem)"
-            onClick={() => zmen({ jenHvezda: !filtry.jenHvezda })}
-          >
-            <HvezdaIcon size={15} plna={filtry.jenHvezda} /> jen s hvězdou
-          </button>
-          {/* migrace 068 (Albert 13. 11. 2026: „a filter for all the clients who responded and the response wasn't that they
-              refused us“): klient nám napsal, neodmítl a web ještě nepotvrdil (Schváleno a dál mají své stavy) */}
-          <button
-            type="button"
-            className={`pill-btn sm odpovedel-filtr${filtry.jenOdpovedel ? ' go' : ''}`}
-            aria-pressed={filtry.jenOdpovedel}
-            aria-label="Odpověděl, zatím nepotvrdil"
-            title="Klient nám napsal, neodmítl a web ještě nepotvrdil (bez Odmítnuto, Nekontaktovat, Nerelevantní, Nabídnuta sleva, Archiv a bez Schváleno, Faktura odeslána, Zaplaceno, Doména připojena, Hotovo)"
-            onClick={() => zmen({ jenOdpovedel: !filtry.jenOdpovedel })}
-          >
-            odpověděl, zatím nepotvrdil
-          </button>
+        <div className="filtr-skupina" role="group" aria-label="Další podmínky">
+          <span className="filtr-nazev">Zobrazit jen</span>
+          <div className="filtr-prepinace">
+            <button
+              type="button"
+              className={`pill-btn sm hvezda-filtr${filtry.jenHvezda ? ' go' : ''}`}
+              aria-pressed={filtry.jenHvezda}
+              aria-label="Jen s hvězdou"
+              title="Jen klienti s hvězdou (velký zájem)"
+              onClick={() => zmen({ jenHvezda: !filtry.jenHvezda })}
+            >
+              <HvezdaIcon size={15} plna={filtry.jenHvezda} /> S hvězdou
+            </button>
+            {/* migrace 068 (Albert 13. 11. 2026: „a filter for all the clients who responded and the response wasn't that they
+                refused us“): klient nám napsal, neodmítl a web ještě nepotvrdil (Schváleno a dál mají své stavy) */}
+            <button
+              type="button"
+              className={`pill-btn sm odpovedel-filtr${filtry.jenOdpovedel ? ' go' : ''}`}
+              aria-pressed={filtry.jenOdpovedel}
+              aria-label="Odpověděl, zatím nepotvrdil"
+              title="Klient nám napsal, neodmítl a web ještě nepotvrdil (bez Odmítnuto, Nekontaktovat, Nerelevantní, Nabídnuta sleva, Archiv a bez Schváleno, Faktura odeslána, Zaplaceno, Doména připojena, Hotovo)"
+              onClick={() => zmen({ jenOdpovedel: !filtry.jenOdpovedel })}
+            >
+              Odpověděl, ale web zatím nepotvrdil
+            </button>
+          </div>
         </div>
       </div>
       {razeni && <div className="filtr-razeni">{razeni}</div>}

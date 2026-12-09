@@ -1,5 +1,62 @@
 # Call me maybe — interní obvolávací appka WEBDOMOV
 
+## Náhled nového rozhraní
+
+Nasazení na hlavní adresu čeká na Albertovo schválení. Větev `preview/glass`
+vychází z `b114d40`. Před případným sloučením zkontrolujte novější změny na
+`main` a zopakujte testy. Push na `main` automaticky nasazuje aplikaci.
+
+- [Ukázka s vymyšlenými kontakty](https://tastybebe.github.io/call-me-maybe-preview/demo/#/oznacene)
+  otevře označené klienty. Po odhlášení lze vybrat jinou roli. Obnovení stránky vrátí ukázková data.
+- [Připojená verze a instalace](https://tastybebe.github.io/call-me-maybe-preview/app/#/install)
+  používá stejné účty a stejná data jako původní aplikace. Každá uložená změna platí i tam.
+- [Původní aplikace](https://tastybebe.github.io/call-me-maybe/#/moji) zůstává na své adrese.
+
+Na iPhonu otevřete odkaz v Safari, klepněte na Sdílet a Přidat na plochu.
+Na Androidu použijte v Chromu Instalovat aplikaci nebo Přidat na plochu.
+Jde o instalovatelnou webovou aplikaci. Práce s daty vyžaduje internet.
+Service worker obsluhuje pouze navigaci ve vlastní složce. Při výpadku nabídne
+nový pokus. Neukládá odpovědi s údaji klientů a neopakuje zápisy.
+
+### Rozhraní
+
+Navigace je na počítači vlevo a na telefonu dole. Další otevře všechny dostupné
+stránky, legendu s hledáním, zvuk a odhlášení. Sklo patří hlavně navigaci.
+Dlouhé seznamy mají jednolité pozadí. Barvu vždy doplňuje text nebo ikona.
+Společné styly jsou v `styles.css` a `glass.css`, navigace v `shell.css`,
+filtry v `filters.css` a jednotlivé nástroje v `sections.css`.
+
+Výběr lidí a oboru určuje rozsah seznamu. Zrušit vše ponechá tento rozsah
+a vymaže hledání, řazení a ostatní podmínky. U označených klientů stačí
+jeden ze zaškrtnutých důvodů. Stejný klient může být ve více počtech.
+Původní statistika dnů na prvním místě používá dosavadní klíč v prohlížeči.
+Historické poznámky níže popisují i dřívější verze.
+
+### Sestavení a kontrola
+
+`npm run build` sestaví běžnou aplikaci. `npm run build:review` vytvoří
+`dist/review/demo` a `dist/review/app`. Do samostatného repozitáře
+`TastyBeBe/call-me-maybe-preview` patří pouze obsah `dist/review/` včetně
+`.nojekyll`. Obě varianty mají vlastní rozsah instalace a předponu úložiště.
+GitHub Pages sdílí původ mezi projekty účtu. Předpony chrání před nechtěným
+přepsáním nastavení, samy o sobě nejsou bezpečnostní hranicí.
+
+Po `npm test` a `npm run test:e2e` lze ověřit i sestavený náhled.
+Pro následující příkazy spusťte z kořene projektu
+`python3 -m http.server 57863 --bind 127.0.0.1 --directory dist`.
+Testy používají Playwright s Chromium a WebKit. Mimo místní instalaci Webdomov
+nastavte `PLAYWRIGHT_MODULE` na cestu k balíčku playwright.
+
+```sh
+REVIEW_URL=http://127.0.0.1:57863/review/demo/ node tests/review-layout.mjs
+node tests/install-review.mjs
+node tests/offline-review.mjs
+```
+
+Po schválení použijte pro trvalou instalaci cílovou adresu aplikace.
+Instalace z náhledu zůstane svázaná s adresou náhledu.
+
+
 Webová aplikace pro volající a adminy projektu WEBDOMOV (prodej webů po telefonu).
 Klienti jsou ve dvou přísně oddělených segmentech: **chaty** (majitelé chat a chalup)
 a od migrace 028 **architekti** (docs/ARCHITEKTI.md v repozitáři webdomov). Volající

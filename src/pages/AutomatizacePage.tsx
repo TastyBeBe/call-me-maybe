@@ -234,10 +234,10 @@ function AccountCard({
       <span className="acct-label">{a.label}</span>
       <span className="acct-email">{a.email ?? 'e-mail zatím nezadán'}</span>
       <span className="acct-chips">
-        {isActive && <span className="badge yellow">VEZE AUTOMATIZACI</span>}
-        {isTarget && <span className="badge hot-badge">PŘEPÍNÁM SEM</span>}
+        {isActive && <span className="badge yellow">Vybraný účet</span>}
+        {isTarget && <span className="badge hot-badge">Přepínám na tento účet</span>}
         <span className={`badge ${a.token_present ? 'neutral' : 'warn'}`}>
-          {a.token_present ? 'má přihlášení pro agenty' : 'bez přihlášení pro agenty'}
+          {a.token_present ? 'Přihlášení je uložené' : 'Chybí přihlášení agentů'}
         </span>
       </span>
       <span className="acct-cta">{cta}</span>
@@ -314,13 +314,12 @@ export default function AutomatizacePage() {
   };
 
   return (
-    <div>
-      <p className="eyebrow">jen Albert</p>
+    <div className="automation-page">
+      <p className="eyebrow">Jen Albert</p>
       <h1 className="page-title">Automatizace</h1>
       <p className="muted" style={{ marginTop: -6, marginBottom: 6 }}>
-        Vypínač celé automatizace a přepínač účtu Claude, který veze agenty. Obojí nechá
-        rozdělanou práci doběhnout, nové joby se do té doby neberou, a až je hotovo, dostaneš
-        zprávu.
+        Při vypnutí nebo změně účtu agenti nejdřív dokončí rozdělanou práci.
+        Nové úkoly do té doby počkají. Jakmile bude změna hotová, přijde ti zpráva.
       </p>
 
       <ErrorBox>{error}</ErrorBox>
@@ -335,7 +334,7 @@ export default function AutomatizacePage() {
             onCancelStop={() => void doCancelStop()}
             onStart={() => void doStart()}
           />
-          <p className="eyebrow section-eyebrow">účet Claude, který veze agenty</p>
+          <h2 className="account-heading">Účet Claude pro automatizaci</h2>
           <div className="acct-grid">
             {st.accounts.map((a) => (
               <AccountCard key={a.slug} a={a} st={st} busy={busy} onPick={onPick} />

@@ -39,7 +39,6 @@ import DuvodOdmitnuti, { DUVOD_NEULOZEN, PRAZDNA_VOLBA, chceDuvod, duvodChybi, f
 import { nastavKartu } from '../pracovniCas';
 import {
   AlarmIcon,
-  ArrowDownIcon,
   BriefcaseIcon,
   CheckIcon,
   CompassIcon,
@@ -470,12 +469,15 @@ export default function CallPage() {
 
   const hlavicka = (
     <>
-      <SegmentSwitch value={segment} onChange={zvolitSegment} disabled={busy} />
-      {/* Migrace 110 (Albert 7. 12. 2026): filtr pro všechny segmenty, výchozí zapnutý; odškrtnutý dá i kontakty bez webu */}
-      <label className="checkbox-row filtr-webu">
-        <input type="checkbox" checked={jenSWebem} disabled={busy} onChange={(e) => zmenitFiltrWebu(e.target.checked)} />
-        Jen kontakty s webem
-      </label>
+      <section className="queue-filters" aria-label="Fronta volání">
+        <span className="section-field-label">Komu volat</span>
+        <SegmentSwitch value={segment} onChange={zvolitSegment} disabled={busy} />
+        {/* Migrace 110 (Albert 7. 12. 2026): filtr pro všechny segmenty, výchozí zapnutý; odškrtnutý dá i kontakty bez webu */}
+        <label className="checkbox-row filtr-webu">
+          <input type="checkbox" checked={jenSWebem} disabled={busy} onChange={(e) => zmenitFiltrWebu(e.target.checked)} />
+          Jen kontakty s webem
+        </label>
+      </section>
       {jinde.length > 0 && (
         <div className="zavolat-jinde" role="note">
           {jinde.map((j) => (
@@ -620,7 +622,7 @@ export default function CallPage() {
 
   if (loading) {
     return (
-      <div>
+      <div className="calling-page">
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="page-title">Volání</h1>
         {hlavicka}
@@ -642,7 +644,7 @@ export default function CallPage() {
       ? prazdnaFrontaSFiltrem(segment, jeObor(segment) ? (nika?.nazev_mnozne ?? segmentMnozne(segment)) : undefined)
       : null;
     return (
-      <div>
+      <div className="calling-page">
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="page-title">Volání</h1>
         {hlavicka}
@@ -696,7 +698,7 @@ export default function CallPage() {
 
   if (!kontakt) {
     return (
-      <div>
+      <div className="calling-page">
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="page-title">Volání</h1>
         {hlavicka}
@@ -722,13 +724,11 @@ export default function CallPage() {
     segmentOf(kontakt) !== segment && !(jeObor(segment) && jeObor(segmentOf(kontakt)) && !!kontakt.zavolat);
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto' }}>
+    <div className="calling-page">
       <p className="eyebrow">
         {eyebrow} · kontakt #{kontakt.id}
       </p>
-      <h1 className="page-title">
-        Zavolej jim <ArrowDownIcon size={26} />
-      </h1>
+      <h1 className="page-title">Volání</h1>
       {hlavicka}
 
       {cekaPrepnuti && (
@@ -743,314 +743,323 @@ export default function CallPage() {
       <ErrorBox>{error}</ErrorBox>
 
       <div className={`card call-card${architekt ? ' seg-architekt' : obor ? ' seg-obor' : ''}`}>
-        <h2 className="call-name">
-          {architekt
-            ? kontakt.name || kontakt.firma || '(beze jména)'
-            : obor
-              ? kontakt.firma || kontakt.name || '(beze jména)'
-              : kontakt.name || '(beze jména)'}
-        </h2>
-        {architekt && kontakt.name && kontakt.firma && <p className="call-sub">{kontakt.firma}</p>}
-        {obor && kontakt.name && kontakt.firma && kontakt.name !== kontakt.firma && (
-          <p className="call-sub">ptej se na: {kontakt.name}</p>
-        )}
+        <div className="call-contact">
+          <h2 className="call-name">
+            {architekt
+              ? kontakt.name || kontakt.firma || '(beze jména)'
+              : obor
+                ? kontakt.firma || kontakt.name || '(beze jména)'
+                : kontakt.name || '(beze jména)'}
+          </h2>
+          {architekt && kontakt.name && kontakt.firma && <p className="call-sub">{kontakt.firma}</p>}
+          {obor && kontakt.name && kontakt.firma && kontakt.name !== kontakt.firma && (
+            <p className="call-sub">ptej se na: {kontakt.name}</p>
+          )}
 
-        {/* Migrace 050 (Albert 21. 10. 2026): karta z kalendáře (přeplánovaný nebo naplánovaný hovor, jehož čas nastal) */}
-        {kontakt.zavolat && (
-          <div className="zavolat-banner" role="note">
-            <AlarmIcon size={18} />
-            <span>
-              <strong>Naplánovaný hovor</strong> {formatKdyVeta(kontakt.zavolat.kdy)} ({formatRelativne(kontakt.zavolat.kdy)})
-              {kontakt.zavolat.poznamka && <span className="zavolat-banner-pozn"> · {kontakt.zavolat.poznamka}</span>}
-            </span>
-          </div>
-        )}
-
-        {/* migrace 061 (Albert 2. 11. 2026: „only the super admins will see this flag“): „Údaje z internetu“ Volajícímu ne */}
-        {kontakt.flag_kind && priznakVidi(kontakt.flag_kind, isSuperAdmin(session.role)) && (
-          <div className="call-flag">
-            <div className="call-flag-head">
-              <FlagIcon size={16} /> <strong>{FLAG_LABELS[kontakt.flag_kind]}</strong>
-            </div>
-            <p>{flagHint(kontakt.flag_kind, segmentOf(kontakt))}</p>
-            {kontakt.flag_note && <p className="flag-note">{kontakt.flag_note}</p>}
-          </div>
-        )}
-
-        <div className="call-row">
-          <span className="k">telefon</span>
-          <PhoneLinks phone={kontakt.phone} onDial={() => setVytoceno(true)} />
-        </div>
-
-        {obor ? (
-          <>
-            {/* Firma oboru (migrace 064, návrh 6.3): e-mail z veřejného importu se v hovoru potvrdí (souhlas patří
-                k adrese, kterou volající zapíše do „Mají zájem“, 4.6); bez e-mailu odznak jako u architekta. */}
-            <div className="call-row">
-              <span className="k">e-mail</span>
-              {kontakt.email ? (
-                <span>
-                  <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>{' '}
-                  <span className="email-potvrd">potvrď e-mail v hovoru</span>
-                </span>
-              ) : (
-                <span className="badge yellow">nemáme, zjisti</span>
-              )}
-            </div>
-            <div className="call-row">
-              <span className="k">město</span>
-              {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
-            </div>
-            <div className="call-row">
-              <span className="k">obor</span>
+          {/* Migrace 050 (Albert 21. 10. 2026): karta z kalendáře (přeplánovaný nebo naplánovaný hovor, jehož čas nastal) */}
+          {kontakt.zavolat && (
+            <div className="zavolat-banner" role="note">
+              <AlarmIcon size={18} />
               <span>
-                {nikaKarty?.nazev_jednotne ?? segmentNazev(segmentOf(kontakt))}
-                {kontakt.obor && kontakt.obor !== 'test' && kontakt.obor !== segmentOf(kontakt) ? `: ${kontakt.obor}` : ''}
+                <strong>Naplánovaný hovor</strong> {formatKdyVeta(kontakt.zavolat.kdy)} ({formatRelativne(kontakt.zavolat.kdy)})
+                {kontakt.zavolat.poznamka && <span className="zavolat-banner-pozn"> · {kontakt.zavolat.poznamka}</span>}
               </span>
             </div>
-            <div className="call-row jejich-web-radek">
-              <span className="k">jejich web</span>
-              <JejichWeb kontakt={kontakt} naKarte />
-            </div>
-          </>
-        ) : architekt ? (
-          <>
-            <div className="call-row">
-              <span className="k">e-mail</span>
-              {kontakt.email ? (
-                <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>
-              ) : (
-                <span className="badge yellow">nemáme, zjisti</span>
-              )}
-            </div>
-            <div className="call-row">
-              <span className="k">město</span>
-              {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
-            </div>
-            {/* Od migrace 100 (Albert 1. 12. 2026: „the grades should work the same way as they work for the trades … the
-                callers can see it“): architekt s vlastním webem má tentýž panel jako firma oboru (odkaz, hodnocení webu
-                A až F, věta o stavu, nejvýš dvě věty o nedostatcích, den kontroly); bez webu odznak beze změny.
-                ⚠ NAHRAZUJE holý odkaz na web architekta. */}
-            <div className="call-row jejich-web-radek">
-              <span className="k">web</span>
-              {hasWeb ? (
-                <JejichWeb kontakt={kontakt} naKarte />
-              ) : (
-                <span className="badge yellow">web nenalezen v registru</span>
-              )}
-            </div>
-            {/* Albert 3. 10. 2026 (APP-8, migrace 037): volající IČO architekta nevidí, jen jestli
-                vydělává víc, podle veřejné registrace k DPH. ⚠ NAHRAZUJE dva řádky s IČO
-                (osobní a ateliéru) a šedou poznámku o DPH ateliéru. */}
-            <div className="call-row">
-              <span className="k">obrat</span>
-              {obrat ? <span>{obrat}</span> : <span className="muted">nezjištěno</span>}
-            </div>
-            {/* ⚠ Zdroj telefonu („odkud máme číslo“) v appce není (Albert 19. 10. 2026, migrace 043; NAHRAZUJE [ALBERT 10]). */}
-          </>
-        ) : (
-          <>
-            <div className="call-row">
-              <span className="k">web</span>
-              {hasWeb ? (
-                <a href={kontakt.web!} target="_blank" rel="noreferrer">
-                  {kontakt.web}
-                </a>
-              ) : (
-                <span className="badge yellow">nemá web</span>
-              )}
-            </div>
+          )}
 
-            {kontakt.email && (
+          {/* migrace 061 (Albert 2. 11. 2026: „only the super admins will see this flag“): „Údaje z internetu“ Volajícímu ne */}
+          {kontakt.flag_kind && priznakVidi(kontakt.flag_kind, isSuperAdmin(session.role)) && (
+            <div className="call-flag">
+              <div className="call-flag-head">
+                <FlagIcon size={16} /> <strong>{FLAG_LABELS[kontakt.flag_kind]}</strong>
+              </div>
+              <p>{flagHint(kontakt.flag_kind, segmentOf(kontakt))}</p>
+              {kontakt.flag_note && <p className="flag-note">{kontakt.flag_note}</p>}
+            </div>
+          )}
+
+          <div className="call-row">
+            <span className="k">telefon</span>
+            <PhoneLinks phone={kontakt.phone} onDial={() => setVytoceno(true)} />
+          </div>
+
+          {obor ? (
+            <>
+              {/* Firma oboru (migrace 064, návrh 6.3): e-mail z veřejného importu se v hovoru potvrdí (souhlas patří
+                  k adrese, kterou volající zapíše do „Mají zájem“, 4.6); bez e-mailu odznak jako u architekta. */}
               <div className="call-row">
                 <span className="k">e-mail</span>
-                <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* Albert 20. 10. 2026 (migrace 045): kontakt, kterému Volající ještě nevolal (skryto), přijde bez stavu,
-            pokusů, poznámek a příznaku kolegů; po hovoru je jeho a uvidí ho celý. NAHRAZUJE řádek status
-            a „naposledy volal/a“ u každé karty. Vlastní klient (volal mu dřív) má řádek jako dřív. */}
-        {!jenZaklad(kontakt) && (
-          <div className="call-row">
-            <span className="k">status</span>
-            <StatusBadge status={kontakt.status} kontaktId={kontakt.id} />
-            <WebNaMiruOdznak kontaktId={kontakt.id} />
-            {kontakt.last_caller && (
-              <span className="muted" style={{ fontSize: 13 }}>
-                naposledy volal/a {kontakt.last_caller}
-              </span>
-            )}
-          </div>
-        )}
-        {/* Web na míru (migrace 086, Albert 27. 11. 2026): přepínač i u karty, kterou Volající právě volá (server pozná zámek);
-            ⚠ od 28. 11. 2026 se volba uloží až po zapsání výsledku hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
-        <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
-
-        {/* Migrace 060 (Albert 1. 11. 2026): přehled klienta nad poznámkami jen u vlastního klienta (opakovaný hovor,
-            karta z kalendáře); karta kontaktu, kterému Volající ještě nevolal, ho nemá (045). Bez faktů navíc se neukáže. */}
-        {!jenZaklad(kontakt) && <PrehledPanel kontakt={kontakt} naKarte />}
-
-        {kontakt.note && (
-          <>
-            <div className="call-row" style={{ marginTop: 10 }}>
-              <span className="k">poznámky</span>
-            </div>
-            <div className="note-history">{kontakt.note}</div>
-          </>
-        )}
-
-        {/* Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá
-            poznámka přihlášeného nad tlačítky výsledku, jen pro něj a super adminy (super admin i poznámky ostatních); automatizace
-            ji nečte. key: další karta = nová poznámka, rozepsaná se před zápisem výsledku uloží (ulozitPoznamku). */}
-        <SoukromaPoznamka key={kontakt.id} ref={poznamkaRef} kontaktId={kontakt.id} naKarte />
-
-        {!showZajem && (
-          <div className="outcome-row">
-            <button className="pill-btn" disabled={busy} onClick={() => void resolve('nedovolano')}>
-              <PhoneOffIcon size={18} /> Nedovoláno
-            </button>
-            <button
-              className="pill-btn warn"
-              disabled={busy}
-              onClick={() => {
-                setVolbaDuvodu(PRAZDNA_VOLBA);
-                setModal('odmitnout');
-              }}
-            >
-              <ThumbsDownIcon size={18} /> Odmítnuto
-            </button>
-            <button className="pill-btn go" disabled={busy} onClick={() => setShowZajem(true)}>
-              <StarIcon size={18} /> Mají zájem
-            </button>
-            {/* Migrace 050 (Albert 21. 10. 2026): méně častá dvě tlačítka v řadě pod hlavními, menší. Nerelevantní =
-                konečný stav mimo konverzi (jen s důvodem), Přeplánovat = člověk chce zavolat jindy (výběr času). */}
-            <div className="outcome-dalsi">
-              <button className="pill-btn nerelevantni-btn" disabled={busy} onClick={() => setModal('nerelevantni')}>
-                Nerelevantní
-              </button>
-              <button className="pill-btn tag preplanovat-btn" disabled={busy} onClick={() => setModal('preplanovat')}>
-                <AlarmIcon size={16} /> Přeplánovat
-              </button>
-            </div>
-          </div>
-        )}
-
-        {showZajem && (
-          <div className="zajem-form">
-            <p className="eyebrow">mají zájem — vyplň detaily</p>
-            <div className="form-grid">
-              <div className="field">
-                <label htmlFor="zajem-cena-web">Cena webu (nepovinné)</label>
-                <input
-                  id="zajem-cena-web"
-                  value={cenaWeb}
-                  onChange={(e) => setCenaWeb(e.target.value)}
-                  placeholder={obor ? `např. ${nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}` : architekt ? 'např. 6500' : 'např. 4900'}
-                  aria-describedby="zajem-cena-napoveda"
-                  autoFocus
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="zajem-cena-hosting">Cena hostingu (nepovinné)</label>
-                <input
-                  id="zajem-cena-hosting"
-                  value={cenaHosting}
-                  onChange={(e) => setCenaHosting(e.target.value)}
-                  placeholder={obor ? `např. ${nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}` : architekt ? 'např. 1000/rok' : 'např. 190/měs'}
-                  aria-describedby="zajem-cena-napoveda"
-                />
-              </div>
-            </div>
-            <p id="zajem-cena-napoveda" className="muted zajem-cena-napoveda" style={{ fontSize: 12.5, margin: '-6px 0 12px' }}>
-              Nech prázdné = n/a, cena zatím nedohodnutá. Až klient web bude chtít, agent se na cenu zeptá ve Zprávách
-              (tebe, super admina nebo Alberta) a tu pak klientovi napíše. Doplnit ji jde i v detailu klienta.
-              {obor && (
-                <>
-                  {' '}
-                  Běžně u oborů: web {nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}, hosting{' '}
-                  {nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}, funkce navíc {nikaKarty?.cena_funkce_vzor ?? CENA_OBORU.funkce}.
-                  Domluvíš-li jinou cenu, napiš ji, platí tvoje.
-                </>
-              )}
-            </p>
-            <div className="field">
-              <label>E-mail klienta (ověř po telefonu)</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="klient@email.cz"
-              />
-            </div>
-            <div className="field">
-              <label>
-                Známka zájmu <span className="req">*</span>
-              </label>
-              <div className="segmented">
-                {(['A', 'B', 'C'] as const).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={rating === r ? 'active' : ''}
-                    onClick={() => setRating(r)}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-              <span className="muted" style={{ fontSize: 12.5 }}>
-                A = žhaví · B = zájem · C = chtějí, ale vlažně
-              </span>
-              {/* migrace 060 (Albert 1. 11. 2026): hvězda = velký zájem nad známkou, bez ohledu na ni; jiný obrázek než
-                  tlačítko „Mají zájem“ */}
-              <label className="zajem-hvezda">
-                <input type="checkbox" checked={hvezda} disabled={busy} onChange={(e) => setHvezda(e.target.checked)} />{' '}
-                <HvezdaIcon size={17} plna={hvezda} /> Velký zájem (hvězda)
-              </label>
-            </div>
-            <div className="field">
-              <label>Poznámka (nepovinná)</label>
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Co říkali? Na čem jste se domluvili? Když nic navíc nechtěli, nech prázdné."
-              />
-            </div>
-            <div className="outcome-row">
-              <button className="pill-btn" disabled={busy} onClick={() => setShowZajem(false)}>
-                Zpět
-              </button>
-              <button className="pill-btn go" disabled={busy || !zajemValid} onClick={submitZajem}>
-                {busy ? (
-                  'Ukládám…'
+                {kontakt.email ? (
+                  <span>
+                    <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>{' '}
+                    <span className="email-potvrd">potvrď e-mail v hovoru</span>
+                  </span>
                 ) : (
+                  <span className="badge yellow">nemáme, zjisti</span>
+                )}
+              </div>
+              <div className="call-row">
+                <span className="k">město</span>
+                {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
+              </div>
+              <div className="call-row">
+                <span className="k">obor</span>
+                <span>
+                  {nikaKarty?.nazev_jednotne ?? segmentNazev(segmentOf(kontakt))}
+                  {kontakt.obor && kontakt.obor !== 'test' && kontakt.obor !== segmentOf(kontakt) ? `: ${kontakt.obor}` : ''}
+                </span>
+              </div>
+              <div className="call-row jejich-web-radek">
+                <span className="k">jejich web</span>
+                <JejichWeb kontakt={kontakt} naKarte />
+              </div>
+            </>
+          ) : architekt ? (
+            <>
+              <div className="call-row">
+                <span className="k">e-mail</span>
+                {kontakt.email ? (
+                  <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>
+                ) : (
+                  <span className="badge yellow">nemáme, zjisti</span>
+                )}
+              </div>
+              <div className="call-row">
+                <span className="k">město</span>
+                {kontakt.mesto ? <span>{kontakt.mesto}</span> : <span className="muted">nezjištěno</span>}
+              </div>
+              {/* Od migrace 100 (Albert 1. 12. 2026: „the grades should work the same way as they work for the trades … the
+                  callers can see it“): architekt s vlastním webem má tentýž panel jako firma oboru (odkaz, hodnocení webu
+                  A až F, věta o stavu, nejvýš dvě věty o nedostatcích, den kontroly); bez webu odznak beze změny.
+                  ⚠ NAHRAZUJE holý odkaz na web architekta. */}
+              <div className="call-row jejich-web-radek">
+                <span className="k">web</span>
+                {hasWeb ? (
+                  <JejichWeb kontakt={kontakt} naKarte />
+                ) : (
+                  <span className="badge yellow">web nenalezen v registru</span>
+                )}
+              </div>
+              {/* Albert 3. 10. 2026 (APP-8, migrace 037): volající IČO architekta nevidí, jen jestli
+                  vydělává víc, podle veřejné registrace k DPH. ⚠ NAHRAZUJE dva řádky s IČO
+                  (osobní a ateliéru) a šedou poznámku o DPH ateliéru. */}
+              <div className="call-row">
+                <span className="k">obrat</span>
+                {obrat ? <span>{obrat}</span> : <span className="muted">nezjištěno</span>}
+              </div>
+              {/* ⚠ Zdroj telefonu („odkud máme číslo“) v appce není (Albert 19. 10. 2026, migrace 043; NAHRAZUJE [ALBERT 10]). */}
+            </>
+          ) : (
+            <>
+              <div className="call-row">
+                <span className="k">web</span>
+                {hasWeb ? (
+                  <a href={kontakt.web!} target="_blank" rel="noreferrer">
+                    {kontakt.web}
+                  </a>
+                ) : (
+                  <span className="badge yellow">nemá web</span>
+                )}
+              </div>
+
+              {kontakt.email && (
+                <div className="call-row">
+                  <span className="k">e-mail</span>
+                  <a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Albert 20. 10. 2026 (migrace 045): kontakt, kterému Volající ještě nevolal (skryto), přijde bez stavu,
+              pokusů, poznámek a příznaku kolegů; po hovoru je jeho a uvidí ho celý. NAHRAZUJE řádek status
+              a „naposledy volal/a“ u každé karty. Vlastní klient (volal mu dřív) má řádek jako dřív. */}
+          {!jenZaklad(kontakt) && (
+            <div className="call-row">
+              <span className="k">status</span>
+              <StatusBadge status={kontakt.status} kontaktId={kontakt.id} />
+              <WebNaMiruOdznak kontaktId={kontakt.id} />
+              {kontakt.last_caller && (
+                <span className="muted" style={{ fontSize: 13 }}>
+                  naposledy volal/a {kontakt.last_caller}
+                </span>
+              )}
+            </div>
+          )}
+          {/* Web na míru (migrace 086, Albert 27. 11. 2026): přepínač i u karty, kterou Volající právě volá (server pozná zámek);
+              ⚠ od 28. 11. 2026 se volba uloží až po zapsání výsledku hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
+          <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
+
+          {/* Migrace 060 (Albert 1. 11. 2026): přehled klienta nad poznámkami jen u vlastního klienta (opakovaný hovor,
+              karta z kalendáře); karta kontaktu, kterému Volající ještě nevolal, ho nemá (045). Bez faktů navíc se neukáže. */}
+          {!jenZaklad(kontakt) && <PrehledPanel kontakt={kontakt} naKarte />}
+
+          {kontakt.note && (
+            <>
+              <div className="call-row" style={{ marginTop: 10 }}>
+                <span className="k">poznámky</span>
+              </div>
+              <div className="note-history">{kontakt.note}</div>
+            </>
+          )}
+        </div>
+
+        <div className="call-work">
+          {/* Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá
+              poznámka přihlášeného nad tlačítky výsledku, jen pro něj a super adminy (super admin i poznámky ostatních); automatizace
+              ji nečte. key: další karta = nová poznámka, rozepsaná se před zápisem výsledku uloží (ulozitPoznamku). */}
+          <SoukromaPoznamka key={kontakt.id} ref={poznamkaRef} kontaktId={kontakt.id} naKarte />
+
+          {!showZajem && (
+            <div className="outcome-row" role="group" aria-labelledby="outcome-label">
+              <h3 id="outcome-label">Výsledek hovoru</h3>
+              <button className="pill-btn" disabled={busy} onClick={() => void resolve('nedovolano')}>
+                <PhoneOffIcon size={18} /> Nedovoláno
+              </button>
+              <button
+                className="pill-btn warn"
+                disabled={busy}
+                onClick={() => {
+                  setVolbaDuvodu(PRAZDNA_VOLBA);
+                  setModal('odmitnout');
+                }}
+              >
+                <ThumbsDownIcon size={18} /> Odmítnuto
+              </button>
+              <button className="pill-btn go" disabled={busy} onClick={() => setShowZajem(true)}>
+                <StarIcon size={18} /> Mají zájem
+              </button>
+              {/* Migrace 050 (Albert 21. 10. 2026): méně častá dvě tlačítka v řadě pod hlavními, menší. Nerelevantní =
+                  konečný stav mimo konverzi (jen s důvodem), Přeplánovat = člověk chce zavolat jindy (výběr času). */}
+              <div className="outcome-dalsi">
+                <button className="pill-btn nerelevantni-btn" disabled={busy} onClick={() => setModal('nerelevantni')}>
+                  Nerelevantní
+                </button>
+                <button className="pill-btn tag preplanovat-btn" disabled={busy} onClick={() => setModal('preplanovat')}>
+                  <AlarmIcon size={16} /> Přeplánovat
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showZajem && (
+            <div className="zajem-form">
+              <p className="eyebrow">mají zájem — vyplň detaily</p>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="zajem-cena-web">Cena webu (nepovinné)</label>
+                  <input
+                    id="zajem-cena-web"
+                    value={cenaWeb}
+                    onChange={(e) => setCenaWeb(e.target.value)}
+                    placeholder={obor ? `např. ${nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}` : architekt ? 'např. 6500' : 'např. 4900'}
+                    aria-describedby="zajem-cena-napoveda"
+                    autoFocus
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="zajem-cena-hosting">Cena hostingu (nepovinné)</label>
+                  <input
+                    id="zajem-cena-hosting"
+                    value={cenaHosting}
+                    onChange={(e) => setCenaHosting(e.target.value)}
+                    placeholder={obor ? `např. ${nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}` : architekt ? 'např. 1000/rok' : 'např. 190/měs'}
+                    aria-describedby="zajem-cena-napoveda"
+                  />
+                </div>
+              </div>
+              <p id="zajem-cena-napoveda" className="muted zajem-cena-napoveda" style={{ fontSize: 12.5, margin: '-6px 0 12px' }}>
+                Nech prázdné = n/a, cena zatím nedohodnutá. Až klient web bude chtít, agent se na cenu zeptá ve Zprávách
+                (tebe, super admina nebo Alberta) a tu pak klientovi napíše. Doplnit ji jde i v detailu klienta.
+                {obor && (
                   <>
-                    <CheckIcon size={18} /> Uložit a další
+                    {' '}
+                    Běžně u oborů: web {nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}, hosting{' '}
+                    {nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}, funkce navíc {nikaKarty?.cena_funkce_vzor ?? CENA_OBORU.funkce}.
+                    Domluvíš-li jinou cenu, napiš ji, platí tvoje.
                   </>
                 )}
-              </button>
-            </div>
-            {!zajemValid && (
-              <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-                Vyber známku zájmu (A, B nebo C).
               </p>
-            )}
-          </div>
-        )}
+              <div className="field">
+                <label htmlFor="call-email">E-mail klienta (ověř po telefonu)</label>
+                <input
+                  id="call-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="klient@email.cz"
+                />
+              </div>
+              <div className="field">
+                <label id="call-interest">
+                  Známka zájmu <span className="req">*</span>
+                </label>
+                <div className="segmented" role="group" aria-labelledby="call-interest">
+                  {(['A', 'B', 'C'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={rating === r ? 'active' : ''}
+                      aria-pressed={rating === r}
+                      onClick={() => setRating(r)}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                <span className="muted" style={{ fontSize: 12.5 }}>
+                  A = žhaví · B = zájem · C = chtějí, ale vlažně
+                </span>
+                {/* migrace 060 (Albert 1. 11. 2026): hvězda = velký zájem nad známkou, bez ohledu na ni; jiný obrázek než
+                    tlačítko „Mají zájem“ */}
+                <label className="zajem-hvezda">
+                  <input type="checkbox" checked={hvezda} disabled={busy} onChange={(e) => setHvezda(e.target.checked)} />{' '}
+                  <HvezdaIcon size={17} plna={hvezda} /> Velký zájem (hvězda)
+                </label>
+              </div>
+              <div className="field">
+                <label htmlFor="interest-note">Poznámka (nepovinná)</label>
+                <textarea
+                  id="interest-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Co říkali? Na čem jste se domluvili? Když nic navíc nechtěli, nech prázdné."
+                />
+              </div>
+              <div className="outcome-row">
+                <button className="pill-btn" disabled={busy} onClick={() => setShowZajem(false)}>
+                  Zpět
+                </button>
+                <button className="pill-btn go" disabled={busy || !zajemValid} onClick={submitZajem}>
+                  {busy ? (
+                    'Ukládám…'
+                  ) : (
+                    <>
+                      <CheckIcon size={18} /> Uložit a další
+                    </>
+                  )}
+                </button>
+              </div>
+              {!zajemValid && (
+                <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+                  Vyber známku zájmu (A, B nebo C).
+                </p>
+              )}
+            </div>
+          )}
 
-        {!showZajem && (
-          <div className="field" style={{ marginTop: 16, marginBottom: 0 }}>
-            <label>Poznámka k hovoru (uloží se s výsledkem)</label>
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="volitelné…"
-            />
-          </div>
-        )}
+          {!showZajem && (
+            <div className="field" style={{ marginTop: 16, marginBottom: 0 }}>
+              <label htmlFor="call-note">Poznámka k hovoru (uloží se s výsledkem)</label>
+              <textarea
+                id="call-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="volitelné…"
+              />
+            </div>
+          )}
+        </div>
 
         {/* ⚠ Box s tipy pro volajícího (scénář architekta, docs/ARCHITEKTI.md 9.4) je pryč: Albert
             19. 10. 2026 ho chtěl dole ve volání úplně odstranit. Pod poznámkou už nic není; u chat
@@ -1064,8 +1073,8 @@ export default function CallPage() {
           confirmClass="warn"
           busy={busy}
           confirmDisabled={chceDuvod(kontakt) && duvodChybi(volbaDuvodu) !== null}
-          // s výběrem důvodu nad sloupcem prasátka (na telefonu by zakryl začátek výběru); studená karta beze změny
-          scrimClassName={chceDuvod(kontakt) ? 'nad-prokchopem' : undefined}
+          // s výběrem důvodu nad ostatními panely; studená karta beze změny
+          scrimClassName={chceDuvod(kontakt) ? 'call-reason' : undefined}
           onCancel={() => setModal(null)}
           onConfirm={() => {
             setModal(null);

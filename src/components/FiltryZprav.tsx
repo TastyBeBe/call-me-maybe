@@ -17,7 +17,9 @@
 // available for everyone“): na stránce Ke schválení řada „Typ e-mailu“ s pilulkou pro každý typ na stránce (zpravyFiltr.ts
 // TYPY_NAVRHU, počet s ostatními filtry); jeden typ naráz, znovu klik ho vypne, vybraný zůstane vidět, i když jeho karty zmizely.
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { FiltrIcon, SearchIcon } from '../icons';
+import { useTelefon } from './FiltrPanel';
 import {
   FILTR_TEXTY,
   FILTR_VYCHOZI,
@@ -67,6 +69,10 @@ export default function FiltryZprav({
   typy?: TypNavrhu[];
 }) {
   const idHledat = useId();
+  const idFiltru = useId();
+  // Na telefonu při otevření nech prostor zprávám. Otočení telefonu už vlastní volbu nezmění.
+  const telefon = useTelefon();
+  const [otevreno, setOtevreno] = useState(!telefon);
   const zpravy = stranka === 'zpravy';
   const zmen = (castecne: Partial<FiltrZprav>) => onFiltr({ ...filtr, ...castecne });
   const sPoctem = (text: string, n: number | null | undefined) => (typeof n === 'number' ? `${text} ${n}` : text);
@@ -114,64 +120,21 @@ export default function FiltryZprav({
     : [];
   // 103: kolik e-mailů běžných klientů je skrytých (pilulka „Běžní klienti“ je přidá k ostatním zapnutým filtrům)
   const skryto = !zpravy && bezniDostupne && filtr.jenSuper ? skrytoBeznichText(pocty?.bezni) : '';
+  const vlastniVyber = (!zpravy && mojeDostupne) || vlJmena.length > 0 || vlBez;
+  const vyber = [
+    filtr.moje && FILTR_TEXTY.moje,
+    filtr.vlastnik && (filtr.vlastnik === VLASTNIK_ZADNY ? FILTR_TEXTY.bezVlastnika : `${FILTR_TEXTY.vlastnik}: ${filtr.vlastnik}`),
+    (filtr.jenSuper || filtr.superKlienti) && 'Jen super klienti',
+    filtr.ceka && FILTR_TEXTY.ceka,
+    filtr.email && FILTR_TEXTY.email,
+    filtr.noveZnovu !== 'vse' && FILTR_TEXTY[filtr.noveZnovu],
+    vybTyp && typyRada.find((t) => t.klic === vybTyp)?.text,
+  ].filter(Boolean).join(' · ');
   return (
     <div className="card filtry-zprav" role="group" aria-label={zpravy ? 'Filtry zpráv' : 'Filtry návrhů ke schválení'} data-filtry-zprav={stranka}>
-      <div className="filtry-zprav-rada">
-        {!zpravy && mojeDostupne && prepinac('moje', FILTR_TEXTY.moje, FILTR_VYSVETLENI.moje, pocty?.moje)}
-        {vlJmena.map((j) => vlastnikPilulka(j, `${FILTR_TEXTY.vlastnik}: ${j}`, FILTR_VYSVETLENI.vlastnik))}
-        {vlBez && vlastnikPilulka(VLASTNIK_ZADNY, FILTR_TEXTY.bezVlastnika, FILTR_VYSVETLENI.bezVlastnika)}
-        {prepinac('superKlienti', FILTR_TEXTY.superKlienti, FILTR_VYSVETLENI.superKlienti, pocty?.superKlienti)}
-        {!zpravy && bezniDostupne && (
-          <button
-            type="button"
-            className={`pill-btn sm filtr-zprav-bezni${!filtr.jenSuper ? ' go' : ''}`}
-            aria-pressed={!filtr.jenSuper}
-            title={FILTR_VYSVETLENI.bezni}
-            data-sfx="none"
-            onClick={() => zmen({ jenSuper: !filtr.jenSuper })}
-          >
-            {sPoctem(FILTR_TEXTY.bezni, pocty?.bezni)}
-          </button>
-        )}
-        {prepinac('ceka', FILTR_TEXTY.ceka, zpravy ? FILTR_VYSVETLENI.cekaZpravy : FILTR_VYSVETLENI.cekaNavrhy, pocty?.ceka)}
-        {zpravy && prepinac('email', FILTR_TEXTY.email, FILTR_VYSVETLENI.email, pocty?.email)}
-        <div className="segmented chat-filter filtr-zprav-nove" role="group" aria-label="Nové nebo znovu poslané">
-          {noveZnovu.map((v) => (
-            <button
-              key={v.klic}
-              type="button"
-              data-sfx="none"
-              className={filtr.noveZnovu === v.klic ? 'active' : ''}
-              aria-pressed={filtr.noveZnovu === v.klic}
-              title={v.vysvetleni}
-              onClick={() => zmen({ noveZnovu: v.klic })}
-            >
-              {sPoctem(v.text, v.n)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {typyRada.length > 0 && (
-        <div className="filtry-zprav-rada filtry-zprav-typy" role="group" aria-label={FILTR_TEXTY.typ} title={FILTR_VYSVETLENI.typ} data-typy-navrhu>
-          <span className="muted filtry-zprav-popisek">{FILTR_TEXTY.typ}:</span>
-          {typyRada.map((t) => (
-            <button
-              key={t.klic}
-              type="button"
-              className={`pill-btn sm filtr-zprav-typ${vybTyp === t.klic ? ' go' : ''}`}
-              aria-pressed={vybTyp === t.klic}
-              title={t.vysvetleni}
-              data-sfx="none"
-              data-typ={t.klic}
-              onClick={() => zmen({ typ: vybTyp === t.klic ? null : t.klic })}
-            >
-              {sPoctem(t.text, pocty?.typy?.[t.klic] ?? (vybTyp === t.klic ? 0 : undefined))}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="filtry-zprav-rada">
+      <div className="filtr-nastroje">
         <div className="search-wrap filtry-zprav-hledat">
+          <SearchIcon size={18} />
           <label htmlFor={idHledat} className="sr-only">
             {zpravy ? 'Hledat ve zprávách' : 'Hledat v návrzích'}
           </label>
@@ -182,22 +145,118 @@ export default function FiltryZprav({
             enterKeyHint="search"
             maxLength={HLEDAT_MAX}
             title={zpravy ? FILTR_VYSVETLENI.hledatZpravy : FILTR_VYSVETLENI.hledatNavrhy}
-            placeholder={zpravy ? 'Hledat v předmětu a textu zpráv…' : 'Hledat v předmětu a textu e-mailů…'}
+            placeholder={telefon
+              ? (zpravy ? 'Hledat zprávu' : 'Hledat e-mail')
+              : (zpravy ? 'Hledat v předmětu a textu zpráv…' : 'Hledat v předmětu a textu e-mailů…')}
             value={filtr.hledat}
             onChange={(e) => zmen({ hledat: e.target.value })}
           />
         </div>
-        {zapnuto && (
-          <button type="button" className="pill-btn sm zrusit-filtry" data-sfx="none" onClick={() => onFiltr(FILTR_VYCHOZI)}>
-            {FILTR_TEXTY.zrusit}
-          </button>
+        <button type="button" className="filtr-rozbalit" aria-expanded={otevreno} aria-controls={idFiltru}
+          onClick={() => setOtevreno((v) => !v)}>
+          <FiltrIcon size={17} /> {otevreno ? 'Skrýt filtry' : 'Filtry'}
+        </button>
+      </div>
+      {!otevreno && vyber && <div className="filtr-vyber-souhrn">{vyber}</div>}
+      <div className="filtr-podrobnosti" id={idFiltru} hidden={!otevreno}>
+        {vlastniVyber && (
+          <div className="filtry-zprav-rada" role="group" aria-label="Přiřazení">
+            <span className="filtr-nazev">Přiřazení</span>
+            <div className="filtr-hodnoty">
+              {!zpravy && mojeDostupne && prepinac('moje', FILTR_TEXTY.moje, FILTR_VYSVETLENI.moje, pocty?.moje)}
+              {vlJmena.map((j) => vlastnikPilulka(j, `${FILTR_TEXTY.vlastnik}: ${j}`, FILTR_VYSVETLENI.vlastnik))}
+              {vlBez && vlastnikPilulka(VLASTNIK_ZADNY, FILTR_TEXTY.bezVlastnika, FILTR_VYSVETLENI.bezVlastnika)}
+            </div>
+          </div>
+        )}
+        <div className="filtry-zprav-rada" role="group" aria-label="Klienti">
+          <span className="filtr-nazev">Klienti</span>
+          <div className="filtr-hodnoty">
+            {prepinac('superKlienti', FILTR_TEXTY.superKlienti, FILTR_VYSVETLENI.superKlienti, pocty?.superKlienti)}
+            {!zpravy && bezniDostupne && (
+              <button
+                type="button"
+                className={`pill-btn sm filtr-zprav-bezni${!filtr.jenSuper ? ' go' : ''}`}
+                aria-pressed={!filtr.jenSuper}
+                title={FILTR_VYSVETLENI.bezni}
+                data-sfx="none"
+                onClick={() => zmen({ jenSuper: !filtr.jenSuper })}
+              >
+                {sPoctem(FILTR_TEXTY.bezni, pocty?.bezni)}
+              </button>
+            )}
+            {!zpravy && bezniDostupne && (
+              <small className="filtr-napoveda">
+                {filtr.vlastnik
+                  ? 'Výběr podle vlastníka zahrnuje jen super klienty.'
+                  : filtr.superKlienti
+                    ? filtr.jenSuper ? 'Běžné klienty uvidíš, když vypneš Super klienty a zapneš Běžné klienty.' : 'Běžné klienty uvidíš, když vypneš filtr Super klienti.'
+                    : filtr.jenSuper
+                      ? 'Teď vidíš jen super klienty. Běžné klienty můžeš přidat.'
+                      : 'Výběr zahrnuje oba typy klientů.'}
+              </small>
+            )}
+          </div>
+        </div>
+        <div className="filtry-zprav-rada" role="group" aria-label="Obsah">
+          <span className="filtr-nazev">Obsah</span>
+          <div className="filtr-hodnoty">
+            {prepinac('ceka', FILTR_TEXTY.ceka, zpravy ? FILTR_VYSVETLENI.cekaZpravy : FILTR_VYSVETLENI.cekaNavrhy, pocty?.ceka)}
+            {zpravy && prepinac('email', FILTR_TEXTY.email, FILTR_VYSVETLENI.email, pocty?.email)}
+          </div>
+        </div>
+        <div className="filtry-zprav-rada">
+          <span className="filtr-nazev">Odeslání</span>
+          <div className="segmented chat-filter filtr-zprav-nove" role="group" aria-label="Nové nebo znovu poslané">
+            {noveZnovu.map((v) => (
+              <button
+                key={v.klic}
+                type="button"
+                data-sfx="none"
+                className={filtr.noveZnovu === v.klic ? 'active' : ''}
+                aria-pressed={filtr.noveZnovu === v.klic}
+                title={v.vysvetleni}
+                onClick={() => zmen({ noveZnovu: v.klic })}
+              >
+                {sPoctem(v.text, v.n)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {typyRada.length > 0 && (
+          <div className="filtry-zprav-rada filtry-zprav-typy" role="group" aria-label={FILTR_TEXTY.typ} title={FILTR_VYSVETLENI.typ} data-typy-navrhu>
+            <span className="filtr-nazev">{FILTR_TEXTY.typ}:</span>
+            <div className="filtr-hodnoty">
+              {typyRada.map((t) => (
+                <button
+                  key={t.klic}
+                  type="button"
+                  className={`pill-btn sm filtr-zprav-typ${vybTyp === t.klic ? ' go' : ''}`}
+                  aria-pressed={vybTyp === t.klic}
+                  title={t.vysvetleni}
+                  data-sfx="none"
+                  data-typ={t.klic}
+                  onClick={() => zmen({ typ: vybTyp === t.klic ? null : t.klic })}
+                >
+                  {sPoctem(t.text, pocty?.typy?.[t.klic] ?? (vybTyp === t.klic ? 0 : undefined))}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
       {(zapnuto || stav) && (
-        <p className="muted filtry-zprav-veta" aria-live="polite">
-          {zapnuto ? `Zobrazeno ${zobrazeno} z ${celkem}.` : ''}
-          {stav ? `${zapnuto ? ' ' : ''}${stav}` : ''}
-        </p>
+        <div className="filtr-vysledky">
+          <p className="muted filtry-zprav-veta" aria-live="polite">
+            {zapnuto ? `Zobrazeno ${zobrazeno} z ${celkem}.` : ''}
+            {stav ? `${zapnuto ? ' ' : ''}${stav}` : ''}
+          </p>
+          {zapnuto && (
+            <button type="button" className="pill-btn sm zrusit-filtry" data-sfx="none" onClick={() => onFiltr(FILTR_VYCHOZI)}>
+              {FILTR_TEXTY.zrusit}
+            </button>
+          )}
+        </div>
       )}
       {skryto && (
         <p className="muted filtry-zprav-skryto" data-skryto-bezni aria-live="polite">

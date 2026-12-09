@@ -70,18 +70,21 @@ export default function HodnoceniWebuStatistiky({ token }: { token: string }) {
         Úspěšnost podle hodnocení webu
       </h2>
       {data && data.segmenty.length > 1 && (
-        <div className="segmented segment-filter s-niky" role="group" aria-label="Architekti nebo obor">
-          {data.segmenty.map((s) => (
-            <button
-              key={s.segment}
-              type="button"
-              className={vybrany?.segment === s.segment ? 'active' : ''}
-              aria-pressed={vybrany?.segment === s.segment}
-              onClick={() => setSegment(s.segment)}
-            >
-              {segmentMnozne(s.segment)}
-            </button>
-          ))}
+        <div>
+          <span className="section-field-label">Typ klienta v tomto přehledu</span>
+          <div className="segmented segment-filter s-niky" role="group" aria-label="Architekti nebo obor">
+            {data.segmenty.map((s) => (
+              <button
+                key={s.segment}
+                type="button"
+                className={vybrany?.segment === s.segment ? 'active' : ''}
+                aria-pressed={vybrany?.segment === s.segment}
+                onClick={() => setSegment(s.segment)}
+              >
+                {segmentMnozne(s.segment)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <p className="muted" style={{ margin: '0 0 10px' }}>

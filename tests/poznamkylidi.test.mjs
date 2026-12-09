@@ -114,7 +114,7 @@ const VETA = 'Soukromou poznámku si napíšeš jen u svého klienta nebo u kart
     && P.poznamkaStavText({ uklada: false, draft: '', ulozeno: '', upravenoAt: null }) === '',
     'řádek stavu: ukládám, neuloženo, smazat tlačítkem, „uloženo <čas>“, nic',
     P.poznamkaStavText({ uklada: false, draft: 'a', ulozeno: 'a', upravenoAt: iso }));
-  over('PL1e', P.POZNAMKA_LIDI_NADPIS === 'Moje poznámka (jen pro mě, automatizace ji nečte)' && P.POZNAMKA_LIDI_OSTATNI === 'Poznámky ostatních'
+  over('PL1e', P.POZNAMKA_LIDI_NADPIS === 'Moje poznámka (vidí ji i super admini)' && P.POZNAMKA_LIDI_OSTATNI === 'Poznámky ostatních'
     && /automatizace ji nečte/i.test(P.POZNAMKA_LIDI_NAPOVEDA), 'nadpisy podle zadání (S50) a nápověda, že automatizace poznámku nečte');
 }
 
@@ -296,8 +296,8 @@ const A = 'demo-1-test', PE = 'demo-2-test', HO = 'demo-3-test', MI = 'demo-4-te
 /* ---------- PL7: zapojení v detailu a na kartě hovoru (zdrojový text) ---------- */
 {
   const d = cti('src/components/KontaktDrawer.tsx');
-  const zaklad = d.slice(d.indexOf('if (jenZaklad(kontakt)) {'), d.indexOf('<div className="drawer">'));
-  const plny = d.slice(d.indexOf('<div className="drawer">'));
+  const zaklad = d.slice(d.indexOf('if (jenZaklad(kontakt)) {'), d.indexOf('className="drawer"'));
+  const plny = d.slice(d.indexOf('className="drawer"'));
   over('PL7a', zaklad.length > 500 && !/SoukromaPoznamka/.test(zaklad) && (plny.match(/<SoukromaPoznamka key=\{kontakt\.id\} kontaktId=\{kontakt\.id\} \/>/g) ?? []).length === 1,
     'detail: soukromá poznámka jednou v plném detailu (s key podle klienta), v zúženém detailu cizího kontaktu ne (045)');
   over('PL7b', plny.indexOf('<SoukromaPoznamka') > plny.indexOf("{busy ? 'Ukládám…' : 'Uložit změny'}") && plny.indexOf('<SoukromaPoznamka') < plny.indexOf('<KontaktThreads'),
