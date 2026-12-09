@@ -428,3 +428,16 @@
   .call-work .outcome-row > .pill-btn { flex-basis: 110px; min-width: 0; padding-inline: 8px; }
   .call-work .form-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 }
+
+/* Reserve the longest autosave message at the current text size. Blurring
+   the note must never move a call outcome between pointer down and up. */
+.poznamka-lidi-radek .poznamka-lidi-ulozit { flex: 0 0 158px; }
+.poznamka-stav-prostor {
+  display: grid;
+  flex: 1 1 185px;
+  min-width: 0;
+  font-size: 13px;
+  align-items: center;
+}
+.poznamka-stav-prostor::before, .poznamka-stav-prostor > span { grid-area: 1 / 1; }
+.poznamka-stav-prostor::before { content: attr(data-size); visibility: hidden; }

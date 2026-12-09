@@ -3011,7 +3011,8 @@ await blok050('OB1', async () => {
   const karta = txt(await page.locator('.call-card').innerText());
   over('OB1e', k?.email ? karta.includes('potvrď e-mail v hovoru') : karta.includes('nemáme, zjisti'), 'karta: pokyn potvrdit e-mail (nebo „nemáme, zjisti“)', karta.slice(0, 300));
   over('OB1f', !/(?<!po)známk/i.test(karta) && !/call-hint|Tip pro hovor|TIP PRO HOVOR/.test(await page.locator('.call-card').innerHTML()), 'karta bez slova „známka“ a bez rámečku s tipy');
-  over('OB1g', (await page.locator('nav a[href*="jak-volat"]').count()) === 1, 's nikou, která má návody, je v menu „jak volat“ (Albertovy dokumenty, 9. 11. 2026)');
+  await page.locator('.hub-dock button').click();
+  over('OB1g', await page.locator('#hub-more nav a[href*="jak-volat"]').isVisible(), 's nikou, která má návody, je v menu „jak volat“ (Albertovy dokumenty, 9. 11. 2026)');
   await ctx.close();
 });
 await blok050('OB2', async () => {

@@ -286,8 +286,8 @@ export function PoznamkaLidiPohled(p: {
             >
               {uklada ? 'Ukládám…' : mazani ? 'Smazat poznámku' : 'Uložit'}
             </button>
-            <span className="muted poznamka-lidi-stav" aria-live="polite">
-              {stavText}
+            <span className="poznamka-stav-prostor muted" data-size={POZNAMKA_LIDI_NEULOZENO}>
+              <span className="poznamka-lidi-stav" aria-live="polite">{stavText}</span>
             </span>
           </div>
           <ErrorBox>{p.chyba}</ErrorBox>
