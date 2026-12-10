@@ -1,16 +1,19 @@
 # Call me maybe — interní obvolávací appka WEBDOMOV
 
-## Náhled nového rozhraní
+## Nové rozhraní je v produkci (od 10. 12. 2026)
 
-Nasazení na hlavní adresu čeká na Albertovo schválení. Větev `preview/glass`
-vychází z `b114d40`. Před případným sloučením zkontrolujte novější změny na
-`main` a zopakujte testy. Push na `main` automaticky nasazuje aplikaci.
+Redesign z větve `preview/glass` (schválený commit `488c2b2`, vychází z `b114d40`) běží od 10. 12. 2026 na hlavní
+adrese https://tastybebe.github.io/call-me-maybe/ (Albertův pokyn). Další vývoj staví na něm. Push na `main`
+automaticky nasazuje aplikaci.
 
+- Starý vzhled je trvale zálohovaný: tag `pre-redesign-2026-12-10`, větev `backup/pre-redesign-2026-12-10` (zdroj)
+  a `backup/pre-redesign-2026-12-10-build` (nasazené soubory). Návrat: `docs/NAVRAT-KE-STAREMU-VZHLEDU.md`.
+- Návod pro tým, jak si appku přidat na plochu: `docs/instalace/Na-plochu.png` a `.pdf` (QR kód vede na hlavní adresu).
 - [Ukázka s vymyšlenými kontakty](https://tastybebe.github.io/call-me-maybe-preview/demo/#/oznacene)
-  otevře označené klienty. Po odhlášení lze vybrat jinou roli. Obnovení stránky vrátí ukázková data.
-- [Připojená verze a instalace](https://tastybebe.github.io/call-me-maybe-preview/app/#/install)
-  používá stejné účty a stejná data jako původní aplikace. Každá uložená změna platí i tam.
-- [Původní aplikace](https://tastybebe.github.io/call-me-maybe/#/moji) zůstává na své adrese.
+  zůstává na adrese náhledu. Po odhlášení lze vybrat jinou roli. Obnovení stránky vrátí ukázková data.
+- Připojená kopie náhledu (`https://tastybebe.github.io/call-me-maybe-preview/app/`) už není potřeba. Kdo si ji
+  nainstaloval, přidá si na plochu hlavní adresu (náhled má vlastní úložiště, takže se jednou znovu přihlásí)
+  a ikonu náhledu smaže.
 
 Na iPhonu otevřete odkaz v Safari, klepněte na Sdílet a Přidat na plochu.
 Na Androidu použijte v Chromu Instalovat aplikaci nebo Přidat na plochu.
