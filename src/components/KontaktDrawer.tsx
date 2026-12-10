@@ -42,7 +42,8 @@
 // z 088); povinný zůstává pro každého kromě Alberta jen u firmy oboru na Mají zájem (stavChceDuvod bez role). Výběr „Proč návrh
 // odmítl“ Volajícímu zůstává povinný (statistika D8, ne důvod změny stavu). Kdo smí kterého klienta upravit, se pro Volající
 // nemění (server: smi_upravit).
-// Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): pod tlačítky plného detailu „Moje poznámka (vidí ji i super admini)“ (SoukromaPoznamka): vlastní poznámka přihlášeného, super admin s plným přístupem pod ní i poznámky ostatních. Stávající
+// Migrace 092 (Albert 30. 11. 2026, Pavlova žádost): pod tlačítky plného detailu „Moje poznámka (jen pro mě, automatizace ji
+// nečte)“ (SoukromaPoznamka): vlastní poznámka přihlášeného, super admin s plným přístupem pod ní i poznámky ostatních. Stávající
 // Poznámky (vzkaz automatizaci, 062) beze změny; zúžený detail cizího kontaktu Volajícího (jenZaklad) ji nemá.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -71,7 +72,6 @@ import {
   STATUS_DUVOD_MAX,
   STATUS_LABELS,
   SegmentBadge,
-  PhoneLinks,
   SKRYTO_NAPOVEDA,
   Spinner,
   StatusBadge,
@@ -122,6 +122,7 @@ import {
   GlobeIcon,
   MailIcon,
   MessageIcon,
+  PhoneIcon,
   RocketIcon,
   SendIcon,
   XIcon,
@@ -746,14 +747,6 @@ export default function KontaktDrawer({
   onDovolano?: (veta: string) => void;
 }) {
   const session = useSession();
-  const drawer = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    drawer.current?.querySelector<HTMLButtonElement>('.drawer-close')?.focus({ preventScroll: true });
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, []);
   // Bez masky seznamu vrací řádek jen oznacit_za_sveho (volajícímu od 037 bez IČO architekta);
   // set_flag, clear_flag a update_kontakt osobní IČO tomu, kdo kontakt nesmí upravit, neposílají
   // (028, IČO ateliéru od 036). bezCizihoIco je
@@ -928,15 +921,15 @@ export default function KontaktDrawer({
     return (
       <>
         <div className="drawer-scrim" onClick={onClose} />
-        <div ref={drawer} role="dialog" aria-label={kontaktJmeno(kontakt)} className="drawer drawer-skryto">
+        <div className="drawer drawer-skryto">
           <button className="drawer-close" onClick={onClose} aria-label="Zavřít">
             <XIcon size={20} />
           </button>
           <p className="eyebrow">kontakt #{kontakt.id}</p>
           <h2>{kontaktJmeno(kontakt)} <WebNaMiruOdznak kontaktId={kontakt.id} /></h2>
           <p className="meta-line">
-            <PhoneLinks phone={kontakt.phone} />
-            {kontakt.obor && kontakt.obor !== segmentOf(kontakt) ? ` · obor: ${kontakt.obor}` : ''} <SegmentBadge kontakt={kontakt} />
+            <PhoneIcon size={15} /> {kontakt.phone || '—'}
+            {kontakt.obor ? ` · obor: ${kontakt.obor}` : ''} <SegmentBadge kontakt={kontakt} />
           </p>
           {kontakt.web && rodinaOf(segmentOf(kontakt)) === 'chata' && (
             <p className="meta-line">
@@ -964,14 +957,14 @@ export default function KontaktDrawer({
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} />
-      <div ref={drawer} role="dialog" aria-label={kontaktJmeno(kontakt)} className="drawer">
+      <div className="drawer">
         <button className="drawer-close" onClick={onClose} aria-label="Zavřít">
           <XIcon size={20} />
         </button>
         <p className="eyebrow">kontakt #{kontakt.id}</p>
         <h2>{kontaktJmeno(kontakt)} <WebNaMiruOdznak kontaktId={kontakt.id} /></h2>
         <p className="meta-line">
-          <PhoneLinks phone={kontakt.phone} />{kontakt.obor && kontakt.obor !== segmentOf(kontakt) ? ` · obor: ${kontakt.obor}` : ''}{' '}
+          <PhoneIcon size={15} /> {kontakt.phone || '—'} · obor: {kontakt.obor}{' '}
           <SegmentBadge kontakt={kontakt} />
         </p>
         <p className="meta-line">

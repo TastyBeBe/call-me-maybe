@@ -140,7 +140,7 @@ await blok('C', async () => {
   over('C3', /<td role="cell" data-label="volal\/a">\s*\{jenZaklad\(r\) \? <Skryto \/> : <>\{r\.last_caller \|\| '—'\} <PredaniZnacka kontakt=\{r\} compact \/><\/>\}\s*<\/td>/.test(admin),
     'seznam Kontakty: ve sloupci Volal/a chybí značka předání (u cizího kontaktu Skryto)');
   const moji = bezKomentaru(cti('src/pages/MojiPage.tsx'));
-  over('C4', /<SegmentBadge kontakt=\{r\} compact \/> <button type="button" className="kompakt-jmeno">\{kontaktJmeno\(r\)\}<\/button>\{' '\}\s*<PredaniZnacka kontakt=\{r\} compact \/>\s*<\/td>/.test(moji),
+  over('C4', /<SegmentBadge kontakt=\{r\} compact \/> \{kontaktJmeno\(r\)\}\{' '\}\s*<PredaniZnacka kontakt=\{r\} compact \/>\s*<\/td>/.test(moji),
     'Moji klienti: u jména chybí značka předání');
   for (const [id, s] of [['C5', admin], ['C6', moji]]) {
     over(id, /import PredaniZnacka from '\.\.\/components\/PredaniZnacka';/.test(s), 'stránka neimportuje PredaniZnacka');

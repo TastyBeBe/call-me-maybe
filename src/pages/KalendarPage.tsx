@@ -337,7 +337,7 @@ export default function KalendarPage() {
   );
 
   return (
-    <div className="calendar-page">
+    <div>
       <p className="eyebrow">{ukazKdo ? `kalendář: ${kohoJmeno}` : 'komu kdy zavolat'}</p>
       <h1 className="page-title">
         Kalendář
@@ -353,7 +353,7 @@ export default function KalendarPage() {
           }}
           lide={lideVyberu}
           ja={session.user_id}
-          popisek="Volající v kalendáři"
+          popisek="Čí kalendář"
           vychozi={VYBER_JA}
           className="lide-stranka"
         />

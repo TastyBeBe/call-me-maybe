@@ -34,7 +34,7 @@ export default function JakVolatPage() {
 
   return (
     <div className="jak-volat">
-      <p className="eyebrow">Návody pro volající</p>
+      <p className="eyebrow">volání · jak volat</p>
       <h1 className="page-title">
         <BookIcon size={26} /> Jak volat
       </h1>
@@ -53,21 +53,7 @@ export default function JakVolatPage() {
                   key={`${j}-${d.nazev}`}
                   type="button"
                   role="tab"
-                  id={`guide-tab-${j}`}
-                  aria-controls="guide-content"
                   aria-selected={j === i}
-                  tabIndex={j === i ? 0 : -1}
-                  onKeyDown={(event) => {
-                    const last = dokumenty.length - 1;
-                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
-                      : event.key === 'ArrowRight' ? (j + 1) % dokumenty.length
-                      : event.key === 'ArrowLeft' ? (j || dokumenty.length) - 1 : null;
-                    if (next === null) return;
-                    event.preventDefault();
-                    const tab = document.getElementById(`guide-tab-${next}`);
-                    tab?.focus();
-                    tab?.click();
-                  }}
                   className={j === i ? 'active' : ''}
                   data-sfx="none"
                   onClick={() => setParams(j ? { dok: String(j) } : {}, { replace: true })}
@@ -77,7 +63,7 @@ export default function JakVolatPage() {
               ))}
             </div>
           )}
-          <div className="card" id="guide-content" role="tabpanel" aria-label={dok.nazev} tabIndex={0}>
+          <div className="card" role="tabpanel">
             <h2>{dok.nazev}</h2>
             <Markdown text={dok.telo} />
           </div>

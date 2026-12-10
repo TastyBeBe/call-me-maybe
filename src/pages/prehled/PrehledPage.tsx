@@ -51,18 +51,18 @@ function Cerstvost({ moznosti, kDatu }: { moznosti: PrehledObalka<DataMoznosti>;
       <p className="prehled-data-k">
         {kDatu ? <>Stav k datu: <strong>{casText(kDatu)}</strong> (minulost)</> : <>Data: <strong>{casText(moznosti.meta.vygenerovano)}</strong></>}
       </p>
+      <ul className="prehled-cerstvost-cipy" aria-label="Čerstvost zdrojů">
+        <li className={`cerstvost-cip ${tickStav}`}>Automatizace {c.tick_at ? casText(c.tick_at) : 'zatím neběžela'}</li>
+        <li className="cerstvost-cip ok" title="Nejnovější odpověď klienta v datech (běh synchronizace pošty se v databázi nezapisuje)">
+          Pošta klientů {c.posta_klienta_at ? casText(c.posta_klienta_at) : 'zatím nic'}
+        </li>
+        <li className={`cerstvost-cip ${gmailStav}`}>Gmail {gmail?.posledni_uspech ? casText(gmail.posledni_uspech) : 'nesynchronizuje se'}</li>
+        <li className={`cerstvost-cip ${c.snimek_at ? 'ok' : 'chybi'}`}>Denní snímek {c.snimek_at ? casText(c.snimek_at) : 'zatím žádný'}</li>
+      </ul>
       <details className="prehled-zdroje">
         <summary>
           Zdroje dat ({moznosti.data.zdroje.length}){vadnych > 0 ? ` · ${vadnych} ${vadnych === 1 ? 'neúplný' : vadnych <= 4 ? 'neúplné' : 'neúplných'}` : ''}
         </summary>
-        <ul className="prehled-cerstvost-cipy" aria-label="Čerstvost zdrojů">
-          <li className={`cerstvost-cip ${tickStav}`}>Automatizace {c.tick_at ? casText(c.tick_at) : 'zatím neběžela'}</li>
-          <li className="cerstvost-cip ok" title="Nejnovější odpověď klienta v datech (běh synchronizace pošty se v databázi nezapisuje)">
-            Pošta klientů {c.posta_klienta_at ? casText(c.posta_klienta_at) : 'zatím nic'}
-          </li>
-          <li className={`cerstvost-cip ${gmailStav}`}>Gmail {gmail?.posledni_uspech ? casText(gmail.posledni_uspech) : 'nesynchronizuje se'}</li>
-          <li className={`cerstvost-cip ${c.snimek_at ? 'ok' : 'chybi'}`}>Denní snímek {c.snimek_at ? casText(c.snimek_at) : 'zatím žádný'}</li>
-        </ul>
         <div className="table-wrap">
           <table className="prehled-zdroje-tabulka">
             <thead>
@@ -278,8 +278,8 @@ function PrehledObsah({ session }: { session: Session }) {
         <PrehledNacita popis="Načítám Přehled…" />
       ) : (
         <PrehledKontext.Provider value={kontext}>
-          <Zalozky aktivni={zalozka} filtr={filtr} />
           <RadaFiltru filtr={filtr} onFiltr={nastavFiltr} moznosti={moznosti.data} ja={moznosti.data.ja.user_id} dnes={dnes} />
+          <Zalozky aktivni={zalozka} filtr={filtr} />
           {zalozka === 'vedeni' ? (
             <ZalozkaVedeni />
           ) : zalozka === 'lide' ? (

@@ -168,6 +168,7 @@ async function novaStranka(kdo, { sirka = 1280, vyska = 900, ls = {}, hodiny = f
     localStorage.setItem('volacka_supabase_url', ' ');
     localStorage.setItem('volacka_sfx_enabled', '0');
     localStorage.setItem('volacka_music_enabled', '0');
+    localStorage.setItem('volacka_pig_enabled', '0');
     if (bezFiltru) {
       for (let uid = 1; uid <= 40; uid += 1) {
         if (localStorage.getItem(`volacka_jen_s_webem_${uid}`) === null) localStorage.setItem(`volacka_jen_s_webem_${uid}`, '0');
@@ -877,7 +878,7 @@ for (const kdo of ['petra', 'mikulas']) {
 // Volající (Petra): Statistiky jen svoje karty, bez výběru člověka, bez trychtýře celé databáze (součty jsou
 // i prodeje kolegů) a bez dlaždice „jako #1 prodejce“; hledání jména kolegy v Kontaktech nic nenajde ani nespočítá
 // (hlavičky poznámek „[datum Honza]“); Kontakty bez počtů u stavů a bez celkového počtu; v detailu kontaktu jméno
-// kolegy v poznámce „jiný volající“; Žebříček se na top_prodejce neptá. Super admin (Mikuláš): všechno jako dřív.
+// kolegy v poznámce „jiný volající“; Prokchop se na top_prodejce neptá. Super admin (Mikuláš): všechno jako dřív.
 for (const [kdo, superAdmin] of [['petra', false], ['mikulas', true]]) {
   const { ctx, page } = await novaStranka(kdo);
   await jdi(page, '#/stats', 700);
@@ -945,9 +946,9 @@ for (const [kdo, superAdmin] of [['petra', false], ['mikulas', true]]) {
       && (await page.locator('.radky-kolegu').innerText()).includes('dostane při uložení vaši hlavičku'),
       'petra: obyčejný řádek pod zápisem kolegy se uloží s její hlavičkou a pole ji po uložení hned ukáže', JSON.stringify(poUlozeni.slice(-60)));
   }
-  // Žebříček: top_prodejce (žebříček) jen za super admina
+  // Prokchop: top_prodejce (žebříček) jen za super admina
   const top = (await volani(page)).filter((v) => v.fn === 'topSeller').length;
-  if (!superAdmin) over('S5', top === 0, 'petra: Žebříček se Volajícího na „#1 prodejce“ (top_prodejce) neptá', `${top} volání`);
+  if (!superAdmin) over('S5', top === 0, 'petra: Prokchop se Volajícího na „#1 prodejce“ (top_prodejce) neptá', `${top} volání`);
   await ctx.close();
 }
 
@@ -1102,7 +1103,7 @@ const kZavolaniDnes = async (page, uid) => {
   return (await stav(page)).zavolat.filter((z) => z.user_id === uid && z.stav === 'ceka' && denP(z.kdy) <= dnes).length;
 };
 const odznak = async (page) => {
-  const b = page.locator('nav a[href$="/kalendar"] .hub-count');
+  const b = page.locator('nav .nav-badge');
   return (await b.count()) ? Number(await b.first().innerText()) : 0;
 };
 
@@ -2234,6 +2235,7 @@ function zmer061() {
   const wr = wrap.getBoundingClientRect();
   const fl = wr.left + wrap.clientLeft;
   const fr = fl + wrap.clientWidth;
+  const pig = document.querySelector('.pig-col')?.getBoundingClientRect() ?? null;
   const rows = [...wrap.querySelectorAll('tbody tr')];
   const akce = [];
   for (const r of rows) {
@@ -2252,6 +2254,7 @@ function zmer061() {
       if (rc.width === 0 || rc.left < rr.left - 0.5 || rc.right > rr.right + 0.5 || rc.top < rr.top - 0.5 || rc.bottom > rr.bottom + 0.5) {
         ven.push(`„${b.textContent.trim()}“ mimo svůj řádek`);
       }
+      if (pig && rc.left < pig.right - 0.5) ven.push(`„${b.textContent.trim()}“ vlevo pod sloupcem prasátka`);
     }
     akce.push({
       text: r.innerText.replace(/\s+/g, ' ').trim().slice(0, 60),
@@ -2296,7 +2299,7 @@ for (const kdo of ['petra', 'mikulas', 'admin']) {
       if (radku === 0 && (hash !== '#/moji' || kdo === 'petra')) spatne.push('žádné řádky, nejde změřit');
       await page.setViewportSize({ width: 1280, height: 900 });
       over(`O61a ${kdo} ${nazev}`, spatne.length === 0,
-        `${nazev} (${kdo}) bez posunu do strany na 1920 až 360 px: stránka, rámeček i každá buňka, tlačítko, odkaz a odznak; akce v řádku`,
+        `${nazev} (${kdo}) bez posunu do strany na 1920 až 360 px: stránka, rámeček i každá buňka, tlačítko, odkaz a odznak; akce v řádku a vpravo od sloupce prasátka`,
         spatne.slice(0, 4).join(' | '));
     }
     await ctx.close();
@@ -2992,18 +2995,15 @@ await blok050('OB0', async () => {
   await ctx.close();
 });
 await blok050('OB1', async () => {
-  // 360 px: z architektů na autoservisy jediným klepnutím na Obory.
-  const { ctx, page } = await novaStranka('petra', { sirka: 360, vyska: 740, ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'architekt' } });
+  // 360 px: dvě řady, bez posunu do strany; karta autoservisu s panelem „jejich web“
+  const { ctx, page } = await novaStranka('petra', { sirka: 360, vyska: 740, ls: { volacka_demo_obory: 'autoservis' } });
   await jdi(page, '#/call', 600);
-  over('OB1start', (await prepinac(page, 'architekt').getAttribute('aria-pressed')) === 'true', 'začínáme u architektů');
   await page.locator('.segment-switch button.obor').click();
-  await klid(page, 600);
+  await page.waitForTimeout(150);
   const niky = await page.locator('.segment-niky button.nika').allInnerTexts();
   over('OB1a', niky.length === 1 && txt(niky[0]) === 'Autoservisy', 'po klepnutí na Obory druhá řada jen se zapnutou nikou', JSON.stringify(niky));
-  over('OB1vyber', (await prepinac(page, 'obor').getAttribute('aria-pressed')) === 'true'
-    && (await page.locator('.segment-niky button.nika').first().getAttribute('aria-pressed')) === 'true'
-    && (await page.evaluate(() => localStorage.getItem('volacka_segment'))) === 'autoservis',
-    'Obory jedním klepnutím vyberou a uloží první dostupný obor');
+  await page.locator('.segment-niky button.nika').first().click();
+  await klid(page, 600);
   const sirka = await page.evaluate(() => document.documentElement.scrollWidth);
   over('OB1b', sirka <= 360, 'při 360 px se obě řady vejdou bez posunu do strany', String(sirka));
   const id = await kartaId(page);
@@ -3014,8 +3014,7 @@ await blok050('OB1', async () => {
   const karta = txt(await page.locator('.call-card').innerText());
   over('OB1e', k?.email ? karta.includes('potvrď e-mail v hovoru') : karta.includes('nemáme, zjisti'), 'karta: pokyn potvrdit e-mail (nebo „nemáme, zjisti“)', karta.slice(0, 300));
   over('OB1f', !/(?<!po)známk/i.test(karta) && !/call-hint|Tip pro hovor|TIP PRO HOVOR/.test(await page.locator('.call-card').innerHTML()), 'karta bez slova „známka“ a bez rámečku s tipy');
-  await page.locator('.hub-dock button').click();
-  over('OB1g', await page.locator('#hub-more nav a[href*="jak-volat"]').isVisible(), 's nikou, která má návody, je v menu „jak volat“ (Albertovy dokumenty, 9. 11. 2026)');
+  over('OB1g', (await page.locator('nav a[href*="jak-volat"]').count()) === 1, 's nikou, která má návody, je v menu „jak volat“ (Albertovy dokumenty, 9. 11. 2026)');
   await ctx.close();
 });
 await blok050('OB2', async () => {
@@ -3096,6 +3095,8 @@ await blok050('OB5', async () => {
   over('OB5a', pred === 0 && (await page.locator('.segment-switch button.obor').count()) === 1,
     'zapnutá nika: tlačítko Obory se objeví po návratu do okna, bez nového přihlášení', String(pred));
   await page.locator('.segment-switch button.obor').click();
+  await page.waitForTimeout(150);
+  await page.locator('.segment-niky button.nika').first().click();
   await klid(page, 500);
   const prazdna = txt(await page.locator('.empty-state').innerText().catch(() => ''));
   over('OB5b', prazdna.includes('V oboru autoservisy teď nikdo k volání není.'), 'po volbě nové niky se ptá serveru na její frontu', prazdna);
@@ -3117,40 +3118,13 @@ await blok050('OB6', async () => {
   const radek = txt(await page.locator('.zavolat-jinde').innerText().catch(() => ''));
   over('OB6a', /Máš naplánovaný hovor: Stav\S* \(1\)/.test(radek), 'na chatách řádek „Máš naplánovaný hovor: Stavby (1)“', radek);
   await page.locator('.segment-switch button.obor').click();
+  await page.waitForTimeout(150);
+  await page.locator('.segment-niky button.nika', { hasText: 'Autoservis' }).first().click();
   await klid(page, 600);
-  over('OB6vyber', (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Autoservisy',
-    'z více oborů se automaticky vyberou Autoservisy');
   const id = await kartaId(page);
   const telo = txt(await page.locator('main, body').first().innerText());
   over('OB6b', id === 421 && !telo.includes('Po tomhle hovoru dostaneš'), 'karta stavby z průchodu 0b na autoservisu bez cedulky o přepnutí',
     `${id} | ${telo.slice(0, 200)}`);
-  await page.locator('.segment-niky button.nika', { hasText: 'Stavby' }).click();
-  over('OB6c', (await page.evaluate(() => localStorage.getItem('volacka_segment'))) === 'stavby'
-    && (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Stavby',
-    'po automatické volbě lze zvolit jiný obor');
-  await prepinac(page, 'obor').click();
-  over('OB6d', await page.locator('.segment-niky button.active', { hasText: 'Autoservisy' }).isVisible(),
-    'klepnutí na Obory vybere první dostupný obor i z jiné profese');
-  await ctx.close();
-});
-await blok050('OBprechod', async () => {
-  // Pozastavené obory vidí jen správce. Přeskočíme je při automatickém výběru,
-  // ale rozdělaná karta zůstane až do zápisu výsledku jako při každém přepnutí.
-  const { ctx, page } = await novaStranka('admin', { ls: { volacka_demo_obory: 'autoservis,stavby', volacka_segment: 'architekt' } });
-  await page.evaluate(() => {
-    globalThis.__volackaDemoTest.nastavStavNiky('autoservis', 'pozastaveno');
-    window.dispatchEvent(new Event('focus'));
-  });
-  await jdi(page, '#/call', 600);
-  const id = await kartaId(page);
-  const poznamka = page.locator('.call-card textarea').last();
-  await poznamka.fill('Rozepsaný hovor');
-  await prepinac(page, 'obor').click();
-  over('OBprechod1', (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Stavby',
-    'automatický výběr přeskočí pozastavený obor');
-  over('OBprechod2', !!id && (await kartaId(page)) === id && (await poznamka.inputValue()) === 'Rozepsaný hovor'
-    && await page.getByRole('button', { name: 'Přepnout hned' }).isVisible(),
-    'přepnutí na Obory zachová rozepsanou kartu a nabídne přepnutí hned');
   await ctx.close();
 });
 await blok050('OB7', async () => {
@@ -3191,6 +3165,7 @@ await blok050('HO', async () => {
     localStorage.setItem('volacka_supabase_url', ' ');
     localStorage.setItem('volacka_sfx_enabled', '0');
     localStorage.setItem('volacka_music_enabled', '0');
+    localStorage.setItem('volacka_pig_enabled', '0');
   });
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
@@ -3358,14 +3333,6 @@ await blok050('FP3', async () => {
   await page.waitForTimeout(150);
   const jen = await radky.count();
   const cipy = (await page.locator('.filtr-cip').allInnerTexts()).map(txt);
-  const rozbalit = page.locator('.filtr-panel .filtr-rozbalit');
-  await rozbalit.click();
-  over('FP3a', !(await page.locator('.oznacene-druhy').isVisible()) && (await page.locator('.filtr-cip').isVisible())
-    && (await radky.count()) === jen && (await rozbalit.getAttribute('aria-expanded')) === 'false',
-    'Sbalení podrobností nechá vybraný důvod i výsledky a jeho čip zůstane dostupný');
-  await rozbalit.click();
-  over('FP3b', (await page.locator('.oznacene-druhy button[aria-pressed=true]').innerText()).includes('Neodpověděl na návrh'),
-    'Po rozbalení je dál vybraný stejný důvod');
   await page.getByRole('button', { name: 'Zrušit vše', exact: true }).click();
   await klid(page, 600);
   over('FP3', vse > jen && jen >= 1 && JSON.stringify(cipy) === JSON.stringify(['Neodpověděl na návrh']) && (await radky.count()) === vse
@@ -3501,8 +3468,7 @@ await blok050('T12a petra', async () => {
   await klid(page);
   const s6 = await signaly(page);
   over('T12f', s6.length === s5.length + 1 && s6.at(-1)?.args[0] === 'tep', 'stránka zase vidět: hned tep', JSON.stringify(s6.slice(s5.length).map((v) => v.args)));
-  if (await page.locator('.hub-dock button').isVisible()) await page.locator('.hub-dock button').click();
-  await page.getByRole('button', { name: /odhlásit/i }).click();
+  await page.getByRole('button', { name: 'odhlásit' }).click();
   await page.waitForFunction(() => location.hash.includes('login'));
   await klid(page);
   const s7 = await signaly(page);
@@ -3876,7 +3842,7 @@ await blok050('T12m petra', async () => {
   await modal.waitFor(KRATKE);
   const ano = modal.getByRole('button', { name: 'Ano, odmítli' });
   const vypnuto = await ano.isDisabled();
-  // na telefonu (390 px) stránka se neposouvá do strany
+  // na telefonu (390 px) výběr nezakrývá sloupec prasátka (z-index 1001) a stránka se neposouvá do strany
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(200);
   const naTelefonu = await page.evaluate(() => {
@@ -4210,7 +4176,7 @@ const snimekCely = async (page, jmeno) => {
 const hashPV = (page) => page.evaluate(() => location.hash);
 const kartaPV = (page, klic) => page.locator(`.kpi-karta[data-klic="${klic}"]`);
 const posledniPV = async (page, fn) => (await volani(page)).filter((v) => v.fn === fn).pop();
-/** Klávesou: fokus a Enter (zároveň měří, že jde ovládat klávesnicí). */
+/** Klávesou: fokus a Enter (prasátko v rohu obrazovky by mohlo zakrýt klik; zároveň měří, že jde ovládat klávesnicí). */
 const enterPV = async (page, locator) => {
   await locator.focus();
   await page.keyboard.press('Enter');
@@ -4221,7 +4187,7 @@ await blok050('PV1 vstup', async () => {
   await jdi(page, '#/', 500);
   const dlazdice = page.locator('a.big-tile[href="#/prehled"]');
   const pilulka = page.locator('nav a.nav-pill[href="#/prehled"]');
-  over('PV1a', (await dlazdice.count()) === 1 && /PŘEHLED/i.test(await dlazdice.innerText()) && (await pilulka.count()) === 1 && txt(await pilulka.innerText()).toLowerCase() === 'přehled',
+  over('PV1a', (await dlazdice.count()) === 1 && /PŘEHLED/.test(await dlazdice.innerText()) && (await pilulka.count()) === 1 && txt(await pilulka.innerText()) === 'přehled',
     'super admin: dlaždice PŘEHLED na Domů a pilulka „přehled“ v menu', String(await dlazdice.count()));
   await enterPV(page, dlazdice);
   await klid(page, 900);
@@ -4742,6 +4708,7 @@ await blok050('PZ1 Vedení', async () => {
 });
 
 await blok050('PZ2 záložky', async () => {
+  // Albert: snímky bez oslavy odemčeného nástroje prasátka (ostatní super admini si nástroje odemykají; Mikuláše měří PV5)
   const { ctx, page } = await novaStranka('admin');
   const vysl = {};
   for (const z of Object.keys(ZALOZKY_PZ)) {
@@ -5928,13 +5895,7 @@ const zavriDetailPL = async (page) => {
 };
 const prihlasZnovuPL = async (page, kdo) => {
   await zavriDetailPL(page);
-  // After setViewportSize the media query can change before React swaps navigation.
-  if (await page.evaluate(() => matchMedia('(max-width: 980px)').matches)) {
-    await page.locator('.hub-dock button').click();
-  } else {
-    await page.locator('.hub-rail').waitFor({ state: 'visible' });
-  }
-  await page.getByRole('button', { name: /odhlásit/i }).click();
+  await page.getByRole('button', { name: 'odhlásit' }).click();
   await page.waitForFunction(() => location.hash.includes('login'));
   await page.fill('#username', kdo);
   await page.fill('#password', HESLO[kdo]);
@@ -5945,12 +5906,14 @@ const prihlasZnovuPL = async (page, kdo) => {
 const sirkaPL = (page) => page.evaluate(() => document.documentElement.scrollWidth);
 await blok050('PL soukromé poznámky', async () => {
   const { ctx, page } = await novaStranka('petra');
+  // snímky bez vrstvy prasátka (kreslí se přes detail; jen vzhled snímků, kontroly ji nepotřebují)
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
   // --- Volající: detail svého klienta ---
   await jdi(page, '#/moji', 600);
   await page.locator('table.kontakty tbody tr', { hasText: 'Chata U Rybníka' }).click(KRATKE);
   await klid(page, 500);
   const sekce = page.locator('.drawer [data-poznamka-lidi="ok"]');
-  over('PL1', (await sekce.count()) === 1 && txt(await sekce.textContent()).includes('Moje poznámka (vidí ji i super admini)')
+  over('PL1', (await sekce.count()) === 1 && txt(await sekce.textContent()).includes('Moje poznámka (jen pro mě, automatizace ji nečte)')
     && (await poleDetailuPL(page, 93).count()) === 1 && (await sekce.locator('.poznamka-lidi-ostatni').count()) === 0
     && (await page.locator('.drawer textarea').count()) >= 2,
     'Volající: v detailu svého klienta sekce Moje poznámka s polem vedle Poznámek pro automatizaci, bez poznámek ostatních',
@@ -6165,7 +6128,7 @@ await blok050('MK jen moji klienti', async () => {
   // pilulka se načítá při přihlášení a při návratu do záložky: návrh klienta 9 vznikl až potom, ať se načte znovu
   await m.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await klid(m.page, 400);
-  const pilulka = txt(await m.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => '')).toLowerCase();
+  const pilulka = txt(await m.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => ''));
   const pocet = await m.page.evaluate(() => globalThis.__volackaDemoTest.volani.filter((v) => v.fn === 'keSchvaleniPocet').length);
   over('MK3', pilulka === (cekaVychozi > 0 ? `ke schválení (${cekaVychozi})` : 'ke schválení') && pocet >= 1,
     'pilulka počítá jako výchozí stránka (103: jen super klienti s „Jen moji“, pocet_super_moje)', `${pilulka} / ${cekaVychozi}`);
@@ -6228,7 +6191,7 @@ await blok050('MK jen moji klienti', async () => {
     `${await kartyA.count()} | ${txt(await listaA.innerText().catch(() => ''))}`);
   await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await klid(a.page, 400);
-  const pilulkaA = txt(await a.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => '')).toLowerCase();
+  const pilulkaA = txt(await a.page.locator('a.nav-pill', { hasText: 'ke schválení' }).innerText().catch(() => ''));
   over('MK8', pilulkaA === `ke schválení (${cekaSuperA})` && cekaSuperA >= 2,
     'Albertova pilulka počítá čekající návrhy super klientů (103: pocet_super_ceka), jako jeho výchozí stránka', `${pilulkaA} / ${cekaSuperA}`);
   await snimek(a.page, 'ke-schvaleni-albert-vychozi-1280');
@@ -6295,7 +6258,7 @@ await blok050('BK běžní klienti', async () => {
     'Albert: výchozí Ke schválení jen super klienti, „Běžní klienti N“ nestisknutá hned za „Super klienti“, věta o skrytých, „Zobrazeno … z …“',
     `${bTxt} | ${skryto} | ${poradi}`);
   const pil = a.page.locator('a.nav-pill', { hasText: 'ke schválení' });
-  const pilTxt = txt(await pil.innerText().catch(() => '')).toLowerCase();
+  const pilTxt = txt(await pil.innerText().catch(() => ''));
   const pilTitle = (await pil.getAttribute('title').catch(() => '')) ?? '';
   over('BK2', pilTxt === `ke schválení (${cekaSuper})` && cekaSuper >= 2
     && pilTitle === `Čeká ke schválení: ${cekaSuper} (super klienti); běžní klienti: ${nBezni} (filtr „Běžní klienti“)`
@@ -6395,7 +6358,7 @@ await blok050('MT schvalování týmu', async () => {
     `${hash0} | ${uvod} | ${txt(await lista.innerText().catch(() => ''))}`);
   const cekaVychozi = await m.page.locator('.ke-schvaleni-karta .navrh-karta[data-stav="ceka"]').count();
   const pil = m.page.locator('a.nav-pill', { hasText: 'ke schválení' });
-  const pilTxt = txt(await pil.innerText().catch(() => '')).toLowerCase();
+  const pilTxt = txt(await pil.innerText().catch(() => ''));
   const pilTitle = (await pil.getAttribute('title').catch(() => '')) ?? '';
   over('MT2', cekaVychozi >= 2 && pilTxt === `ke schválení (${cekaVychozi})` && pilTitle === `Čeká ke schválení: ${cekaVychozi}`
     && (await pil.getAttribute('data-bezni')) === null,
@@ -6716,10 +6679,6 @@ await blok050('SV filtry podle vlastníka', async () => {
   await m.page.setViewportSize({ width: 390, height: 844 });
   await jdi(m.page, '#/zpravy', 300);
   await jdi(m.page, '#/ke-schvaleni', 800);
-  const rozbalit = lista.locator('.filtr-rozbalit');
-  over('SV5a', (await rozbalit.getAttribute('aria-expanded')) === 'false' && (await lista.locator('.filtr-vyber-souhrn').isVisible()),
-    'Na telefonu začínají filtry schvalování sbalené a výběr je vidět');
-  await rozbalit.click();
   await pil('Mikuláš').click().catch(() => undefined);
   await klid(m.page, 400);
   const w = await m.page.evaluate(() => document.documentElement.scrollWidth);
@@ -6891,6 +6850,7 @@ await blok050('PK kanály po návrhu', async () => {
 // neotevřel); 1280 a 390 px bez posouvání do strany. E2E_SNIMKY=/složka uloží snímky karty a detailu.
 await blok050('WA hodnocení webu architekta', async () => {
   const { ctx, page } = await novaStranka('petra');
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
   await page.evaluate(() => {
     localStorage.setItem('volacka_segment', 'architekt');
     globalThis.__volackaDemoTest.naplanujDosly(300, 2);
@@ -6962,6 +6922,7 @@ const sWebemFW = (k) => !!k && (/\S\.\S/.test(k.web ?? '') || ['má web', 'ma we
   && !['zadny', 'jen_socialni', 'katalog', 'jiny_web', 'zaparkovany'].includes(k.web_stav ?? '');
 await blok050('FW filtr jen s webem', async () => {
   const { ctx, page } = await novaStranka('petra', { filtrWebu: true, ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'autoservis' } });
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
   const filtr = page.locator('label.filtr-webu input[type="checkbox"]');
   const ulozeno = (uid) => page.evaluate((k) => localStorage.getItem(k), `volacka_jen_s_webem_${uid}`);
   const nexty = async () => (await volani(page)).filter((v) => v.fn === 'nextContact');
@@ -7000,6 +6961,7 @@ await blok050('FW filtr jen s webem', async () => {
   await klid(page, 300);
   await page.reload();
   await klid(page, 900);
+  if (SNIMKY) await page.addStyleTag({ content: '[data-pig-canvas], [data-pig-ui] { display: none !important; }' });
   const n3 = (await nexty()).pop();
   over('FW6', (await filtr.count()) === 1 && !(await filtr.isChecked()) && n3?.args?.[1] === false && (await ulozeno(UID.petra)) === '0',
     'po znovunačtení stránky zůstal filtr odškrtnutý', JSON.stringify({ args: n3?.args, ulozeno: await ulozeno(UID.petra) }));

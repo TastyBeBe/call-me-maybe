@@ -319,30 +319,27 @@ export default function RadaFiltru({
           </select>
           {ukazVlastni ? (
             <span className="prehled-vlastni" onBlur={opustilObdobi}>
-              <label>Od
-                <input
-                  type="date"
-                  aria-label="Období od"
-                  value={koncept?.od ?? filtr.od}
-                  min={OBDOBI_OD_MIN}
-                  aria-invalid={chybaObd ? true : undefined}
-                  aria-describedby={chybaObd ? idChybyObdobi : undefined}
-                  onChange={(e) => zmenDen('od', e.target.value)}
-                  onKeyDown={enterObdobi}
-                />
-              </label>
-              <label>Do
-                <input
-                  type="date"
-                  aria-label="Období do"
-                  value={koncept?.do ?? filtr.do}
-                  min={OBDOBI_OD_MIN}
-                  aria-invalid={chybaObd ? true : undefined}
-                  aria-describedby={chybaObd ? idChybyObdobi : undefined}
-                  onChange={(e) => zmenDen('do', e.target.value)}
-                  onKeyDown={enterObdobi}
-                />
-              </label>
+              <input
+                type="date"
+                aria-label="Období od"
+                value={koncept?.od ?? filtr.od}
+                min={OBDOBI_OD_MIN}
+                aria-invalid={chybaObd ? true : undefined}
+                aria-describedby={chybaObd ? idChybyObdobi : undefined}
+                onChange={(e) => zmenDen('od', e.target.value)}
+                onKeyDown={enterObdobi}
+              />
+              <span aria-hidden="true">–</span>
+              <input
+                type="date"
+                aria-label="Období do"
+                value={koncept?.do ?? filtr.do}
+                min={OBDOBI_OD_MIN}
+                aria-invalid={chybaObd ? true : undefined}
+                aria-describedby={chybaObd ? idChybyObdobi : undefined}
+                onChange={(e) => zmenDen('do', e.target.value)}
+                onKeyDown={enterObdobi}
+              />
             </span>
           ) : (
             <span className="prehled-rozsah muted">{rozsahText}</span>
@@ -364,22 +361,10 @@ export default function RadaFiltru({
           </span>
           <LidePicker value={vyber} onChange={(v) => onFiltr(filtrZVyberu(filtr, v, lide, ja))} lide={lide} ja={ja} vychozi={VYBER_VSICHNI} />
         </div>
-        <div className="prehled-pole report-currency">
-          <span className="prehled-pole-popisek" aria-hidden="true">Měna</span>
-          <div className="segmented prehled-mena" role="group" aria-label="Měna">
-            {(['CZK', 'EUR', 'obe'] as MenaFiltru[]).map((m) => (
-              <button key={m} type="button" className={filtr.mena === m ? 'active' : ''} aria-pressed={filtr.mena === m} onClick={() => onFiltr({ ...filtr, mena: m })}>
-                {MENA_POPISKY[m]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="report-scope" role="group" aria-label="Výběr klientů a způsob výpočtu">
         <VyberVice
           aria="Filtr segmentu"
           nazev="Segment"
-          vseText="Všechny segmenty"
+          vseText="Segment: vše"
           volby={moznosti.segmenty.map((s) => ({ hodnota: s.klic, text: s.nazev, pocet: s.kontaktu }))}
           vybrane={filtr.segment}
           onChange={(v) => onFiltr({ ...filtr, segment: [...v].sort() })}
@@ -389,7 +374,7 @@ export default function RadaFiltru({
           <VyberVice
             aria="Filtr oboru"
             nazev="Obor"
-            vseText="Všechny obory"
+            vseText="Obor: vše"
             volby={moznosti.obory.map((o) => ({ hodnota: o.klic, text: obory[o.klic], pocet: o.kontaktu }))}
             vybrane={filtr.obor}
             onChange={(v) => onFiltr({ ...filtr, obor: [...v].sort() })}
@@ -399,12 +384,19 @@ export default function RadaFiltru({
         <VyberVice
           aria="Filtr kraje"
           nazev="Kraj"
-          vseText="Všechny kraje"
+          vseText="Kraj: vše"
           volby={moznosti.kraje.map((k) => ({ hodnota: k.klic, text: k.nazev, pocet: k.kontaktu }))}
           vybrane={filtr.kraj}
           onChange={(v) => onFiltr({ ...filtr, kraj: [...v].sort() })}
           className="prehled-vyber"
         />
+        <div className="segmented prehled-mena" role="group" aria-label="Měna">
+          {(['CZK', 'EUR', 'obe'] as MenaFiltru[]).map((m) => (
+            <button key={m} type="button" className={filtr.mena === m ? 'active' : ''} aria-pressed={filtr.mena === m} onClick={() => onFiltr({ ...filtr, mena: m })}>
+              {MENA_POPISKY[m]}
+            </button>
+          ))}
+        </div>
         <div className="prehled-dalsi" ref={dalsiObal}>
           <button
             type="button"
@@ -413,7 +405,7 @@ export default function RadaFiltru({
             aria-controls={dalsi ? idDalsi : undefined}
             onClick={() => (dalsi ? zavriDalsi() : setDalsi(true))}
           >
-            Způsob výpočtu{dalsiZapnuto > 0 ? ` (${dalsiZapnuto})` : ''} <span aria-hidden="true">▾</span>
+            {dalsiZapnuto > 0 ? `Další (${dalsiZapnuto})` : 'Další'} <span aria-hidden="true">▾</span>
           </button>
           {dalsi && (
             <div className="prehled-dalsi-panel" id={idDalsi} role="group" aria-label="Další volby filtru">
@@ -438,7 +430,7 @@ export default function RadaFiltru({
                 </select>
               </label>
               <label className="prehled-pole-svisle">
-                <span className="prehled-pole-popisek">Stav k datu (prázdné pole znamená teď)</span>
+                <span className="prehled-pole-popisek">Stav k datu (prázdné = teď)</span>
                 <span className="prehled-k-datu">
                   <input
                     type="date"

@@ -785,7 +785,7 @@ await blok('G', async () => {
   over('G1', /path="\/prehled\/\*"\s+element=\{\s*<RequireAuth superAdmin>\s*<Suspense fallback=\{<PrehledStrankaNacita \/>\}>\s*<PrehledPage \/>/.test(app)
     && /const PrehledPage = lazy\(\(\) => import\('\.\/pages\/prehled\/PrehledPage'\)\)/.test(app) && !/^import PrehledPage /m.test(app)
     && /\{isSuper && \(\s*<NavLink\s+to="\/prehled"/.test(app)
-    && />\s*Přehled\s*</.test(app) && /\{isSuper && \(\s*<Link to="\/prehled"/.test(home) && /Přehled/.test(home),
+    && />\s*přehled\s*</.test(app) && /\{isSuper && \(\s*<Link to="\/prehled"/.test(home) && /PŘEHLED/.test(home),
     'trasa #/prehled/* jen pod RequireAuth superAdmin (líná stránka v Suspense s kostrou uvnitř), pilulka „přehled“ a dlaždice PŘEHLED jen pod isSuper', '');
   // nic jiného než Přehled a kombinované Statistiky (super admin) funkce Přehledu nevolá
   const stranky = ['src/pages/AdminPage.tsx', 'src/pages/CallPage.tsx', 'src/pages/HomePage.tsx', 'src/pages/KalendarPage.tsx', 'src/pages/MojiPage.tsx',

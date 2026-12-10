@@ -815,14 +815,13 @@ export default function ZpravyPage() {
         <div className="card chat-list-pane">
           <div className="chat-list-head">
             <div className="chat-list-toolbar">
-              <div className="segmented chat-filter" role="group" aria-label="Stav vlákna">
+              <div className="segmented chat-filter">
                 {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
                   <button
                     key={f}
                     type="button"
                     data-sfx="nav"
                     className={filter === f ? 'active' : ''}
-                    aria-pressed={filter === f}
                     onClick={() => setFilter(f)}
                   >
                     {FILTER_LABELS[f]}
@@ -834,15 +833,14 @@ export default function ZpravyPage() {
               </button>
             </div>
             <div className="chat-list-toolbar chat-scope-row">
-              <span className="muted" style={{ fontSize: 13 }}>Téma</span>
-              <div className="segmented chat-filter" role="group" aria-label="Téma vlákna">
+              <span className="muted" style={{ fontSize: 12 }}>Týká se:</span>
+              <div className="segmented chat-filter">
                 {(Object.keys(SCOPE_LABELS) as ScopeFilter[]).map((f) => (
                   <button
                     key={f}
                     type="button"
                     data-sfx="nav"
                     className={scopeFilter === f ? 'active' : ''}
-                    aria-pressed={scopeFilter === f}
                     onClick={() => setScopeFilter(f)}
                   >
                     {SCOPE_LABELS[f]}

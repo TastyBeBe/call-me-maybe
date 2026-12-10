@@ -1,9 +1,8 @@
 /**
- * Legenda (Albert 27. 11. 2026): tlačítko „legenda“ v nabídce pro každého a okno, které vysvětlí každý stav, příznak,
+ * Legenda (Albert 27. 11. 2026): tlačítko „legenda“ v horní liště pro každého a okno, které vysvětlí každý stav, příznak,
  * označení a odznak appky jednou větou (src/legenda.ts, úplnost hlídá tests/legenda.test.mjs).
  */
-import { useEffect, useRef, useState } from 'react';
-import { InfoIcon } from '../icons';
+import { useEffect, useState } from 'react';
 import { NAZVY_SKUPIN, legenda } from '../legenda';
 import { NAVRH_ODZNAK } from '../kontrola';
 import type { KontaktStatus } from '../api/types';
@@ -23,26 +22,27 @@ function Stitek({ skupina, klic, stitek }: { skupina: string; klic: string; stit
 }
 
 export function LegendaTlacitko() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
-  const [query, setQuery] = useState('');
-  const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const term = normalize(query.trim());
-  const polozky = legenda().filter(p => normalize([NAZVY_SKUPIN[p.skupina], p.stitek, p.vysvetleni].join(' ')).includes(term));
+  const [otevreno, setOtevreno] = useState(false);
+  useEffect(() => {
+    if (!otevreno) return undefined;
+    const klavesa = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOtevreno(false);
+    };
+    window.addEventListener('keydown', klavesa);
+    return () => window.removeEventListener('keydown', klavesa);
+  }, [otevreno]);
+  const polozky = legenda();
   const skupiny = [...new Set(polozky.map((p) => p.skupina))];
   return (
     <>
-      <button type="button" className="nav-pill legenda-btn" data-sfx="none" aria-haspopup="dialog" onClick={() => { setQuery(''); setOpen(true); }}>
-        <InfoIcon size={18} /> Legenda
+      <button type="button" className="nav-pill legenda-btn" data-sfx="none" onClick={() => setOtevreno(true)}>
+        legenda
       </button>
-      {open && <dialog ref={dialog} onClose={() => setOpen(false)} className="hub-legend" aria-label="Legenda"
-        onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
-          <div className="modal card legenda-okno">
-            <h3 className="modal-title">Co znamenají štítky</h3>
-            <input type="search" className="legend-search" aria-label="Hledat v legendě" placeholder="Hledat štítek nebo význam" value={query} onChange={e => setQuery(e.target.value)} />
+      {otevreno && (
+        <div className="scrim" onClick={() => setOtevreno(false)}>
+          <div className="modal card legenda-okno" role="dialog" aria-label="Legenda" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Legenda: co znamenají štítky v appce</h3>
             <div className="modal-body">
-              {!polozky.length && <p role="status">Žádný štítek neodpovídá hledání.</p>}
               {skupiny.map((s) => (
                 <section key={s} className="legenda-skupina">
                   <h4>{NAZVY_SKUPIN[s] ?? s}</h4>
@@ -57,12 +57,13 @@ export function LegendaTlacitko() {
               ))}
             </div>
             <div className="modal-actions">
-              <button type="button" className="pill-btn" onClick={() => dialog.current?.close()}>
+              <button type="button" className="pill-btn" onClick={() => setOtevreno(false)}>
                 Zavřít
               </button>
             </div>
           </div>
-      </dialog>}
+        </div>
+      )}
     </>
   );
 }

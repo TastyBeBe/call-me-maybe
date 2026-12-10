@@ -13,7 +13,8 @@
 // v poznámce kontaktu a vzkaz do vlákna), bez něj zůstane jen v události dovolani, kterou appka nikde neukazuje
 // (poznamka_predana false, okno to řekne; recenze 2. 11. 2026: ⚠ NAHRAZUJE větu o historii, kterou appka nemá).
 // „Nedovolal/a jsem se“ označení neruší (Albert 2. 11. 2026: „it shouldn't be removing the mark“), jen přičte pokus.
-// Obě okna jdou přes createPortal do body nad detail klienta.
+// Obě okna jdou přes createPortal do body: z detailu (PrehledPanel v drawer, z-index 50) by jinak byla pod sloupcem
+// prasátka (z-index 1001) a ten zakrýval levý kraj voleb; okno je sloupec, posouvá se jen jeho tělo, chyba a tlačítka zůstávají.
 // ⚠ Migrace 062 (Albert 2. 11. 2026: „I would like to have this also in my clients section … even if the client isn't marked
 // yet and you call them again … You should again be able to select if they decided that they liked the preview and they
 // wanted or rejected it. … Plus you should be able to write down the note“; k šestému výsledku A1: „if the client accepts it
@@ -548,7 +549,7 @@ export function ZrusitOznaceniOkno({
       setBusy(false);
     }
   };
-  // migrace 061: jako okno Zavolal/a jsem přes createPortal nad ostatními panely (i z detailu)
+  // migrace 061: jako okno Zavolal/a jsem přes createPortal nad sloupcem prasátka (i z detailu)
   return createPortal(
     <div className="scrim dovolani-scrim" onClick={() => !busy && onZavrit()}>
       <div ref={okno} className="modal card" role="dialog" aria-modal="true" aria-labelledby="zrusit-ozn-titulek" onClick={(e) => e.stopPropagation()}>

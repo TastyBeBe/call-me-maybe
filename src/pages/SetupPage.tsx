@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { clearConfig, getConfig, saveConfig, showcase } from '../config';
+import { clearConfig, getConfig, saveConfig } from '../config';
 import { LS_SESSION } from '../auth';
 
 /** Při přepnutí mezi DEMO a Supabase je starý token neplatný (demo token není uuid) — odhlásit. */
@@ -17,11 +17,6 @@ export default function SetupPage() {
   const [url, setUrl] = useState(cfg.supabaseUrl);
   const [key, setKey] = useState(cfg.anonKey);
   const [saved, setSaved] = useState(false);
-
-  if (showcase) return <div className="auth-wrap"><div className="card auth-card">
-    <h1>Ukázková data</h1><p>V této ukázce je připojení ke skutečným datům vypnuté.</p>
-    <Link to="/">Zpět do aplikace</Link>
-  </div></div>;
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -47,18 +42,17 @@ export default function SetupPage() {
   return (
     <div className="auth-wrap">
       <div className="card auth-card" style={{ width: 520 }}>
-        <p className="eyebrow">Nastavení</p>
-        <h1>Připojení k Supabase</h1>
+        <p className="eyebrow">nastavení</p>
+        <h1>připojení k Supabase</h1>
         <p className="sub">
-          Adresa a veřejný klíč se uloží jen v tomto prohlížeči.
-          Po vymazání se obnoví výchozí připojení aplikace.
+          Vlož URL projektu a anon klíč. Uloží se jen do tohoto prohlížeče (localStorage). Bez
+          vyplnění běží aplikace v DEMO režimu s falešnými daty.
         </p>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label htmlFor="su">Supabase URL</label>
             <input
               id="su"
-              autoCapitalize="none" autoCorrect="off" spellCheck={false}
               placeholder="https://xxxx.supabase.co"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -68,7 +62,6 @@ export default function SetupPage() {
             <label htmlFor="sk">Anon klíč (public)</label>
             <input
               id="sk"
-              autoCapitalize="none" autoCorrect="off" spellCheck={false}
               placeholder="eyJhbGciOi…"
               value={key}
               onChange={(e) => setKey(e.target.value)}
@@ -80,7 +73,7 @@ export default function SetupPage() {
               Uložit a použít
             </button>
             <button className="pill-btn" type="button" onClick={onClear}>
-              Obnovit výchozí připojení
+              Vymazat (zpět na demo)
             </button>
             <span className="spacer" />
             <Link className="pill-btn dark" style={{ textDecoration: 'none' }} to="/login">

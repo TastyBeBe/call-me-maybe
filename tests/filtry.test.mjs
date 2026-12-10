@@ -1414,8 +1414,8 @@ await blok('G', async () => {
   over('G3', GM.gmailOdkaz({ email: null }) === null && GM.gmailOdkaz({ email: 'neni adresa', souhlas_email: '' }) === null,
     'bez platné adresy žádný odkaz');
   const d = readFileSync(join(ROOT, 'src/components/KontaktDrawer.tsx'), 'utf8');
-  // pohled na cizí kontakt Volajícího (větev jenZaklad) končí tam, kde začíná plný detail (className="drawer")
-  const zaklad = d.slice(d.indexOf('if (jenZaklad(kontakt)) {'), d.indexOf('className="drawer"'));
+  // pohled na cizí kontakt Volajícího (větev jenZaklad) končí tam, kde začíná plný detail (<div className="drawer">)
+  const zaklad = d.slice(d.indexOf('if (jenZaklad(kontakt)) {'), d.indexOf('<div className="drawer">'));
   over('G4a', zaklad.length > 500 && /drawer-skryto/.test(zaklad), 'test našel pohled na cizí kontakt', String(zaklad.length));
   over('G4', (d.match(/gmailOdkaz\(kontakt\)/g) ?? []).length === 2 && /\{isSuperAdmin\(session\.role\) && gmailOdkaz\(kontakt\) && \(/.test(d)
     && !/gmailOdkaz/.test(zaklad) && /target="_blank" rel="noreferrer"[^>]*>\s*celá konverzace v Gmailu/.test(d),

@@ -60,8 +60,7 @@ function Prehled({
   }
   return (
     <div className="card panel" style={{ marginBottom: 20 }}>
-      <p className="panel-title">{kdo ? `${kdo} tento týden` : 'Všichni volající tento týden'}</p>
-      <p className="schedule-hint muted">Vyber člověka pro zobrazení rozvrhu níže. První jsou ti, kteří mají zpoždění.</p>
+      <p className="panel-title">{kdo ? `${kdo} tento týden` : 'všichni volající tento týden'} · kdo je pozadu, je nahoře</p>
       <div className="panel-body">
         {radky.map((p) => {
           const s = p.souhrn;
@@ -79,7 +78,6 @@ function Prehled({
               key={p.user_id}
               type="button"
               className={`rozvrh-clovek${vybrany === p.user_id ? ' vybrany' : ''}`}
-              aria-pressed={vybrany === p.user_id}
               onClick={() => onVyber(p.user_id)}
             >
               <span className="u-name">{p.display_name}</span>
@@ -229,7 +227,7 @@ export default function RozvrhPage() {
   const cilNavrhu = navrh && r ? navrh.reduce((a, d) => a + Math.round(d.hodiny * r.hovoru_za_hodinu), 0) : 0;
 
   return (
-    <div className="schedule-page">
+    <div>
       <p className="eyebrow">
         {r ? `týden ${datumKratce(r.tyden_od)} až ${datumKratce(r.tyden_do)}` : 'týden pondělí až neděle'}
       </p>
@@ -248,7 +246,7 @@ export default function RozvrhPage() {
               }}
               lide={lide}
               ja={session.user_id}
-              popisek="Volající v přehledu"
+              popisek="Čí rozvrh"
               vychozi={VYBER_VSICHNI}
               className="lide-stranka"
             />

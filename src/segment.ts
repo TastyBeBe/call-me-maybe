@@ -72,12 +72,6 @@ export function ulozenaNika(): boolean {
 export const UDALOST_SEGMENT = 'cmm:segment-changed';
 
 export function saveCallSegment(s: Segment): void {
-  // A manual choice during startup takes priority over the session default.
-  try {
-    sessionStorage.setItem(SS_VYCHOZI, s);
-  } catch {
-    // The current page still holds the selection in memory.
-  }
   try {
     localStorage.setItem(LS_SEGMENT, s);
   } catch {
@@ -111,6 +105,7 @@ export function vychoziNikaRelace(kVolani: readonly string[], registrNacten: boo
   try {
     if (sessionStorage.getItem(SS_VYCHOZI) !== null) return false;
     if (kVolani.includes(VYCHOZI_NIKA)) {
+      sessionStorage.setItem(SS_VYCHOZI, VYCHOZI_NIKA);
       saveCallSegment(VYCHOZI_NIKA);
       return true;
     }

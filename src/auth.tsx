@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { getApi, type Session } from './api';
-import { uklidCiziPokrok } from './salesDays';
+import { uklidCiziPokrok } from './pig/progress';
 import { OWNER_USER_ID } from './roles';
 
 export const LS_SESSION = 'volacka_session';
@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const s = await getApi().login(username, password);
+    // audit soukromí 20. 10. 2026 (nález 6): Prokchop ostatních lidí z tohohle prohlížeče pryč, než se přihlásí další
     uklidCiziPokrok(s.user_id);
     setSession(s);
     storeSession(s);
@@ -64,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const current = session;
+    // audit soukromí 20. 10. 2026 (nález 6): po odhlášení zůstane v prohlížeči jen Prokchop toho, kdo se odhlásil
     uklidCiziPokrok(current ? current.user_id : null);
     setSession(null);
     storeSession(null);
@@ -76,7 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session]);
 
-  // Keep only the signed-in user’s local sales statistics on a shared device.
+  // Audit soukromí 20. 10. 2026 (nález 6): při startu appky s přihlášeným člověkem uklidit Prokchopa ostatních
+  // (i záznamy z doby před úklidem při přihlášení a odhlášení)
   const uid = session?.user_id ?? null;
   useEffect(() => {
     if (uid !== null) uklidCiziPokrok(uid);

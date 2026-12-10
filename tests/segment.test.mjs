@@ -50,7 +50,7 @@ let bundle;
         "export * as oboryModul from './src/obory.ts';",
         "export * as webFirmyModul from './src/webFirmy.ts';",
         "export * as navodyModul from './src/navody.ts';",
-        "export * as pokrokModul from './src/salesDays.ts';",
+        "export * as pokrokModul from './src/pig/progress.ts';",
         "export { supabaseApi } from './src/api/supabase.ts';",
         "export { loadCallSegment, saveCallSegment, segmentOf } from './src/segment.ts';",
         "export * as segmentModul from './src/segment.ts';",
@@ -114,12 +114,7 @@ const ARCH = [300, 301, 302, 303];
   over('VE4', SM.vychoziNikaRelace(['autoservis'], true) === false && SM.vychoziNikaVyrizena() && uloziste.get('volacka_segment') === 'chata', 'elektro volat nesmí: relace vyřízená bez změny');
   relace.clear(); hoditSs = true;
   over('VE5', SM.vychoziNikaRelace(['elektro'], true) === false && SM.vychoziNikaVyrizena() && uloziste.get('volacka_segment') === 'chata', 'zakázané úložiště relace: nic se nemění');
-  hoditSs = false;
-  relace.clear();
-  saveCallSegment('architekt');
-  over('VE6', !SM.vychoziNikaRelace(['elektro'], true) && uloziste.get('volacka_segment') === 'architekt',
-    'ruční volba při načítání registru má přednost před výchozím oborem');
-  relace.clear(); uloziste.delete('volacka_segment');
+  hoditSs = false; relace.clear(); uloziste.delete('volacka_segment');
 }
 over('A1', loadCallSegment() === 'chata', 'bez uložené volby se volají chaty');
 uloziste.set('volacka_segment', 'architekt');
@@ -351,12 +346,10 @@ await blok('S', async () => {
   over('S7c', /if \(!superAdmin\) \{\s*setPeople\(\[\]\);\s*return;/.test(picker), 'výběr lidí (LidePicker, usePeople) volá allStats jen pro super admina');
   const uziv = readFileSync(join(ROOT, 'src/pages/UzivatelePage.tsx'), 'utf8');
   over('S7d', /if \(!isSuper\) return;[^\n]*\n[\s\S]{0,200}allStats/.test(uziv), 'stránka Uživatelé volá allStats jen pro super admina');
-  const shell = readFileSync(join(ROOT, 'src/App.tsx'), 'utf8');
-  const rank = shell.slice(shell.indexOf('function SalesDays()'), shell.indexOf('function HubNavigation()'));
-  over('S7e', !rank.includes('allStats') && rank.includes('const allowed = isSuperAdmin(session?.role)')
-    && rank.includes('if (!allowed || !token || uid === undefined) return;') && rank.includes('getApi().topSeller(token)')
-    && rank.includes('tickTopDays(uid, result.je_prvni)') && shell.includes('<SalesDays />'),
-    'Dny na prvním místě zůstávají ve Statistikách. Žebříček se načte pouze super adminovi.');
+  const pig = readFileSync(join(ROOT, 'src/pig/PigLayer.tsx'), 'utf8');
+  over('S7e', !/allStats/.test(pig) && /if \(!zebricek\) \{ awardTop\(false\); return; \}[\s\S]{0,700}\.topSeller\(/.test(pig)
+    && /COSMETICS\.filter\(\(c\) => zebricek \|\| c\.price !== null\)/.test(pig),
+    'Prokchop: allStats nikdy, topSeller jen za super admina, odměnu za #1 Volajícímu nenabízí');
   const admin = readFileSync(join(ROOT, 'src/pages/AdminPage.tsx'), 'utf8');
   over('S7g', (admin.match(/if \(!isSuper\) \{\s*setStatusCounts\(\{\}\);\s*return;/g) ?? []).length === 1 && /if \(!cekani \|\| !isSuper\) \{/.test(admin)
     && /total !== null && total > 0 && <span className="count-pill">/.test(admin),
@@ -948,12 +941,6 @@ await blok('X', async () => {
   over('X6', chybyUpd.every((m) => /^Upravit můžete jen svůj účet/.test(m)), 'update_user: Volající dostane pro každé cizí id (i neexistující a Albertovo) stejnou chybu', chybyUpd.join(' | '));
   // Prokchop ostatních z localStorage pryč
   const uk = pokrokModul.uklidCiziPokrok;
-  uloziste.clear();
-  const firstDay = pokrokModul.tickTopDays(2, true);
-  const sameDay = pokrokModul.tickTopDays(2, true);
-  over('X7-rank', firstDay.days === 1 && sameDay.days === 1 && pokrokModul.topDaysFor(2).days === 1
-    && pokrokModul.topDaysFor(1).days === 0 && pokrokModul.tickTopDays(2, false).sinceDay === null,
-    'První místo se za stejný den počítá jen jednou a zůstává u správného uživatele.');
   uloziste.clear();
   uloziste.set('procop_progress_1', '{"fired":["sold10"]}'); uloziste.set('procop_progress_2', '{"fired":["acc1"]}');
   uloziste.set('procop_progress_5', '{"fired":["sold1"]}'); uloziste.set('volacka_segment', 'chata'); uloziste.set('volacka_session', '{}');
@@ -1660,8 +1647,7 @@ await blok('NK', async () => {
     'KLICE_CIZI nese šest klíčů hodnocení webu');
   // O12: přepínač a filtr bez nik vypadají jako dřív (bez tlačítka Obory, bez třídy s-obory)
   const ui = readFileSync(join(ROOT, 'src/ui.tsx'), 'utf8');
-  over('NK12', /const prvniObor = niky\.find\(\(n\) => n\.smi_volat\) \?\? niky\[0\]/.test(ui)
-    && /prvniObor && \(\s*<button[\s\S]{0,80}className=\{`obor/.test(ui) && /niky\.length > 0 \? ' s-obory' : ''/.test(ui),
+  over('NK12', /niky\.length > 0 && \(\s*<button[\s\S]{0,80}className=\{`obor/.test(ui) && /niky\.length > 0 \? ' s-obory' : ''/.test(ui),
     'tlačítko Obory a zúžení první řady jen při viditelné nice');
 });
 

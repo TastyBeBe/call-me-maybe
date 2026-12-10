@@ -10627,26 +10627,6 @@ function sDemoTestem(api: Api): Api {
 
 demoOboryZUloziste();
 
-// Give the review account a representative personal list by adding fictional
-// past calls. Normal demo fixtures and the server-backed build are unchanged.
-declare const __SHOWCASE__: boolean;
-if (typeof __SHOWCASE__ !== 'undefined' && __SHOWCASE__) {
-  // Show every current reason in the review, including overlapping reasons.
-  const examples: [number, FlagKind, string][] = [
-    [93, 'jine', 'Ověřit, kdo bude spravovat kalendář obsazenosti.'],
-    [95, 'email_neoveren', 'Potvrdit adresu pro další komunikaci.'],
-    [7, 'chybi_info', 'Zjistit, které ubytování patří tomuto kontaktu.'],
-  ];
-  for (const [id, flag_kind, flag_note] of examples) {
-    const row = kontakty.find(c => c.id === id);
-    if (row) Object.assign(row, { flag_kind, flag_note, flagged_at: daysAgo(2), flagged_by: 'Albert' });
-  }
-  for (const [index, kontakt_id] of [2, 7, 20, 21, 93, 94, 303].entries()) {
-    callLog.push({ id: nextCallLogId++, kontakt_id, user_id: OWNER_ID,
-      outcome: 'nedovolano', created_at: daysAgo(index + 1) });
-  }
-}
-
 export const mockApi: Api = sDemoTestem(mockApiZaklad);
 
 // interní čítač, ať TypeScript nehlásí nepoužitou proměnnou při budoucích úpravách

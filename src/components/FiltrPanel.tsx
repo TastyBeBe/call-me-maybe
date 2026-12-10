@@ -1,17 +1,29 @@
-// Kontakty, Moji klienti a Označené sdílejí rozsah, hledání, řazení a podrobné filtry.
-// Zrušit vše ponechá vybraný obor a lidi. Na telefonu se podrobnosti otevírají v dolním okně.
-// Stav drží stránka. Sbalení panelu ani přechod mezi rozloženími výběr nezmění.
+// PANEL FILTRŮ SEZNAMŮ (Přehled vedení úkol 11, Albert 17. 11. 2026: filtry jsou „super messy and clunky … not in terms of
+// the content, but how they are positioned and structured“; spec docs/superpowers/specs/2026-11-17-prehled-vedeni-design.md
+// §7.4). Kontakty, Moji klienti a Označené mají tytéž filtry, tytéž parametry serveru a tutéž viditelnost jako dřív (Volající
+// jen nad svými klienty, nic nového o jiných lidech); mění se jen pořadí, skupiny a popisky:
+//  1. řada: osoba (slot `lide`; úkol 10 sem dá výběr lidí) · segment · hledání (jedno pole, jedno zpoždění 300 ms),
+//  2. řada: stav · známka · neodpověděl · mlčí · čekání · hvězda · odpověděl · řazení vpravo (components/SeznamFiltry.tsx),
+//     pod ní koše čekání (jen se zapnutým čekáním) a pilulky stránky (`extra`: Označené „Co je potřeba“),
+//  3. řada: čipy zapnutých filtrů s křížkem a „Zrušit vše“: zruší všechno kromě segmentu a výběru člověka (jako dřív
+//     „Zrušit filtry“), navíc čekání, koš a „Co je potřeba“. ⚠ NAHRAZUJE „Zrušit filtry“, které je nechávalo. Výběr člověka
+//     je rozsah stránky („čí klienti“) jako segment, ne filtr (rozhodnutí koordinátora 18. 11. 2026: „a super admin viewing
+//     Petra's clients must stay on Petra's clients“): má jen svůj čip, který ho vrátí na výchozí, a „Zrušit vše“ ho nechá;
+//     ⚠ NAHRAZUJE „Zrušit vše vrátí i výběr člověka (onZrusVse stránky)“ z b34677f. „Zrušit vše“ je jen u čipů filtrů.
+// Telefon (do 640 px): venku zůstane segment, hledání, tlačítko „Filtry (n)“ (n = počet čipů) a čipy; osoba, řada 2, koše,
+// pilulky a řazení jsou v jednom okně odspodu (role dialog, Escape a tlačítka ho zavřou, fokus se vrátí na tlačítko).
+// Segment zůstává venku, protože ho „Zrušit vše“ nechává a čip nemá: zúžený seznam by jinak nebyl na první pohled poznat.
+// Filtry se nepamatují (docs/ARCHITEKTI.md 9.6): stav drží stránka, panel nic neukládá do adresy ani do prohlížeče.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { lzeZrusit, mlciRozsah, zrusVse, type StavFiltru } from '../filtry';
-import { FiltrIcon, SearchIcon, XIcon } from '../icons';
+import { FiltrIcon, XIcon } from '../icons';
 import {
   ALL_KOSE,
   CEKANI_LABELS,
   FLAG_LABELS,
   KOS_LABELS,
   OZNACENI_LABELS,
-  RAZENI_LABELS,
   STATUS_LABELS,
   SegmentFilter,
   ZNAMKA_FILTR_LABELS,
@@ -73,7 +85,7 @@ export interface LideCip {
 
 /**
  * Čipy zapnutých filtrů v pořadí řady filtrů: stav, známka, neodpověděl, mlčí, čekání a koš, hvězda, odpověděl, „Co je
- * potřeba“. Obor a hledání jsou vidět ve svém poli. Řazení má vlastní štítek.
+ * potřeba“. Segment (ten „Zrušit vše“ nechává), řazení a hledání čip nemají (vidět jsou ve svém poli).
  */
 export function aktivniChipy(f: StavFiltru): Cip[] {
   const c: Cip[] = [];
@@ -150,7 +162,6 @@ export default function FiltrPanel({
 }) {
   const telefon = useTelefon();
   const [otevreno, setOtevreno] = useState(false);
-  const [podrobnosti, setPodrobnosti] = useState(true);
   const tlacitko = useRef<HTMLButtonElement>(null);
   const okno = useRef<HTMLDivElement>(null);
   const bylOtevreno = useRef(false);
@@ -211,21 +222,13 @@ export default function FiltrPanel({
     }
   };
 
-  const segmentPole = segment ? (
-    <div className="filtr-obor">
-      <span className="filtr-nazev">Obor</span>
-      <SegmentFilter value={filtry.segment} onChange={(s) => zmen({ segment: s })} />
-    </div>
-  ) : null;
+  const segmentPole = segment ? <SegmentFilter value={filtry.segment} onChange={(s) => zmen({ segment: s })} /> : null;
   const hledatPole = (
     <div className="search-wrap filtr-hledat">
-      <SearchIcon size={18} />
       <input
-        type="search"
-        title={hledat.placeholder}
         className="search-input"
         aria-label={hledat.aria}
-        placeholder={telefon ? 'Hledat kontakt' : hledat.placeholder}
+        placeholder={hledat.placeholder}
         enterKeyHint="search"
         value={filtry.hledat}
         onChange={(e) => zmen({ hledat: e.target.value })}
@@ -237,7 +240,7 @@ export default function FiltrPanel({
     cekani && filtry.cekani ? (
       <div className={`flag-filter-bar filtr-kose ${koseClassName}`.trim()} role="group" aria-label="Jak dlouho klient čeká">
         <span className="filtr-skupina-popisek" aria-hidden="true">
-          Délka čekání
+          Čeká
         </span>
         {ALL_KOSE.map((k) => (
           <button
@@ -268,16 +271,10 @@ export default function FiltrPanel({
           {c.text} <XIcon size={13} />
         </button>
       ))}
-      {filtry.razeni && (
-        <button type="button" className="filtr-cip" title="Vrátit výchozí řazení"
-          aria-label={`Zrušit řazení: ${RAZENI_LABELS[filtry.razeni]}`} onClick={() => zmen({ razeni: '' })}>
-          {RAZENI_LABELS[filtry.razeni]} <XIcon size={13} />
-        </button>
-      )}
     </>
   );
   const zrusitVse = (
-    <button type="button" className="pill-btn sm zrusit-filtry" title="Vymaže hledání, filtry a řazení. Výběr lidí a oboru zůstane." onClick={zrusVseKlik}>
+    <button type="button" className="pill-btn sm zrusit-filtry" onClick={zrusVseKlik}>
       <XIcon size={14} /> Zrušit vše
     </button>
   );
@@ -288,35 +285,23 @@ export default function FiltrPanel({
         <div className="filtr-rada filtr-rada-1">
           <div className="filtr-lide">{lide}</div>
           {segmentPole}
-          <div className="filtr-nastroje">
-            {hledatPole}
-            <button type="button" className="filtr-rozbalit" aria-expanded={podrobnosti} aria-controls={idOkna}
-              onClick={() => setPodrobnosti((v) => !v)}>
-              <FiltrIcon size={17} /> {podrobnosti ? 'Skrýt filtry' : 'Filtry a řazení'}
-            </button>
-          </div>
+          {hledatPole}
         </div>
-        <div className="filtr-podrobnosti" id={idOkna} hidden={!podrobnosti}>
-          <SeznamFiltry
-            filtry={filtry}
-            onChange={onFiltry}
-            statusPocty={pocty?.stavy}
-            statusSoucet={pocty?.soucet}
-            kategorie={kategorie}
-            cekani={cekani}
-            razeni={razeni}
-          />
-          {kose}
-          {extra}
-        </div>
+        <SeznamFiltry
+          filtry={filtry}
+          onChange={onFiltry}
+          statusPocty={pocty?.stavy}
+          statusSoucet={pocty?.soucet}
+          kategorie={kategorie}
+          cekani={cekani}
+          razeni={razeni}
+        />
+        {kose}
+        {extra}
         {(pocetCipu > 0 || lzeZrusit(filtry)) && (
           <div className="filtr-rada filtr-cipy" role="group" aria-label="Zapnuté filtry">
-            {pocetCipu > 0 && <span className="filtr-nazev">Výběr</span>}
             {cipTlacitka}
             {lzeZrusit(filtry) && zrusitVse}
-            {lzeZrusit(filtry) && (lideCip || filtry.segment) && (
-              <small className="filtr-napoveda">Výběr oboru{lide ? ' a lidí' : ''} zůstane.</small>
-            )}
           </div>
         )}
       </div>
@@ -326,8 +311,8 @@ export default function FiltrPanel({
   return (
     <div className={`filtr-panel je-telefon ${className}`.trim()}>
       {segmentPole}
-      <div className="filtr-nastroje">
-        {hledatPole}
+      {hledatPole}
+      <div className="filtr-rada filtr-cipy" role="group" aria-label="Filtry">
         <button
           ref={tlacitko}
           type="button"
@@ -339,13 +324,9 @@ export default function FiltrPanel({
         >
           <FiltrIcon size={16} /> {pocetCipu > 0 ? `Filtry (${pocetCipu})` : 'Filtry'}
         </button>
+        {cipTlacitka}
+        {cipy.length > 0 && zrusitVse}
       </div>
-      {(pocetCipu > 0 || lzeZrusit(filtry)) && (
-        <div className="filtr-rada filtr-cipy" role="group" aria-label="Zapnuté filtry">
-          {cipTlacitka}
-          {lzeZrusit(filtry) && zrusitVse}
-        </div>
-      )}
       {otevreno && (
         <>
           <div className="filtr-sheet-scrim" aria-hidden="true" onClick={() => setOtevreno(false)} />
@@ -360,7 +341,6 @@ export default function FiltrPanel({
             </div>
             <div className="filtr-sheet-telo">
               <div className="filtr-lide">{lide}</div>
-              {extra}
               <SeznamFiltry
                 filtry={filtry}
                 onChange={onFiltry}
@@ -370,11 +350,8 @@ export default function FiltrPanel({
                 cekani={cekani}
                 kose={kose}
               />
-              <div className="filter-bar filtr-razeni-rada">
-                <span className="filtr-nazev">Pořadí výsledků</span>
-                {razeni}
-              </div>
-              <small className="filtr-napoveda">Zrušit vše ponechá vybraný obor{lide ? ' a lidi' : ''}.</small>
+              {extra}
+              <div className="filter-bar filtr-razeni-rada">{razeni}</div>
             </div>
             <div className="filtr-sheet-pata">
               <button type="button" className="pill-btn zrusit-filtry" disabled={!lzeZrusit(filtry)} onClick={zrusVseKlik}>

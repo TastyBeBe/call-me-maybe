@@ -2332,7 +2332,7 @@ export interface Api {
    * migrace 056) = jen ten den; bez něj celé období. Server bez 056 den nezná (appka pak řekne, že to ještě neumí).
    */
   allStats(token: string, den?: string | null): Promise<UserStats[]>;
-  /** Je přihlášený #1 prodejce? — nevrací čísla ostatních (migrace 023); od 045 jen super admin. */
+  /** Je přihlášený #1 prodejce? (Prokchop) — nevrací čísla ostatních (migrace 023); od 045 jen super admin. */
   topSeller(token: string): Promise<{ je_prvni: boolean }>;
   /** Celá databáze kontaktů: řádky vidí všichni (migrace 023), Volající u cizího kontaktu jen allowlist (skryto, 045,
    *  Albert 20. 10. 2026, ⚠ NAHRAZUJE „se stavy“); jméno kolegy jen svoje/svých lidí. */

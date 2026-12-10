@@ -1,6 +1,4 @@
-import { InstallLink, InstallPage, NetworkNotice } from './Install';
-import { ReviewNotice } from './ReviewNotice';
-import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import {
   Link,
   Navigate,
@@ -13,16 +11,15 @@ import {
 import { audio, isSfxName } from './audio';
 import { OWNER_USER_ID, useAuth } from './auth';
 import { getConfig } from './config';
-import { isAdminRole, isSuperAdmin, roleLabel } from './roles';
+import { isAdminRole, isSuperAdmin } from './roles';
 import { klicNikKVolani, nactiNiky, OBNOVA_NIK_MS, useNiky, viditelneNiky, zapomenNiky } from './obory';
 import { vychoziNikaRelace } from './segment';
 import { nactiZobrazeneStavy, zapomenZobrazeneStavy } from './zobrazeni';
 import { getApi } from './api';
 import { aktualniKarta, spustCasovac } from './pracovniCas';
 
-import { AlarmIcon, BoltIcon, BookIcon, BriefcaseIcon, CalendarIcon, ChartIcon, DashboardIcon, FlagIcon,
-  GearIcon, HomeIcon, InboxIcon, LogoutIcon, MessageIcon, PhoneIcon, UsersIcon, XIcon } from './icons';
-import { tickTopDays } from './salesDays';
+/** Logo = Prokchopova pochroumaná hlava v party čepici (public/icons). */
+const logoUrl = import.meta.env.BASE_URL + 'icons/procop_logo_256.png';
 import AdminPage from './pages/AdminPage';
 import AutomatizacePage from './pages/AutomatizacePage';
 import CallPage from './pages/CallPage';
@@ -44,22 +41,21 @@ import { KartaKlientaHost } from './components/KartaKlienta';
 import { obnovOdznaky } from './components/WebNaMiru';
 import { nastavOdznaky, pilulkaTitulek, pocetBezni, pocetCeka } from './superKlient';
 import { mojeVychoziPro } from './zpravyFiltr';
+import PigLayer from './pig/PigLayer';
 import SoundMenu from './SoundMenu';
 import { useZavolat, ZavolatProvider } from './zavolat';
-
-const logoUrl = import.meta.env.BASE_URL + 'icons/hub.svg';
-
-// A fixed dock is still reachable far down a long list. Start the selected
-// destination at its title. Leave browser Back and in-page filter changes alone.
-function startAtTitle(event: MouseEvent<HTMLDivElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  if (!(event.target as Element).closest('.hub-menu a, .hub-dock a, .hub-home a')) return;
-  requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
-}
 
 // Přehled vedení (jen super admin, D2) se načítá líně: Volající jeho kód nikdy nestáhne a hlavní balík je menší; do té doby kostra
 // stránky (recenze 14b, drobnost 9, ⚠ NAHRAZUJE statický import PrehledPage)
 const PrehledPage = lazy(() => import('./pages/prehled/PrehledPage'));
+
+/** Prokchop je dekorace: když spadne, zaloguj to a vrstvu zahoď — appka jede dál. */
+class PigBoundary extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error('[pig] layer crashed: ' + (error.stack || error.message) + info.componentStack); }
+  render() { return this.state.broken ? null : this.props.children; }
+}
 
 /**
  * Globální zvuková vrstva:
@@ -84,20 +80,7 @@ function AudioLayer() {
       audio.play(isSfxName(override) ? override : 'click');
     };
     document.addEventListener('pointerdown', onPointerDown, true);
-    // Touch browsers can require the end of the tap to allow playback.
-    const unlock = () => audio.unlock();
-    const restore = () => {
-      if (document.visibilityState === 'visible') audio.restoreSettings();
-    };
-    document.addEventListener('pointerup', unlock, true);
-    document.addEventListener('keydown', unlock, true);
-    document.addEventListener('visibilitychange', restore);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('pointerup', unlock, true);
-      document.removeEventListener('keydown', unlock, true);
-      document.removeEventListener('visibilitychange', restore);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, []);
 
   useEffect(() => {
@@ -240,179 +223,181 @@ function useMaNavody(): boolean {
   return viditelneNiky(useNiky()).some((n) => !!n.jak_volat?.trim());
 }
 
-/** The sales leaderboard also feeds Statistics. Keep its existing per-day counter
- * independent of the presentation, including its super-admin-only permission. */
-function SalesDays() {
-  const { session } = useAuth();
-  const token = session?.token;
-  const uid = session?.user_id;
-  const allowed = isSuperAdmin(session?.role);
-  useEffect(() => {
-    if (!allowed || !token || uid === undefined) return;
-    let active = true;
-    const check = () => {
-      void getApi().topSeller(token).then((result) => {
-        if (active && result) tickTopDays(uid, result.je_prvni);
-      }).catch(() => undefined);
-    };
-    check();
-    const timer = window.setInterval(check, 30000);
-    window.addEventListener('cmm:data-changed', check);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('cmm:data-changed', check);
-    };
-  }, [token, uid, allowed]);
-  return null;
-}
-
-function HubNavigation() {
+function TopBar() {
   const { session, logout } = useAuth();
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
   const zavolat = useZavolat();
+  const navigate = useNavigate();
   const { demo } = getConfig();
+  // Stránka „Jak volat“ (Albert 9. 11. 2026): Albertovy návody (skript a slovníček) z registru; odkaz v menu, jen když
+  // nějaké návody v registru jsou. NAHRAZUJE odkaz jen při zvolené nice z kroku B9 (stránka s pokyny od agenta odstraněná).
   const maNavody = useMaNavody();
   const { pocet: keSchvaleni, bezni: keSchvaleniBezni } = useKeSchvaleniPocet(session?.token ?? null, !!session && isSuperAdmin(session.role), mojeVychoziPro(session?.user_id));
-  const sheet = useRef<HTMLDialogElement>(null);
-  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 980px)').matches);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const query = matchMedia('(max-width: 980px)');
-    const update = () => { setOpen(false); setMobile(query.matches); };
-    query.addEventListener('change', update);
-    update();
-    return () => query.removeEventListener('change', update);
-  }, []);
-  useEffect(() => { setOpen(false); }, [pathname, session?.user_id]);
-  useEffect(() => {
-    const dialog = sheet.current;
-    if (open && mobile && dialog && !dialog.open) dialog.showModal();
-    else if (!open && dialog?.open) dialog.close();
-  }, [open, mobile]);
-
   if (!session) return null;
   const isAdmin = isAdminRole(session.role);
   const isSuper = isSuperAdmin(session.role);
   const isOwner = isAdmin && session.user_id === OWNER_USER_ID;
+  // odznak u kalendáře: vlastní hovory na dnešek a po termínu (migrace 050, src/zavolat.tsx)
   const kZavolani = zavolat.dnes.length;
-  const initials = session.display_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase('cs');
+
   const onLogout = async () => {
-    setOpen(false);
     await logout();
     navigate('/login');
   };
-  const calendarLabel = kZavolani > 0 ? `Kalendář, dnes zavolat: ${kZavolani}` : undefined;
-  const calendarBadge = kZavolani > 0 && <span className="hub-count">{kZavolani}</span>;
-  const menu = (
-    <div className="hub-menu" onClick={(event) => {
-      // Also dismiss on the current route, whose pathname won't change.
-      if ((event.target as Element).closest('a')) setOpen(false);
-    }}>
-      <div className="hub-brand-row">
-        <Link to="/" className="hub-brand" data-sfx="none" aria-label="Call me maybe, domů">
-          <img width="39" height="39" src={logoUrl} alt="" />
-          <span>Call me maybe<small>Webdomov</small></span>
-        </Link>
-        {mobile && <button className="hub-square" aria-label="Zavřít nabídku" onClick={() => setOpen(false)}><XIcon size={20} /></button>}
-      </div>
-      <nav className="hub-links" aria-label="Hlavní nabídka">
-        <NavLink to="/" end className="nav-pill" data-sfx="none"><HomeIcon />Domů</NavLink>
-        <section aria-label="Volání">
-          <h2>Volání</h2>
-          <NavLink to="/call" className="nav-pill" data-sfx="none"><PhoneIcon />Volat</NavLink>
-          <NavLink to="/kalendar" className="nav-pill" data-sfx="none" aria-label={calendarLabel}><CalendarIcon />Kalendář{calendarBadge}</NavLink>
-          <NavLink to="/rozvrh" className="nav-pill" data-sfx="none"><AlarmIcon />Rozvrh</NavLink>
-          {maNavody && <NavLink to="/jak-volat" className="nav-pill" data-sfx="none"><BookIcon />Jak volat</NavLink>}
-        </section>
-        <section aria-label="Klienti">
-          <h2>Klienti</h2>
-          <NavLink to="/moji" className="nav-pill" data-sfx="none"><BriefcaseIcon />Moji klienti</NavLink>
-          <NavLink to="/admin" className="nav-pill" data-sfx="none"><UsersIcon />Všechny kontakty</NavLink>
-          {isAdmin && <NavLink to="/oznacene" className="nav-pill" data-sfx="none"><FlagIcon />Označení klienti</NavLink>}
-          {isAdmin && <NavLink to="/zpravy" className="nav-pill" data-sfx="none"><MessageIcon />Zprávy</NavLink>}
-          {isSuper && (
-            <NavLink to="/ke-schvaleni" className="nav-pill" data-sfx="none"
-              title={pilulkaTitulek(keSchvaleni, keSchvaleniBezni)}
-              data-bezni={keSchvaleniBezni ?? undefined}>
-              <InboxIcon /><span>Ke schválení</span>
-              {keSchvaleni > 0 && <span className="hub-count">({keSchvaleni})</span>}
-            </NavLink>
-          )}
-          {isSuper && !!keSchvaleniBezni && mobile && <small className="hub-extra-count">Běžní klienti ke schválení · {keSchvaleniBezni}</small>}
-        </section>
-        <section aria-label="Výsledky a správa">
-          <h2>{isSuper || isOwner ? 'Výsledky a správa' : 'Výsledky'}</h2>
-          <NavLink to="/stats" className="nav-pill" data-sfx="none"><ChartIcon />Statistiky</NavLink>
-          {isSuper && (
-            <NavLink to="/prehled" className="nav-pill" data-sfx="none"><DashboardIcon /><span>Přehled</span></NavLink>
-          )}
-          {isSuper && <NavLink to="/uzivatele" className="nav-pill" data-sfx="none"><GearIcon />Uživatelé</NavLink>}
-          {isOwner && <NavLink to="/automatizace" className="nav-pill" data-sfx="none"><BoltIcon />Automatizace</NavLink>}
-        </section>
-      </nav>
-      <div className="hub-footer">
-        <InstallLink />
-        <div className="hub-tools">
-          <LegendaTlacitko />
-          <SoundMenu />
-        </div>
-        <div className="hub-account">
-          <span className="hub-avatar" aria-hidden="true">{initials}</span>
-          <div className="hub-identity">
-            <strong title={session.display_name}>{session.display_name}</strong>
-            <small>{roleLabel(session.role)}{demo && <> · <Link to="/setup" data-sfx="none" title="Nastavení připojení">Demo</Link></>}</small>
-          </div>
-          <button type="button" className="hub-square" aria-label="Odhlásit" title="Odhlásit" onClick={onLogout}><LogoutIcon size={19} /></button>
-        </div>
-      </div>
-    </div>
-  );
 
-  if (!mobile) return <aside className="hub-rail">{menu}</aside>;
-
-  const moreActive = !['/', '/call', '/moji', '/kalendar'].includes(pathname);
   return (
-    <>
-      <nav className="hub-dock" aria-label="Rychlá navigace">
-        <NavLink to="/" end data-sfx="none"><HomeIcon />Domů</NavLink>
-        <NavLink to="/call" data-sfx="none"><PhoneIcon />Volat</NavLink>
-        <NavLink to="/moji" data-sfx="none"><BriefcaseIcon />Moji klienti</NavLink>
-        <NavLink to="/kalendar" data-sfx="none" aria-label={calendarLabel}><CalendarIcon />Kalendář{calendarBadge}</NavLink>
-        <button type="button" aria-controls="hub-more" aria-haspopup="dialog" aria-expanded={open}
-          className={moreActive ? 'active' : ''} onClick={() => setOpen(true)}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="19" cy="12" r="1.85"/>
-          </svg>
-          Další
-          {isSuper && keSchvaleni > 0 && <span className="hub-count" aria-label={`Ke schválení: ${keSchvaleni}`}>{keSchvaleni}</span>}
-        </button>
+    <header className="card topbar">
+      <Link to="/" className="brand" data-sfx="none">
+        <img className="brand-logo" src={logoUrl} alt="" aria-hidden="true" />
+        Call me maybe<b>.</b>
+      </Link>
+      <nav>
+        <NavLink
+          to="/call"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+        >
+          volat
+        </NavLink>
+        {maNavody && (
+          <NavLink
+            to="/jak-volat"
+            data-sfx="none"
+            className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+          >
+            jak volat
+          </NavLink>
+        )}
+        {/* Kalendář hovorů (migrace 050, Albert 21. 10. 2026): každý svůj, super admin kohokoli. Odznak = kolik
+            vlastních hovorů je na dnešek a po termínu. */}
+        <NavLink
+          to="/kalendar"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+          aria-label={kZavolani > 0 ? `kalendář, dnes zavolat: ${kZavolani}` : undefined}
+        >
+          kalendář
+          {kZavolani > 0 && <span className="nav-badge">{kZavolani}</span>}
+        </NavLink>
+        <NavLink
+          to="/stats"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+        >
+          statistiky
+        </NavLink>
+        <NavLink
+          to="/moji"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+        >
+          moji klienti
+        </NavLink>
+        {/* Rozvrh volání vidí každý svůj, super admin kohokoli (migrace 042, Albert 18. 10. 2026). */}
+        <NavLink
+          to="/rozvrh"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+        >
+          rozvrh
+        </NavLink>
+        {/* Kontakty (celou databázi) vidí od migrace 023 všichni — Albert 2026-09-24. */}
+        <NavLink
+          to="/admin"
+          data-sfx="none"
+          className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+        >
+          kontakty
+        </NavLink>
+        {isAdmin && (
+          <>
+            <NavLink
+              to="/oznacene"
+              data-sfx="none"
+              className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+            >
+              označené
+            </NavLink>
+            <NavLink
+              to="/zpravy"
+              data-sfx="none"
+              className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+            >
+              zprávy
+            </NavLink>
+            {/* Přehled vedení (migrace 073, Albert 17. 11. 2026, D2): jen super admin; Volající pilulku nemá a trasa ho vrátí domů */}
+            {isSuper && (
+              <NavLink
+                to="/prehled"
+                data-sfx="none"
+                className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+              >
+                přehled
+              </NavLink>
+            )}
+            {/* lidi zakládá a spravuje jen super admin (Albert 2026-09-24, migrace 024) */}
+            {isSuper && (
+              <NavLink
+                to="/uzivatele"
+                data-sfx="none"
+                className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+              >
+                uživatelé
+              </NavLink>
+            )}
+            {/* Web na míru (migrace 086): e-maily ke schválení, jen super admin */}
+            {isSuper && (
+              <NavLink
+                to="/ke-schvaleni"
+                data-sfx="none"
+                title={pilulkaTitulek(keSchvaleni, keSchvaleniBezni)}
+                data-bezni={keSchvaleniBezni ?? undefined}
+                className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+              >
+                ke schválení{keSchvaleni > 0 ? ` (${keSchvaleni})` : ''}
+              </NavLink>
+            )}
+            {isOwner && (
+              <NavLink
+                to="/automatizace"
+                data-sfx="none"
+                className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+              >
+                automatizace
+              </NavLink>
+            )}
+          </>
+        )}
       </nav>
-      <dialog id="hub-more" className="hub-sheet" ref={sheet} aria-label="Všechny stránky"
-        onClose={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
-        onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-        {open && menu}
-      </dialog>
-    </>
+      <span className="spacer" />
+      {/* Legenda (Albert 27. 11. 2026): co znamená každý stav a odznak, pro všechny role */}
+      <LegendaTlacitko />
+      <SoundMenu />
+      {demo && (
+        <Link to="/setup" style={{ textDecoration: 'none' }} data-sfx="none">
+          <span className="demo-chip">DEMO</span>
+        </Link>
+      )}
+      <span className="who">{session.display_name}</span>
+      <button className="pill-btn sm" onClick={onLogout}>
+        odhlásit
+      </button>
+    </header>
   );
 }
 
 export default function App() {
-  const { session } = useAuth();
   return (
     <ZavolatProvider>
-    <div className={session ? "page wide hub-signed" : "page wide hub-guest"} onClickCapture={startAtTitle}>
+    <div className="page wide">
       <AudioLayer />
       <OboryNacitani />
       <ZobrazeniNacitani />
       <PracovniCasovac />
-      <SalesDays />
-      <HubNavigation />
-      <NetworkNotice />
-      <ReviewNotice />
+      <TopBar />
+      <PigBoundary>
+        <PigLayer />
+      </PigBoundary>
       <Routes>
-        <Route path="/install" element={<InstallPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/setup" element={<SetupPage />} />
         <Route

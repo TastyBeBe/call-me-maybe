@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type {
   CekaniKind,
   CekaniKos,
@@ -28,7 +28,7 @@ import {
 } from './icons';
 import { nikaInfo, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from './obory';
 import { isoDen, posunDen, prahaCas, prahaDen } from './praha';
-import { rodinaOf, SEGMENTY, segmentOf } from './segment';
+import { jeKlicNiky, rodinaOf, SEGMENTY, segmentOf } from './segment';
 import { OWNER_USER_ID } from './roles';
 import { useZobrazenyStav } from './zobrazeni';
 
@@ -143,31 +143,31 @@ export const DUVOD_STAVU_NAPOVEDA =
 
 /** Barvy status badge — výrazné, rozlišitelné, v paletě appky. */
 export const STATUS_COLORS: Record<KontaktStatus, { bg: string; fg: string }> = {
-  nekontaktovano: { bg: '#edf0f5', fg: '#485669' },
-  nedovolano: { bg: '#fff1d2', fg: '#865000' },
-  odmitnuto: { bg: '#e5e8ed', fg: '#454b55' },
+  nekontaktovano: { bg: '#fdf6e9', fg: '#7b7695' },
+  nedovolano: { bg: '#f6cd5e', fg: '#221e33' },
+  odmitnuto: { bg: '#b9b3a7', fg: '#221e33' },
   // klidná šedofialová: konečný stav jako odmítnuto, ale jiná barva (nepočítá se jako odmítnutí)
-  nerelevantni: { bg: '#eeeaf3', fg: '#655b70' },
+  nerelevantni: { bg: '#c9c0e0', fg: '#221e33' },
   // migrace 059 (Albert 30. 10. 2026): tmavá vínová = nepsat, nevolat (jiná než eskalace a odmítnuto)
-  nekontaktovat: { bg: '#87273e', fg: '#ffffff' },
+  nekontaktovat: { bg: '#7a2e3a', fg: '#fdf6e9' },
   // světle lososová vedle Návrh odeslán: nabídka odešla, čeká se
-  sleva_nabidnuta: { bg: '#ffe5d9', fg: '#924126' },
+  sleva_nabidnuta: { bg: '#f3b49b', fg: '#221e33' },
   // klidná modrá: ozve se později (má vlastní budík)
-  pozdeji: { bg: '#def3f6', fg: '#116478' },
+  pozdeji: { bg: '#9fc6dc', fg: '#221e33' },
   // světlá teplá šedá vedle Odmítnuto: neodpověděl
-  bez_odpovedi: { bg: '#e7e5df', fg: '#57534a' },
-  zajem: { bg: '#dff6ec', fg: '#10653f' },
-  web_ve_vyrobe: { bg: '#e4e6ff', fg: '#4849a7' },
-  navrh_odeslan: { bg: '#e5f1ff', fg: '#075bb9' },
-  ceka_na_klienta: { bg: '#ffedb4', fg: '#714900' },
-  upravy_ve_vyrobe: { bg: '#eeeaff', fg: '#5d44aa' },
-  schvaleno: { bg: '#e5f5d6', fg: '#376721' },
-  faktura_odeslana: { bg: '#f7e6fb', fg: '#803291' },
-  zaplaceno: { bg: '#c9edda', fg: '#095336' },
-  domena_pripojena: { bg: '#d1ebfa', fg: '#145a86' },
-  hotovo: { bg: '#25445c', fg: '#ffffff' },
-  pozastaveno: { bg: '#efe7db', fg: '#725533' },
-  eskalace: { bg: '#ffe8eb', fg: '#a62238' },
+  bez_odpovedi: { bg: '#e3dccf', fg: '#221e33' },
+  zajem: { bg: '#3ea45c', fg: '#fdf6e9' },
+  web_ve_vyrobe: { bg: '#d95b32', fg: '#fdf6e9' },
+  navrh_odeslan: { bg: '#e4926f', fg: '#221e33' },
+  ceka_na_klienta: { bg: '#e8b04b', fg: '#221e33' },
+  upravy_ve_vyrobe: { bg: '#c4703f', fg: '#fdf6e9' },
+  schvaleno: { bg: '#7bbf6a', fg: '#221e33' },
+  faktura_odeslana: { bg: '#8e7cc3', fg: '#fdf6e9' },
+  zaplaceno: { bg: '#2e7d4f', fg: '#fdf6e9' },
+  domena_pripojena: { bg: '#4a90d9', fg: '#fdf6e9' },
+  hotovo: { bg: '#221e33', fg: '#fdf6e9' },
+  pozastaveno: { bg: '#a2988a', fg: '#221e33' },
+  eskalace: { bg: '#e2596f', fg: '#fdf6e9' },
 };
 
 // třída status-badge (20. 10. 2026): podle ní e2e ověří, že detail cizího kontaktu Volajícího žádný stav neukazuje
@@ -337,7 +337,7 @@ export function FlagBadge({
     );
   }
   return (
-    <span className="badge flag-badge" style={{ '--signal': c.bg } as React.CSSProperties} title={title}>
+    <span className="badge flag-badge" style={{ background: c.bg, color: c.fg }} title={title}>
       <FlagIcon size={13} /> {label}
     </span>
   );
@@ -369,7 +369,7 @@ export function OznaceniBadge({ kategorie }: { kategorie: OznaceniKategorie | nu
   if (!kategorie || !OZNACENI_LABELS[kategorie]) return null;
   const c = OZNACENI_COLORS[kategorie];
   return (
-    <span className={`badge oznaceni-badge ozn-${kategorie}`} style={{ '--signal': c.bg } as React.CSSProperties} title={OZNACENI_HINTS[kategorie]}>
+    <span className={`badge oznaceni-badge ozn-${kategorie}`} style={{ background: c.bg, color: c.fg }} title={OZNACENI_HINTS[kategorie]}>
       <PhoneIcon size={12} /> {OZNACENI_LABELS[kategorie]}
     </span>
   );
@@ -599,7 +599,7 @@ export function ConfirmModal({
   busy?: boolean;
   /** potvrzení zatím nejde (Přehled vedení úkol 12: ve volání chybí povinný důvod odmítnutí klienta s návrhem) */
   confirmDisabled?: boolean;
-  /** třída navíc pro pozadí okna */
+  /** třída navíc pro pozadí okna (úkol 12: `nad-prokchopem` = okno nad sloupcem prasátka, styles.css) */
   scrimClassName?: string;
 }) {
   return (
@@ -636,7 +636,7 @@ export function PhoneLinks({ phone, onDial }: { phone: string | null; onDial?: (
     <span className="phone-links">
       {parts.map((p, i) => (
         <a key={i} className="phone-link" href={`tel:${p.replace(/\s+/g, '')}`} onClick={onDial}>
-          <PhoneIcon size={15} /> {p}
+          {p}
         </a>
       ))}
     </span>
@@ -900,10 +900,12 @@ export function SegmentSwitch({
   disabled?: boolean;
 }) {
   const niky = viditelneNiky(useNiky());
-  const naNice = niky.some((n) => n.klic === value);
-  // Obory rovnou zvolí frontu. Super admin vidí i pozastavené obory,
-  // proto jim dáme přednost jen tehdy, když žádný obor nelze volat.
-  const prvniObor = niky.find((n) => n.smi_volat) ?? niky[0];
+  const naNice = jeKlicNiky(value);
+  const [otevreno, setOtevreno] = useState(naNice);
+  useEffect(() => {
+    if (naNice) setOtevreno(true);
+  }, [naNice]);
+  const druhaRada = niky.length > 0 && (otevreno || naNice);
   return (
     <div className="segment-switch-wrap">
       {/* s-obory: zúžení tlačítek na telefonu jen s třetím tlačítkem „Obory“; bez nik vypadá přepínač bajtově jako dřív */}
@@ -915,27 +917,29 @@ export function SegmentSwitch({
             className={`${s}${value === s ? ' active' : ''}`}
             aria-pressed={value === s}
             disabled={disabled}
-            onClick={() => onChange(s)}
+            onClick={() => {
+              setOtevreno(false);
+              onChange(s);
+            }}
           >
             <SegmentIkona segment={s} size={18} /> {segmentNazev(s)}
           </button>
         ))}
-        {prvniObor && (
+        {niky.length > 0 && (
           <button
             type="button"
             className={`obor${naNice ? ' active' : ''}`}
             aria-pressed={naNice}
-            aria-expanded={naNice}
+            aria-expanded={druhaRada}
             disabled={disabled}
-            onClick={() => onChange(prvniObor.klic)}
+            onClick={() => setOtevreno((o) => !o || naNice)}
           >
             <BriefcaseIcon size={18} /> {SEGMENT_NAZEV.obor}
           </button>
         )}
       </div>
-      {naNice && (
-        <div className="segment-niky" role="group" aria-label="Který obor voláš">
-          <span className="section-field-label">Výběr oboru</span>
+      {druhaRada && (
+        <div className="segmented segment-switch segment-niky" role="group" aria-label="Který obor voláš">
           {niky.map((n) => (
             <button
               key={n.klic}
@@ -946,7 +950,7 @@ export function SegmentSwitch({
               title={n.stav && n.stav !== 'zapnuto' ? `Obor je ve stavu ${STAV_NIKY_POPISEK[n.stav]}: fronta je prázdná, dokud ho Albert nezapne.` : undefined}
               onClick={() => onChange(n.klic)}
             >
-              <SegmentIkona segment={n.klic} size={18} /> <span>{n.nazev}</span>
+              <SegmentIkona segment={n.klic} size={16} /> {n.nazev}
               {n.stav && n.stav !== 'zapnuto' && <span className="nika-stav">{STAV_NIKY_POPISEK[n.stav]}</span>}
             </button>
           ))}
