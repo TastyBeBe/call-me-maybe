@@ -267,8 +267,8 @@ await blok('E', async () => {
     && !/getApi\(\)\.nextContact\(session\.token, seg\)/.test(t) && /const sWebem = jenSWebemRef\.current;/.test(t)
     && /\}, \[session\.token, session\.user_id\]\);/.test(t),
     'CallPage: obě volání nextContact (i po neúspěšném „Zavolat teď“) s volbou z refu, závislosti loadNext beze změny (kontrola 75)');
-  over('E4', /ulozJenSWebem\(session\.user_id, zapnuto\);/.test(t) && /if \(!kontakt \|\| loading\) void loadNext\(\);\n {2}\};/.test(t),
-    'CallPage: přepnutí volbu uloží přihlášenému a bez karty hned načte další (karta na obrazovce zůstává)');
+  over('E4', /ulozJenSWebem\(session\.user_id, zapnuto\);/.test(t) && /if \(!waitingForRegistry\.current && \(!kontakt \|\| loading\)\) void loadNext\(\);\n {2}\};/.test(t),
+    'CallPage: přepnutí volbu uloží přihlášenému a bez karty načte další po načtení registru (karta na obrazovce zůstává)');
   // S54, dodělávka po 110 (7. 12. 2026): prázdná fronta se zaškrtnutým filtrem má vlastní nadpis a radu ve všech segmentech,
   // odškrtnutý filtr a nika, která neběží, dosavadní texty
   const pr = t.slice(t.indexOf('  if (empty) {'), t.indexOf('  if (!kontakt) {'));

@@ -24,8 +24,6 @@ if (demo) {
       localStorage.setItem('volacka_session', JSON.stringify({
         token: 'demo-1-showcase', user_id: 1, role: 'super_admin', display_name: 'Demo',
       }));
-      localStorage.setItem('volacka_sfx_enabled', '0');
-      localStorage.setItem('volacka_music_enabled', '0');
       localStorage.setItem('visited', '1');
     }
   } catch { /* Private browsing can disable storage. The demo login still works. */ }

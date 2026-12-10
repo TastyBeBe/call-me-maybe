@@ -1671,48 +1671,6 @@ table.kontakty tr:last-child td {
    Chaty · Architekti · Obory, druhá niky (jen po volbě „Obory“); obě se vejdou na telefon 360 px (druhá se zalomí).
    --------------------------------------------------------------------------- */
 
-.segment-switch-wrap > .segment-switch:not(:last-child) {
-  margin-bottom: 8px;
-}
-
-/* obory mají zelenou, ať je rozdíl proti chatám (oranžová) a architektům (inkoust) vidět na první pohled */
-.segmented.segment-switch button.active.obor,
-.segment-niky button.nika.active {
-  background: var(--green);
-  color: var(--paper-on-dark);
-}
-
-/* druhá řada: samostatné pilulky, které se zalomí (segmented pilulka by se na telefonu nevešla) */
-.segmented.segment-niky {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-  overflow: visible;
-}
-
-.segmented.segment-niky button.nika {
-  font-size: 15px;
-  padding: 6px 14px;
-  border: var(--border);
-  border-radius: var(--r-pill);
-  background: var(--cream-deep);
-  box-shadow: var(--shadow-hard-sm);
-}
-
-.segmented.segment-niky button.nika:last-child {
-  border-right: var(--border);
-}
-
-/* zvolená nika: zelená jako „Obory“ (pravidlo výš má stejnou specifičnost jako pilulka, proto ještě jednou za ní) */
-.segmented.segment-niky button.nika.active {
-  background: var(--green);
-  color: var(--paper-on-dark);
-}
-
 .nika-stav {
   font-size: 11px;
   font-weight: 650;
@@ -1729,10 +1687,6 @@ table.kontakty tr:last-child td {
     font-size: 15px;
     padding: 7px 11px;
     gap: 4px;
-  }
-  .segmented.segment-niky button.nika {
-    font-size: 14px;
-    padding: 5px 11px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type {
   CekaniKind,
   CekaniKos,
@@ -28,7 +28,7 @@ import {
 } from './icons';
 import { nikaInfo, STAV_NIKY_POPISEK, useNiky, viditelneNiky } from './obory';
 import { isoDen, posunDen, prahaCas, prahaDen } from './praha';
-import { jeKlicNiky, rodinaOf, SEGMENTY, segmentOf } from './segment';
+import { rodinaOf, SEGMENTY, segmentOf } from './segment';
 import { OWNER_USER_ID } from './roles';
 import { useZobrazenyStav } from './zobrazeni';
 
@@ -900,12 +900,10 @@ export function SegmentSwitch({
   disabled?: boolean;
 }) {
   const niky = viditelneNiky(useNiky());
-  const naNice = jeKlicNiky(value);
-  const [otevreno, setOtevreno] = useState(naNice);
-  useEffect(() => {
-    if (naNice) setOtevreno(true);
-  }, [naNice]);
-  const druhaRada = niky.length > 0 && (otevreno || naNice);
+  const naNice = niky.some((n) => n.klic === value);
+  // Obory rovnou zvolí frontu. Super admin vidí i pozastavené obory,
+  // proto jim dáme přednost jen tehdy, když žádný obor nelze volat.
+  const prvniObor = niky.find((n) => n.smi_volat) ?? niky[0];
   return (
     <div className="segment-switch-wrap">
       {/* s-obory: zúžení tlačítek na telefonu jen s třetím tlačítkem „Obory“; bez nik vypadá přepínač bajtově jako dřív */}
@@ -917,29 +915,27 @@ export function SegmentSwitch({
             className={`${s}${value === s ? ' active' : ''}`}
             aria-pressed={value === s}
             disabled={disabled}
-            onClick={() => {
-              setOtevreno(false);
-              onChange(s);
-            }}
+            onClick={() => onChange(s)}
           >
             <SegmentIkona segment={s} size={18} /> {segmentNazev(s)}
           </button>
         ))}
-        {niky.length > 0 && (
+        {prvniObor && (
           <button
             type="button"
             className={`obor${naNice ? ' active' : ''}`}
             aria-pressed={naNice}
-            aria-expanded={druhaRada}
+            aria-expanded={naNice}
             disabled={disabled}
-            onClick={() => setOtevreno((o) => !o || naNice)}
+            onClick={() => onChange(prvniObor.klic)}
           >
             <BriefcaseIcon size={18} /> {SEGMENT_NAZEV.obor}
           </button>
         )}
       </div>
-      {druhaRada && (
-        <div className="segmented segment-switch segment-niky" role="group" aria-label="Který obor voláš">
+      {naNice && (
+        <div className="segment-niky" role="group" aria-label="Který obor voláš">
+          <span className="section-field-label">Výběr oboru</span>
           {niky.map((n) => (
             <button
               key={n.klic}
@@ -950,7 +946,7 @@ export function SegmentSwitch({
               title={n.stav && n.stav !== 'zapnuto' ? `Obor je ve stavu ${STAV_NIKY_POPISEK[n.stav]}: fronta je prázdná, dokud ho Albert nezapne.` : undefined}
               onClick={() => onChange(n.klic)}
             >
-              <SegmentIkona segment={n.klic} size={16} /> {n.nazev}
+              <SegmentIkona segment={n.klic} size={18} /> <span>{n.nazev}</span>
               {n.stav && n.stav !== 'zapnuto' && <span className="nika-stav">{STAV_NIKY_POPISEK[n.stav]}</span>}
             </button>
           ))}

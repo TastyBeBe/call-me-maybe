@@ -166,6 +166,9 @@ export default function CallPage() {
     return loadCallSegment(klicNikKVolani());
   });
   const segmentRef = useRef<Segment>(segment);
+  // While the registry loads, keep the latest tap and request the first card only once.
+  const waitingForRegistry = useRef(false);
+  const selectedDuringLoad = useRef<Segment | null>(null);
   // Filtr „Jen kontakty s webem“ (migrace 110, Albert 7. 12. 2026: „By default, this filter should be turned on, for all the
   // cottages, architects, and all the trades“): výchozí zapnutý, volba každého přihlášeného v localStorage (src/filtrWebu.ts).
   // Jako segment ve stavu kvůli vykreslení a v refu kvůli loadNext; do závislostí loadNext nesmí (kontrola 75).
@@ -332,34 +335,23 @@ export default function CallPage() {
     }
     if (nactenoPro.current !== loadNext) {
       nactenoPro.current = loadNext;
-      // Od migrace 064: uložená nika se pozná až z registru nik; první karta na něj počká (jinak by šla z chat)
-      if (ulozenaNika() && !jeObor(segmentRef.current)) {
+      if ((ulozenaNika() && !jeObor(segmentRef.current)) || !vychoziNikaVyrizena()) {
         const prvni = loadNext;
+        waitingForRegistry.current = true;
+        selectedDuringLoad.current = null;
         void nactiNiky(session.token, true).then(() => {
           if (nactenoPro.current !== prvni) return;
-          const s = loadCallSegment(klicNikKVolani());
+          waitingForRegistry.current = false;
+          const available = klicNikKVolani();
+          vychoziNikaRelace(available, true);
+          const s = selectedDuringLoad.current ?? loadCallSegment(available);
           segmentRef.current = s;
           setSegment(s);
           void prvni('', zavolatId);
         });
         return;
       }
-      // Albert 9. 11. 2026: výchozí elektrikáři ještě nejsou v téhle relaci rozhodnutí (registr nebyl načtený): první
-      // karta počká na registr, pak se volba přečte znovu (mohla ji mezitím nastavit i appka po přihlášení)
-      if (!vychoziNikaVyrizena()) {
-        const prvni = loadNext;
-        void nactiNiky(session.token, true).then(() => {
-          if (nactenoPro.current !== prvni) return;
-          vychoziNikaRelace(klicNikKVolani(), true);
-          const s = loadCallSegment(klicNikKVolani());
-          if (s !== segmentRef.current) {
-            segmentRef.current = s;
-            setSegment(s);
-          }
-          void prvni('', zavolatId);
-        });
-        return;
-      }
+      waitingForRegistry.current = false;
       // Recenze B9 (8. 11. 2026): příchod na volání načte registr nik znovu (nika mohla být mezitím zapnutá nebo
       // pozastavená); karta chat a architektů na něj nečeká
       void nactiNiky(session.token, true);
@@ -404,10 +396,14 @@ export default function CallPage() {
   };
 
   const zvolitSegment = (s: Segment) => {
-    if (busy || s === segmentRef.current) return;
+    if (busy || (s === segmentRef.current && !waitingForRegistry.current)) return;
     segmentRef.current = s;
     setSegment(s);
     saveCallSegment(s);
+    if (waitingForRegistry.current) {
+      selectedDuringLoad.current = s;
+      return;
+    }
     if (!kontakt || loading) {
       // bez karty (načítání, prázdná fronta, chyba): hned další v novém segmentu
       void loadNext();
@@ -427,7 +423,7 @@ export default function CallPage() {
     jenSWebemRef.current = zapnuto;
     setJenSWebem(zapnuto);
     ulozJenSWebem(session.user_id, zapnuto);
-    if (!kontakt || loading) void loadNext();
+    if (!waitingForRegistry.current && (!kontakt || loading)) void loadNext();
   };
 
   /**

@@ -50,6 +50,7 @@ nastavte `PLAYWRIGHT_MODULE` na cestu k balíčku playwright.
 ```sh
 REVIEW_URL=http://127.0.0.1:57863/review/demo/ node tests/review-layout.mjs
 node tests/install-review.mjs
+node tests/audio-review.mjs
 node tests/offline-review.mjs
 ```
 

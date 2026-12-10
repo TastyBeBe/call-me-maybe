@@ -2992,15 +2992,18 @@ await blok050('OB0', async () => {
   await ctx.close();
 });
 await blok050('OB1', async () => {
-  // 360 px: dvě řady, bez posunu do strany; karta autoservisu s panelem „jejich web“
-  const { ctx, page } = await novaStranka('petra', { sirka: 360, vyska: 740, ls: { volacka_demo_obory: 'autoservis' } });
+  // 360 px: z architektů na autoservisy jediným klepnutím na Obory.
+  const { ctx, page } = await novaStranka('petra', { sirka: 360, vyska: 740, ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'architekt' } });
   await jdi(page, '#/call', 600);
+  over('OB1start', (await prepinac(page, 'architekt').getAttribute('aria-pressed')) === 'true', 'začínáme u architektů');
   await page.locator('.segment-switch button.obor').click();
-  await page.waitForTimeout(150);
+  await klid(page, 600);
   const niky = await page.locator('.segment-niky button.nika').allInnerTexts();
   over('OB1a', niky.length === 1 && txt(niky[0]) === 'Autoservisy', 'po klepnutí na Obory druhá řada jen se zapnutou nikou', JSON.stringify(niky));
-  await page.locator('.segment-niky button.nika').first().click();
-  await klid(page, 600);
+  over('OB1vyber', (await prepinac(page, 'obor').getAttribute('aria-pressed')) === 'true'
+    && (await page.locator('.segment-niky button.nika').first().getAttribute('aria-pressed')) === 'true'
+    && (await page.evaluate(() => localStorage.getItem('volacka_segment'))) === 'autoservis',
+    'Obory jedním klepnutím vyberou a uloží první dostupný obor');
   const sirka = await page.evaluate(() => document.documentElement.scrollWidth);
   over('OB1b', sirka <= 360, 'při 360 px se obě řady vejdou bez posunu do strany', String(sirka));
   const id = await kartaId(page);
@@ -3093,8 +3096,6 @@ await blok050('OB5', async () => {
   over('OB5a', pred === 0 && (await page.locator('.segment-switch button.obor').count()) === 1,
     'zapnutá nika: tlačítko Obory se objeví po návratu do okna, bez nového přihlášení', String(pred));
   await page.locator('.segment-switch button.obor').click();
-  await page.waitForTimeout(150);
-  await page.locator('.segment-niky button.nika').first().click();
   await klid(page, 500);
   const prazdna = txt(await page.locator('.empty-state').innerText().catch(() => ''));
   over('OB5b', prazdna.includes('V oboru autoservisy teď nikdo k volání není.'), 'po volbě nové niky se ptá serveru na její frontu', prazdna);
@@ -3116,13 +3117,40 @@ await blok050('OB6', async () => {
   const radek = txt(await page.locator('.zavolat-jinde').innerText().catch(() => ''));
   over('OB6a', /Máš naplánovaný hovor: Stav\S* \(1\)/.test(radek), 'na chatách řádek „Máš naplánovaný hovor: Stavby (1)“', radek);
   await page.locator('.segment-switch button.obor').click();
-  await page.waitForTimeout(150);
-  await page.locator('.segment-niky button.nika', { hasText: 'Autoservis' }).first().click();
   await klid(page, 600);
+  over('OB6vyber', (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Autoservisy',
+    'z více oborů se automaticky vyberou Autoservisy');
   const id = await kartaId(page);
   const telo = txt(await page.locator('main, body').first().innerText());
   over('OB6b', id === 421 && !telo.includes('Po tomhle hovoru dostaneš'), 'karta stavby z průchodu 0b na autoservisu bez cedulky o přepnutí',
     `${id} | ${telo.slice(0, 200)}`);
+  await page.locator('.segment-niky button.nika', { hasText: 'Stavby' }).click();
+  over('OB6c', (await page.evaluate(() => localStorage.getItem('volacka_segment'))) === 'stavby'
+    && (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Stavby',
+    'po automatické volbě lze zvolit jiný obor');
+  await prepinac(page, 'obor').click();
+  over('OB6d', await page.locator('.segment-niky button.active', { hasText: 'Autoservisy' }).isVisible(),
+    'klepnutí na Obory vybere první dostupný obor i z jiné profese');
+  await ctx.close();
+});
+await blok050('OBprechod', async () => {
+  // Pozastavené obory vidí jen správce. Přeskočíme je při automatickém výběru,
+  // ale rozdělaná karta zůstane až do zápisu výsledku jako při každém přepnutí.
+  const { ctx, page } = await novaStranka('admin', { ls: { volacka_demo_obory: 'autoservis,stavby', volacka_segment: 'architekt' } });
+  await page.evaluate(() => {
+    globalThis.__volackaDemoTest.nastavStavNiky('autoservis', 'pozastaveno');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await jdi(page, '#/call', 600);
+  const id = await kartaId(page);
+  const poznamka = page.locator('.call-card textarea').last();
+  await poznamka.fill('Rozepsaný hovor');
+  await prepinac(page, 'obor').click();
+  over('OBprechod1', (await page.locator('.segment-niky button[aria-pressed="true"]').innerText()).trim() === 'Stavby',
+    'automatický výběr přeskočí pozastavený obor');
+  over('OBprechod2', !!id && (await kartaId(page)) === id && (await poznamka.inputValue()) === 'Rozepsaný hovor'
+    && await page.getByRole('button', { name: 'Přepnout hned' }).isVisible(),
+    'přepnutí na Obory zachová rozepsanou kartu a nabídne přepnutí hned');
   await ctx.close();
 });
 await blok050('OB7', async () => {

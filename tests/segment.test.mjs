@@ -114,7 +114,12 @@ const ARCH = [300, 301, 302, 303];
   over('VE4', SM.vychoziNikaRelace(['autoservis'], true) === false && SM.vychoziNikaVyrizena() && uloziste.get('volacka_segment') === 'chata', 'elektro volat nesmí: relace vyřízená bez změny');
   relace.clear(); hoditSs = true;
   over('VE5', SM.vychoziNikaRelace(['elektro'], true) === false && SM.vychoziNikaVyrizena() && uloziste.get('volacka_segment') === 'chata', 'zakázané úložiště relace: nic se nemění');
-  hoditSs = false; relace.clear(); uloziste.delete('volacka_segment');
+  hoditSs = false;
+  relace.clear();
+  saveCallSegment('architekt');
+  over('VE6', !SM.vychoziNikaRelace(['elektro'], true) && uloziste.get('volacka_segment') === 'architekt',
+    'ruční volba při načítání registru má přednost před výchozím oborem');
+  relace.clear(); uloziste.delete('volacka_segment');
 }
 over('A1', loadCallSegment() === 'chata', 'bez uložené volby se volají chaty');
 uloziste.set('volacka_segment', 'architekt');
@@ -1655,7 +1660,8 @@ await blok('NK', async () => {
     'KLICE_CIZI nese šest klíčů hodnocení webu');
   // O12: přepínač a filtr bez nik vypadají jako dřív (bez tlačítka Obory, bez třídy s-obory)
   const ui = readFileSync(join(ROOT, 'src/ui.tsx'), 'utf8');
-  over('NK12', /niky\.length > 0 && \(\s*<button[\s\S]{0,80}className=\{`obor/.test(ui) && /niky\.length > 0 \? ' s-obory' : ''/.test(ui),
+  over('NK12', /const prvniObor = niky\.find\(\(n\) => n\.smi_volat\) \?\? niky\[0\]/.test(ui)
+    && /prvniObor && \(\s*<button[\s\S]{0,80}className=\{`obor/.test(ui) && /niky\.length > 0 \? ' s-obory' : ''/.test(ui),
     'tlačítko Obory a zúžení první řady jen při viditelné nice');
 });
 

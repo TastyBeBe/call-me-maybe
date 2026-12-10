@@ -84,7 +84,20 @@ function AudioLayer() {
       audio.play(isSfxName(override) ? override : 'click');
     };
     document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    // Touch browsers can require the end of the tap to allow playback.
+    const unlock = () => audio.unlock();
+    const restore = () => {
+      if (document.visibilityState === 'visible') audio.restoreSettings();
+    };
+    document.addEventListener('pointerup', unlock, true);
+    document.addEventListener('keydown', unlock, true);
+    document.addEventListener('visibilitychange', restore);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerup', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+      document.removeEventListener('visibilitychange', restore);
+    };
   }, []);
 
   useEffect(() => {

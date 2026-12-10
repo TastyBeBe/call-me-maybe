@@ -87,7 +87,7 @@ export default function SoundMenu() {
     };
   }, [open]);
 
-  const allOff = !sfxOn && !musicOn;
+  const allOff = (!sfxOn || sfxVolume === 0) && (!musicOn || musicVolume === 0);
 
   return (
     <div className="snd-wrap" ref={wrapRef}>

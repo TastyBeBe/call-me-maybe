@@ -52,7 +52,39 @@
   background: #fff;
   color: #075cb9;
 }
-.queue-filters .segmented.segment-niky { margin-top: 8px; }
+.queue-filters .segment-niky {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 7px;
+  max-width: 640px;
+  margin-top: 14px;
+}
+.queue-filters .segment-niky button.nika {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px;
+  border: var(--border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.queue-filters .segment-niky button.nika.active {
+  background: #0867d6;
+  border-color: #0867d6;
+  color: white;
+  font-weight: 650;
+}
+.queue-filters .segment-niky button:disabled { cursor: wait; }
 .queue-filters .checkbox-row.filtr-webu {
   margin: 0;
   min-height: 42px;
@@ -340,8 +372,6 @@
   .queue-filters { grid-template-columns: minmax(0,1fr); gap: 7px; }
   .queue-filters .segmented.segment-switch { width: 100%; }
   .queue-filters .segmented.segment-switch button { flex: 1 1 auto; min-height: 44px; }
-  .queue-filters .segmented.segment-niky { justify-content: flex-start; }
-  .queue-filters .segmented.segment-niky button { flex: 0 1 auto; max-width: 100%; white-space: normal; }
   .queue-filters .checkbox-row.filtr-webu { min-height: 44px; }
   .call-card .outcome-row > .pill-btn { flex-basis: 100%; }
   .call-card .outcome-row .outcome-dalsi .pill-btn { min-width: 0; flex: 1 1 132px; }
