@@ -196,6 +196,9 @@ export default function CallPage() {
   // migrace 060 (Albert 1. 11. 2026: „callers star at the first call“): hvězda „velký zájem“ se dá až po uloženém zájmu
   // (nastav_hvezdu za resolve_call; nejde-li, hovor je uložený a appka to řekne)
   const [hvezda, setHvezda] = useState(false);
+  // migrace 112 (Albert 10. 12. 2026: „When they hit … they are interested. They should be able to select option for a simplistic
+  // template, which means this Siemens template“): zaškrtnutí jen u chat a firem oborů, uloží se až po uloženém zájmu (jako hvězda)
+  const [jednoducha, setJednoducha] = useState(false);
   const [note, setNote] = useState('');
   // Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem (vrácený do fronty) odmítl; studená karta se neptá
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
@@ -242,6 +245,7 @@ export default function CallPage() {
     setCenaWeb('');
     setCenaHosting('');
     setRating('');
+    setJednoducha(false);
     setHvezda(false);
     setNote('');
     setVytoceno(false);
@@ -568,6 +572,16 @@ export default function CallPage() {
           await getApi().nastavHvezdu(session.token, kontakt.id, true, null);
         } catch (e) {
           hlaska = `Zájem je uložený, ale hvězdu se nepodařilo dát (${errMsg(e)}). Dej ji v detailu klienta v Moji klienti.`;
+          audio.play('error');
+        }
+      }
+      // migrace 112: jednoduchá šablona až po uloženém zájmu (kontakt je teď volajícího); jen chata a obor, chyba hovor nevrací
+      if (outcome === 'zajem' && jednoducha && rodinaOf(segmentOf(kontakt)) !== 'architekt') {
+        try {
+          await getApi().nastavJednoduchouSablonu(session.token, kontakt.id, true);
+        } catch (e) {
+          const veta = `Zájem je uložený, ale jednoduchou šablonu se nepodařilo zaškrtnout (${errMsg(e)}). Napiš agentovi ve Zprávách u klienta „jednoduchá šablona“.`;
+          hlaska = [hlaska, veta].filter(Boolean).join(' ');
           audio.play('error');
         }
       }
@@ -1012,6 +1026,13 @@ export default function CallPage() {
                   <input type="checkbox" checked={hvezda} disabled={busy} onChange={(e) => setHvezda(e.target.checked)} />{' '}
                   <HvezdaIcon size={17} plna={hvezda} /> Velký zájem (hvězda)
                 </label>
+                {/* migrace 112 (Albert 10. 12. 2026): jednoduchá šablona jen u chat a firem oborů, architekti ji nemají */}
+                {!architekt && (
+                  <label className="zajem-jednoducha">
+                    <input type="checkbox" checked={jednoducha} disabled={busy} onChange={(e) => setJednoducha(e.target.checked)} />{' '}
+                    Jednoduchá šablona (Siemens)
+                  </label>
+                )}
               </div>
               <div className="field">
                 <label htmlFor="interest-note">Poznámka (nepovinná)</label>

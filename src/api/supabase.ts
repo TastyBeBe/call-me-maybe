@@ -35,6 +35,7 @@ import type {
   FazeOdmitnuti,
   FiltryMlceni,
   FlagKind,
+  JednoduchaSablonaVysledek,
   Kontakt,
   KontaktPrehled,
   ListKontaktyFilters,
@@ -129,6 +130,7 @@ export const BEZ_060_OZNACENE =
   'Označení k zavolání server ještě neumí (chybí na něm migrace 060). Níž jsou jen klienti s příznakem jako dřív.';
 export const BEZ_060_HOVOR = 'Zápis hovoru s označeným klientem server ještě neumí (chybí na něm migrace 060).';
 export const BEZ_060_HVEZDA = 'Hvězdu server ještě neumí (chybí na něm migrace 060).';
+export const BEZ_112_JEDNODUCHA = 'Jednoduchou šablonu server ještě neumí (chybí na něm migrace 112).';
 export const BEZ_060_PREHLED = 'Přehled klienta server ještě neumí (chybí na něm migrace 060).';
 /**
  * Migrace 061 (Albert 2. 11. 2026): pátý výsledek dovolání jine („Nic z toho výše“). Server s 060 bez 061 ho odmítne
@@ -643,6 +645,19 @@ export const supabaseApi: Api = {
       });
     } catch (e) {
       if (neniNaServeru(e)) throw new Error(BEZ_060_HVEZDA);
+      throw e;
+    }
+  },
+
+  async nastavJednoduchouSablonu(token: string, kontaktId: number, zapnuto: boolean): Promise<JednoduchaSablonaVysledek> {
+    try {
+      return await rpc<JednoduchaSablonaVysledek>('nastav_jednoduchou_sablonu', {
+        p_token: token,
+        p_kontakt_id: kontaktId,
+        p_zapnuto: zapnuto,
+      });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_112_JEDNODUCHA);
       throw e;
     }
   },

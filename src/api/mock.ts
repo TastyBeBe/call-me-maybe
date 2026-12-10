@@ -103,6 +103,7 @@ import type {
   FazeOdmitnuti,
   FiltryMlceni,
   FlagKind,
+  JednoduchaSablonaVysledek,
   Kontakt,
   KontaktPrehled,
   KontaktStatus,
@@ -3418,6 +3419,11 @@ function pripominkaOznaceniPro(kid: number, od: number | null): string | null {
     .sort();
   return casy.length > 0 ? casy[casy.length - 1] : null;
 }
+
+/* Jednoduchá šablona (migrace 112, Albert 10. 12. 2026: „simplistic template“, Mikulášova „Siemens šablona“): zaškrtnuté
+   kontakty, na serveru tabulka jednoducha_sablona. Zaškrtává ji ve formuláři „Mají zájem“ volající chaty nebo firmy oboru. */
+const jednoduchaSablona = new Set<number>();
+const NENI_VAS_JEDNODUCHA = 'Tohle není váš klient: jednoduchou šablonu mu zaškrtne ten, kdo mu volá, jeho super admin nebo Albert.';
 
 const NENI_VAS_HVEZDA_CIZI =
   'Tohle není váš klient: u kontaktu, kterému jste nevolal/a, hvězdu nevidíte ani neměníte. Dá ji ten, kdo mu volá, jeho super admin nebo Albert.';
@@ -8891,6 +8897,24 @@ const mockApiZaklad: Api = {
     return { ...forList(me, c), hvezda_zmena: zmena } as Kontakt;
   },
 
+  async nastavJednoduchouSablonu(token: string, kontaktId: number, zapnuto: boolean): Promise<JednoduchaSablonaVysledek> {
+    await delay();
+    const me = authAdmin(token);
+    if (zapnuto !== true && zapnuto !== false) fail('Řekněte, jestli jednoduchou šablonu zaškrtnout (true), nebo zaškrtnutí zrušit (false).');
+    // pořadí jako nastav_jednoduchou_sablonu (112): Volající napřed, podle hlášky nepozná, jestli cizí kontakt existuje
+    if (me.id !== OWNER_ID && me.role !== 'super_admin' && !myKontaktIds(me).has(kontaktId)) fail(NENI_VAS_JEDNODUCHA);
+    const c = kontakty.find((x) => x.id === kontaktId);
+    if (!c) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    // stejné právo jako úprava kontaktu (app_smi_upravit, 024)
+    if (!canEdit(me, c.id)) fail(NENI_VAS_JEDNODUCHA);
+    const seg = segmentOf(c);
+    if (rodinaOf(seg) === 'architekt') fail(`Jednoduchá šablona je jen u chat a firem oborů; kontakt id=${c.id} je segment ${seg}.`);
+    const ma = jednoduchaSablona.has(c.id);
+    if (zapnuto) jednoduchaSablona.add(c.id);
+    else jednoduchaSablona.delete(c.id);
+    return { kontakt_id: c.id, jednoducha: zapnuto, zmena: ma !== zapnuto };
+  },
+
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {
     await delay(80);
     const me = authAdmin(token);
@@ -10589,6 +10613,8 @@ function sDemoTestem(api: Api): Api {
     poznamkyLidi: [...poznamkyLidi.entries()].map(([klic, p]) => ({
       kontakt_id: Number(klic.split(':')[0]), user_id: Number(klic.split(':')[1]), text: p.text, upraveno_at: p.upraveno_at,
     })),
+    // migrace 112: kontakty se zaškrtnutou jednoduchou šablonou (e2e blok J112)
+    jednoducha: [...jednoduchaSablona].sort((a, b) => a - b),
   });
   return new Proxy(api, {
     get(target, prop, receiver) {

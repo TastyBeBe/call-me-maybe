@@ -7094,6 +7094,86 @@ await blok050('FWP prázdná fronta s filtrem', async () => {
   await v.ctx.close();
 });
 
+/* ============ J112) jednoduchá šablona ve formuláři „Mají zájem“ (migrace 112, Albert 10. 12. 2026) ============ */
+// „They should be able to select option for a simplistic template, which means this Siemens template … make sure that there's like a
+// specific box they can tick“: zaškrtávátko jen u chat a firem oborů, uloží se až po uloženém zájmu (nastav_jednoduchou_sablonu za
+// resolve_call, jako hvězda); nezaškrtnuté se neposílá; architekti ho nemají.
+await blok050('J112 jednoduchá šablona', async () => {
+  const { ctx, page } = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis' } });
+  const box = page.locator('.zajem-jednoducha input');
+  const popisek = async () => txt(await page.locator('label.zajem-jednoducha').innerText().catch(() => ''));
+  const zajem = async (znamka, zaskrtnout) => {
+    await page.getByRole('button', { name: 'Mají zájem' }).click();
+    await page.locator('.zajem-form .segmented button', { hasText: new RegExp(`^${znamka}$`) }).click();
+    if (zaskrtnout) await box.check();
+    await page.getByRole('button', { name: 'Uložit a další' }).click();
+    await klid(page, 700);
+  };
+  await jdi(page, '#/call', 900);
+  const id = await kartaId(page);
+  if (!id) { over('J1', false, 've frontě chat není karta, nejde změřit'); await ctx.close(); return; }
+  await page.getByRole('button', { name: 'Mají zájem' }).click();
+  over('J1', (await segmentKontaktu(page, id)) === 'chata' && (await box.count()) === 1 && !(await box.isChecked())
+    && (await popisek()) === 'Jednoduchá šablona (Siemens)',
+    'chata: ve formuláři zájmu je nezaškrtnuté zaškrtávátko „Jednoduchá šablona (Siemens)“', await popisek());
+  await snimek(page, 'jednoducha-sablona-zajem-1280');
+  await page.getByRole('button', { name: 'Zpět' }).click();
+  await zajem('B', true);
+  const vs = await volani(page);
+  const iResolve = vs.findIndex((x) => x.fn === 'resolveCall' && x.args[0]?.kontakt_id === id && x.ok);
+  const iJ = vs.findIndex((x) => x.fn === 'nastavJednoduchouSablonu' && x.args[0] === id && x.args[1] === true && x.ok);
+  const s1 = await stav(page);
+  over('J2', iResolve >= 0 && iJ > iResolve && s1.kontakty.find((k) => k.id === id)?.status === 'zajem' && s1.jednoducha.includes(id),
+    'zaškrtnutá jednoduchá šablona se uloží až po uloženém zájmu (nastav_jednoduchou_sablonu za resolve_call)',
+    JSON.stringify({ iResolve, iJ, jednoducha: s1.jednoducha }));
+  // další karta: zaškrtávátko je zase prázdné a zájem bez zaškrtnutí šablonu neposílá
+  const id2 = await kartaId(page);
+  if (id2 && id2 !== id) {
+    await page.getByRole('button', { name: 'Mají zájem' }).click();
+    const prazdne = (await box.count()) === 1 && !(await box.isChecked());
+    await page.getByRole('button', { name: 'Zpět' }).click();
+    await zajem('C', false);
+    const s2 = await stav(page);
+    over('J3', prazdne && !(await volani(page)).some((x) => x.fn === 'nastavJednoduchouSablonu' && x.args[0] === id2)
+      && s2.kontakty.find((k) => k.id === id2)?.status === 'zajem' && !s2.jednoducha.includes(id2),
+      'nová karta má zaškrtávátko prázdné; zájem bez zaškrtnutí jednoduchou šablonu nezapíše', JSON.stringify({ prazdne, jednoducha: s2.jednoducha }));
+  } else over('J3', false, 'po uložení nepřišla další chata, nejde změřit', String(id2));
+  // architekt: zaškrtávátko není (jednoduchá šablona je jen chat a oborů)
+  await prepinac(page, 'architekt').click();
+  await klid(page, 700);
+  const idA = await kartaId(page);
+  if (idA) {
+    await page.getByRole('button', { name: 'Mají zájem' }).click();
+    over('J4', (await segmentKontaktu(page, idA)) === 'architekt' && (await page.locator('.zajem-form').count()) === 1 && (await box.count()) === 0,
+      'architekt: ve formuláři zájmu zaškrtávátko jednoduché šablony není');
+    await page.getByRole('button', { name: 'Zpět' }).click();
+  } else over('J4', false, 've frontě architektů není karta, nejde změřit');
+  await ctx.close();
+  // firma oboru: zaškrtávátko je a uloží se po zájmu
+  const o = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'autoservis' } });
+  const boxO = o.page.locator('.zajem-jednoducha input');
+  await jdi(o.page, '#/call', 900);
+  const idO = await kartaId(o.page);
+  if (idO) {
+    await o.page.getByRole('button', { name: 'Mají zájem' }).click();
+    over('J5', (await segmentKontaktu(o.page, idO)) === 'autoservis' && (await boxO.count()) === 1 && !(await boxO.isChecked()),
+      'firma oboru (autoservis): ve formuláři zájmu je nezaškrtnuté zaškrtávátko jednoduché šablony');
+    await o.page.setViewportSize({ width: 390, height: 844 });
+    await klid(o.page, 300);
+    const sirka = await o.page.evaluate(() => document.documentElement.scrollWidth);
+    const r = await o.page.locator('label.zajem-jednoducha').boundingBox();
+    over('J6', sirka <= 390 && !!r && r.x >= 0 && r.x + r.width <= 390 && r.height < 60,
+      'telefon (390 px): zaškrtávátko se vejde na řádek, bez posouvání do strany', JSON.stringify({ sirka, r }));
+    await o.page.locator('label.zajem-jednoducha').scrollIntoViewIfNeeded();
+    await klid(o.page, 200);
+    await snimek(o.page, 'jednoducha-sablona-obor-390');
+  } else {
+    over('J5', false, 've frontě autoservisu není karta, nejde změřit');
+    over('J6', false, 'bez karty autoservisu nejde změřit telefon');
+  }
+  await o.ctx.close();
+});
+
 await browser.close();
 server.close();
 rmSync(OUT, { recursive: true, force: true });

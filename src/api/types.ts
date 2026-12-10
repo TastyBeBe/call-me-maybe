@@ -880,6 +880,16 @@ export interface ZapisHovoruVysledek {
   poznamka_predana?: boolean | null;
 }
 
+/**
+ * Jednoduchá šablona (migrace 112, Albert 10. 12. 2026: „They should be able to select option for a simplistic template, which
+ * means this Siemens template“). `zmena` false = zaškrtnutí už bylo (nebo nebylo) takové, jaké se posílá.
+ */
+export interface JednoduchaSablonaVysledek {
+  kontakt_id: number;
+  jednoducha: boolean;
+  zmena: boolean;
+}
+
 /** Položka „Co klient chce / napsal“ přehledu (automatizace, migrace 060); zdroj e-mail, hovor nebo zpráva v appce. */
 export interface PrehledKlientChce {
   datum: string;
@@ -2386,6 +2396,12 @@ export interface Api {
   oznaceniZavrit(token: string, kontaktId: number, duvod: string): Promise<{ ok: boolean; kontakt_id: number; oznaceni_id?: number }>;
   /** Hvězda (velký zájem): dá ji nebo odebere ten, kdo kontakt smí upravit; vrátí řádek kontaktu jako úpravy. */
   nastavHvezdu(token: string, kontaktId: number, hvezda: boolean, duvod?: string | null): Promise<Kontakt>;
+  /**
+   * Jednoduchá šablona (migrace 112, Albert 10. 12. 2026): zaškrtne ji (true) nebo zruší (false) u chaty nebo firmy oboru ten,
+   * kdo kontakt smí upravit; automatizace pak postaví náhled webu na jednoduché šabloně (Mikulášova „Siemens šablona“). Volání
+   * ve formuláři „Mají zájem“ jde až po uloženém výsledku hovoru (jako hvězda). Server bez 112 = BEZ_112_JEDNODUCHA.
+   */
+  nastavJednoduchouSablonu(token: string, kontaktId: number, zapnuto: boolean): Promise<JednoduchaSablonaVysledek>;
   /** Přehled klienta: fakta z dat a text automatizace (když už je). Jen vlastní klient, super admin, Albert. */
   kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled>;
   createUser(

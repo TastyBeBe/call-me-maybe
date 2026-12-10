@@ -4117,6 +4117,23 @@ table.hodnoceni-webu-tabulka tfoot th {
   accent-color: var(--orange);
 }
 
+/* jednoduchá šablona (migrace 112, Albert 10. 12. 2026): pod hvězdou na vlastním řádku, zaškrtávátko jako u hvězdy */
+.zajem-jednoducha {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zajem-jednoducha input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--orange);
+}
+
 /* přehled klienta (detail a karta ve volání) */
 .prehled-panel {
   border: var(--border);
