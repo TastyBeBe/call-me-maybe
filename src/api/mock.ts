@@ -3423,6 +3423,8 @@ function pripominkaOznaceniPro(kid: number, od: number | null): string | null {
 /* Jednoduchá šablona (migrace 112, Albert 10. 12. 2026: „simplistic template“, Mikulášova „Siemens šablona“): zaškrtnuté
    kontakty, na serveru tabulka jednoducha_sablona. Zaškrtává ji ve formuláři „Mají zájem“ volající chaty nebo firmy oboru. */
 const jednoduchaSablona = new Set<number>();
+/** Seznam jednoducha_segmenty (migrace 112, ⚠ 12. 12. 2026): segmenty s jednoduchou šablonou, jinde server zaškrtnutí odmítne. */
+const JEDNODUCHA_SEGMENTY: string[] = ['autoservis', 'elektro', 'topeni'];
 const NENI_VAS_JEDNODUCHA = 'Tohle není váš klient: jednoduchou šablonu mu zaškrtne ten, kdo mu volá, jeho super admin nebo Albert.';
 
 const NENI_VAS_HVEZDA_CIZI =
@@ -8908,11 +8910,19 @@ const mockApiZaklad: Api = {
     // stejné právo jako úprava kontaktu (app_smi_upravit, 024)
     if (!canEdit(me, c.id)) fail(NENI_VAS_JEDNODUCHA);
     const seg = segmentOf(c);
-    if (rodinaOf(seg) === 'architekt') fail(`Jednoduchá šablona je jen u chat a firem oborů; kontakt id=${c.id} je segment ${seg}.`);
+    if (rodinaOf(seg) === 'architekt') fail(`Jednoduchá šablona není pro architekty; kontakt id=${c.id} je segment ${seg}.`);
+    if (zapnuto && !JEDNODUCHA_SEGMENTY.includes(seg))
+      fail(`Jednoduchá šablona zatím je jen pro ${JEDNODUCHA_SEGMENTY.join(', ')}; kontakt id=${c.id} je segment ${seg}, takže dostane web z běžných šablon.`);
     const ma = jednoduchaSablona.has(c.id);
     if (zapnuto) jednoduchaSablona.add(c.id);
     else jednoduchaSablona.delete(c.id);
     return { kontakt_id: c.id, jednoducha: zapnuto, zmena: ma !== zapnuto };
+  },
+
+  async jednoduchaSegmenty(token: string): Promise<string[]> {
+    await delay();
+    authAdmin(token);
+    return [...JEDNODUCHA_SEGMENTY];
   },
 
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {

@@ -2402,6 +2402,12 @@ export interface Api {
    * ve formuláři „Mají zájem“ jde až po uloženém výsledku hovoru (jako hvězda). Server bez 112 = BEZ_112_JEDNODUCHA.
    */
   nastavJednoduchouSablonu(token: string, kontaktId: number, zapnuto: boolean): Promise<JednoduchaSablonaVysledek>;
+  /**
+   * Segmenty, u kterých appka jednoduchou šablonu nabízí (migrace 112, ⚠ 12. 12. 2026: tabulka jednoducha_segmenty, teď topeni,
+   * elektro a autoservis; jediný seznam pro appku, zápis i výběr šablony). Server bez 112 = prázdný seznam (zaškrtávátko se
+   * neukáže); zaškrtnutí jiného segmentu server odmítne.
+   */
+  jednoduchaSegmenty(token: string): Promise<string[]>;
   /** Přehled klienta: fakta z dat a text automatizace (když už je). Jen vlastní klient, super admin, Albert. */
   kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled>;
   createUser(
