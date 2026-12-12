@@ -197,8 +197,25 @@ export default function CallPage() {
   // (nastav_hvezdu za resolve_call; nejde-li, hovor je uložený a appka to řekne)
   const [hvezda, setHvezda] = useState(false);
   // migrace 112 (Albert 10. 12. 2026: „When they hit … they are interested. They should be able to select option for a simplistic
-  // template, which means this Siemens template“): zaškrtnutí jen u chat a firem oborů, uloží se až po uloženém zájmu (jako hvězda)
+  // template, which means this Siemens template“): uloží se až po uloženém zájmu (jako hvězda). ⚠ 12. 12. 2026: zaškrtávátko jen
+  // u segmentů ze seznamu jednoducha_segmenty (RPC jednoducha_sablona_segmenty; teď topeni, elektro, autoservis). Seznam se čte
+  // jednou za přihlášení; chyba nebo server bez 112 = prázdný seznam a zaškrtávátko se neukáže (NAHRAZUJE „chaty a obory“).
   const [jednoducha, setJednoducha] = useState(false);
+  const [jednoduchaSeg, setJednoduchaSeg] = useState<string[]>([]);
+  useEffect(() => {
+    let zivy = true;
+    getApi()
+      .jednoduchaSegmenty(session.token)
+      .then((s) => {
+        if (zivy) setJednoduchaSeg(s);
+      })
+      .catch(() => {
+        if (zivy) setJednoduchaSeg([]);
+      });
+    return () => {
+      zivy = false;
+    };
+  }, [session.token]);
   const [note, setNote] = useState('');
   // Přehled vedení úkol 12 (Albert 17. 11. 2026, D8): proč klient s návrhem (vrácený do fronty) odmítl; studená karta se neptá
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
@@ -575,8 +592,8 @@ export default function CallPage() {
           audio.play('error');
         }
       }
-      // migrace 112: jednoduchá šablona až po uloženém zájmu (kontakt je teď volajícího); jen chata a obor, chyba hovor nevrací
-      if (outcome === 'zajem' && jednoducha && rodinaOf(segmentOf(kontakt)) !== 'architekt') {
+      // migrace 112: jednoduchá šablona až po uloženém zájmu (kontakt je teď volajícího); jen segment ze seznamu, chyba hovor nevrací
+      if (outcome === 'zajem' && jednoducha && jednoduchaSeg.includes(segmentOf(kontakt))) {
         try {
           await getApi().nastavJednoduchouSablonu(session.token, kontakt.id, true);
         } catch (e) {
@@ -724,6 +741,7 @@ export default function CallPage() {
   const hasWeb = !!(kontakt.web && kontakt.web.trim());
   const rodina = rodinaOf(segmentOf(kontakt));
   const architekt = rodina === 'architekt';
+  const jednoduchaNabidka = jednoduchaSeg.includes(segmentOf(kontakt));
   // Od migrace 064 (návrh 6.3): firma oboru má vlastní větev karty s panelem „jejich web“
   const obor = rodina === 'obor';
   const nikaKarty = obor ? nikaInfo(segmentOf(kontakt)) : undefined;
@@ -1026,8 +1044,8 @@ export default function CallPage() {
                   <input type="checkbox" checked={hvezda} disabled={busy} onChange={(e) => setHvezda(e.target.checked)} />{' '}
                   <HvezdaIcon size={17} plna={hvezda} /> Velký zájem (hvězda)
                 </label>
-                {/* migrace 112 (Albert 10. 12. 2026): jednoduchá šablona jen u chat a firem oborů, architekti ji nemají */}
-                {!architekt && (
+                {/* migrace 112: jednoduchá šablona jen u segmentů ze seznamu jednoducha_segmenty (⚠ 12. 12. 2026) */}
+                {jednoduchaNabidka && (
                   <label className="zajem-jednoducha">
                     <input type="checkbox" checked={jednoducha} disabled={busy} onChange={(e) => setJednoducha(e.target.checked)} />{' '}
                     Jednoduchá šablona (Siemens)

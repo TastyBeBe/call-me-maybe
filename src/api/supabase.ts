@@ -662,6 +662,17 @@ export const supabaseApi: Api = {
     }
   },
 
+  async jednoduchaSegmenty(token: string): Promise<string[]> {
+    try {
+      const r = await rpc<string[] | null>('jednoducha_sablona_segmenty', { p_token: token });
+      return Array.isArray(r) ? r.filter((s): s is string => typeof s === 'string') : [];
+    } catch (e) {
+      // server bez migrace 112: zaškrtávátko se neukáže (prázdný seznam), jiná chyba jde volajícímu kódu
+      if (neniNaServeru(e)) return [];
+      throw e;
+    }
+  },
+
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {
     try {
       return await rpc<KontaktPrehled>('kontakt_prehled', { p_token: token, p_kontakt_id: kontaktId });
