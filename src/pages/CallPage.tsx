@@ -198,7 +198,7 @@ export default function CallPage() {
   const [hvezda, setHvezda] = useState(false);
   // migrace 112 (Albert 10. 12. 2026: „When they hit … they are interested. They should be able to select option for a simplistic
   // template, which means this Siemens template“): uloží se až po uloženém zájmu (jako hvězda). ⚠ 12. 12. 2026: zaškrtávátko jen
-  // u segmentů ze seznamu jednoducha_segmenty (RPC jednoducha_sablona_segmenty; teď topeni, elektro, autoservis). Seznam se čte
+  // u segmentů ze seznamu jednoducha_segmenty (RPC jednoducha_sablona_segmenty; topeni, elektro, autoservis a od migrace 114 chata). Seznam se čte
   // jednou za přihlášení; chyba nebo server bez 112 = prázdný seznam a zaškrtávátko se neukáže (NAHRAZUJE „chaty a obory“).
   const [jednoducha, setJednoducha] = useState(false);
   const [jednoduchaSeg, setJednoduchaSeg] = useState<string[]>([]);

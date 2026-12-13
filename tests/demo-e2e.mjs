@@ -7098,7 +7098,8 @@ await blok050('FWP prázdná fronta s filtrem', async () => {
 // „They should be able to select option for a simplistic template, which means this Siemens template … make sure that there's like a
 // specific box they can tick“: zaškrtávátko jen u segmentů ze seznamu jednoducha_segmenty (⚠ 12. 12. 2026: topeni, elektro,
 // autoservis; RPC jednoducha_sablona_segmenty), uloží se až po uloženém zájmu (nastav_jednoduchou_sablonu za resolve_call, jako
-// hvězda); nezaškrtnuté se neposílá; chaty (zatím bez šablony) a architekti ho nemají.
+// hvězda); nezaškrtnuté se neposílá; ⚠ od migrace 114 (13. 12. 2026) ho mají i chaty (šablona 21 spolu s fotkovou bránou),
+// architekti ho nemají.
 await blok050('J112 jednoduchá šablona', async () => {
   const { ctx, page } = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis' } });
   const box = page.locator('.zajem-jednoducha input');
@@ -7106,8 +7107,9 @@ await blok050('J112 jednoduchá šablona', async () => {
   const id = await kartaId(page);
   if (id) {
     await page.getByRole('button', { name: 'Mají zájem' }).click();
-    over('J1', (await segmentKontaktu(page, id)) === 'chata' && (await page.locator('.zajem-form').count()) === 1 && (await box.count()) === 0,
-      'chata: jednoduchou šablonu zatím nemá (není v seznamu jednoducha_segmenty), ve formuláři zájmu zaškrtávátko není');
+    over('J1', (await segmentKontaktu(page, id)) === 'chata' && (await page.locator('.zajem-form').count()) === 1 && (await box.count()) === 1
+      && !(await box.isChecked()),
+      'chata: od migrace 114 (13. 12. 2026) je v seznamu jednoducha_segmenty, ve formuláři zájmu je nezaškrtnuté zaškrtávátko');
     await page.getByRole('button', { name: 'Zpět' }).click();
   } else over('J1', false, 've frontě chat není karta, nejde změřit');
   // architekt: zaškrtávátko není
