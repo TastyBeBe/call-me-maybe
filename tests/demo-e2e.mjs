@@ -7099,7 +7099,7 @@ await blok050('FWP prázdná fronta s filtrem', async () => {
 // specific box they can tick“: zaškrtávátko jen u segmentů ze seznamu jednoducha_segmenty (⚠ 12. 12. 2026: topeni, elektro,
 // autoservis; RPC jednoducha_sablona_segmenty), uloží se až po uloženém zájmu (nastav_jednoduchou_sablonu za resolve_call, jako
 // hvězda); nezaškrtnuté se neposílá; ⚠ od migrace 114 (13. 12. 2026) ho mají i chaty (šablona 21 spolu s fotkovou bránou),
-// architekti ho nemají.
+// ⚠ od migrace 115 (13. 12. 2026) i firmy stavby (šablona 08 stavby v zámku), architekti ho nemají.
 await blok050('J112 jednoduchá šablona', async () => {
   const { ctx, page } = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis' } });
   const box = page.locator('.zajem-jednoducha input');
@@ -7125,6 +7125,19 @@ await blok050('J112 jednoduchá šablona', async () => {
   over('J7', (await volani(page)).some((x) => x.fn === 'jednoduchaSegmenty' && x.ok),
     'appka si seznam segmentů s jednoduchou šablonou přečetla ze serveru (jednoducha_sablona_segmenty)');
   await ctx.close();
+  // ⚠ od migrace 115 (13. 12. 2026): firma stavby (šablona 08 stavby v zámku šablon oborů) má zaškrtávátko taky
+  const st = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis,stavby', volacka_segment: 'stavby' } });
+  const boxS = st.page.locator('.zajem-jednoducha input');
+  await jdi(st.page, '#/call', 900);
+  const idS = await kartaId(st.page);
+  if (idS) {
+    await st.page.getByRole('button', { name: 'Mají zájem' }).click();
+    over('J8', (await segmentKontaktu(st.page, idS)) === 'stavby' && (await st.page.locator('.zajem-form').count()) === 1 && (await boxS.count()) === 1
+      && !(await boxS.isChecked()),
+      'firma stavby: od migrace 115 (13. 12. 2026) je v seznamu jednoducha_segmenty, ve formuláři zájmu je nezaškrtnuté zaškrtávátko');
+    await st.page.getByRole('button', { name: 'Zpět' }).click();
+  } else over('J8', false, 've frontě staveb není karta, nejde změřit');
+  await st.ctx.close();
   // firma oboru ze seznamu (autoservis): zaškrtávátko je, uloží se po zájmu, další karta ho má prázdné
   const o = await novaStranka('petra', { ls: { volacka_demo_obory: 'autoservis', volacka_segment: 'autoservis' } });
   const boxO = o.page.locator('.zajem-jednoducha input');

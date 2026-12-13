@@ -3424,8 +3424,9 @@ function pripominkaOznaceniPro(kid: number, od: number | null): string | null {
    kontakty, na serveru tabulka jednoducha_sablona. Zaškrtává ji ve formuláři „Mají zájem“ volající chaty nebo firmy oboru. */
 const jednoduchaSablona = new Set<number>();
 /** Seznam jednoducha_segmenty (migrace 112, ⚠ 12. 12. 2026): segmenty s jednoduchou šablonou, jinde server zaškrtnutí odmítne.
- *  ⚠ od migrace 114 (13. 12. 2026) i chata: šablona chat 21 jen spolu s fotkovou bránou (build-brana.sh krok 0e). */
-const JEDNODUCHA_SEGMENTY: string[] = ['autoservis', 'chata', 'elektro', 'topeni'];
+ *  ⚠ od migrace 114 (13. 12. 2026) i chata: šablona chat 21 jen spolu s fotkovou bránou (build-brana.sh krok 0e).
+ *  ⚠ od migrace 115 (13. 12. 2026) i stavby: šablona 08 niky stavby v zámku šablon oborů. */
+const JEDNODUCHA_SEGMENTY: string[] = ['autoservis', 'chata', 'elektro', 'stavby', 'topeni'];
 const NENI_VAS_JEDNODUCHA = 'Tohle není váš klient: jednoduchou šablonu mu zaškrtne ten, kdo mu volá, jeho super admin nebo Albert.';
 
 const NENI_VAS_HVEZDA_CIZI =
