@@ -2020,9 +2020,12 @@ function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
   const ko = kontrolaZapnuta.get(kid) as (MockKontrola & { pozastaveno_at?: string | null }) | undefined;
   const odp = superOdpovedny(kid, u);   // 099: označeného vlastní, kdo ho označil; neoznačený = náhled pro přihlášeného
   const vl = s ? superVlastnik(kid) ?? null : superVlastnikZ(u);   // 099 večer: skutečný vlastník, null = bez vlastníka
+  // 119: klient s otevřenou objednávkou webů na míru nečeká na zadání, text říká, jak daleko je (Ke schválení má dál text fáze)
+  const obj = s && otevrenaObjednavka(kid);
+  const fazeText = obj ? `objednané weby na míru (${STAV_WEBU_TEXT[obj.stav]})` : s ? SUPER_FAZE_TEXT[s.faze] : null;
   const d: SuperKlientDetail = {
     kontakt_id: kid, viditelne: true, smi_menit: smi, oznacen: !!s, chce_nahled: s ? s.chce_nahled : null,
-    faze: s ? s.faze : null, faze_text: s ? SUPER_FAZE_TEXT[s.faze] : null, oznacil: s ? oznacilPro(u, s.oznacil) : null,
+    faze: s ? s.faze : null, faze_text: fazeText, oznacil: s ? oznacilPro(u, s.oznacil) : null,
     oznaceno_at: s ? s.oznaceno_at : null, odpovedny: odp.display_name, odpovedny_id: odp.id,
     vlastnik: vl ? vl.display_name : null, vlastnik_id: vl ? vl.id : null, kontrola_zapnuta: !!ko,
     schvalovatel: ko ? ko.zapnul_jmeno : null, pozastaveno: !!ko?.pozastaveno_at,
@@ -2115,7 +2118,7 @@ function webyCekajiNa(o: MockObjednavkaWebu, c: Kontakt): string | null {
   if (c.status === 'pozdeji') return 'klient chce web později';
   return oriznoutMezery(c.email ?? '') === '' ? 'klient nemá zapsaný e-mail' : null;
 }
-/** Zapne nebo vypne přepínač v DEMO; `ukazka` přidá Honzovy ukázkové klienty (A s čekající objednávkou, hvězda, starší klient A). */
+/** Zapne nebo vypne přepínač v DEMO; `ukazka` přidá Honzovy ukázkové klienty (A s čekající objednávkou, hvězda, starší klient A, nový B). */
 export function nastavWebyNaMiruDemo(zapnuto: boolean, ukazka = false): void {
   webyNaMiruOd = zapnuto ? now() : null;
   if (!zapnuto || !ukazka || kontakty.some((c) => c.id === 121)) return;
@@ -2128,10 +2131,13 @@ export function nastavWebyNaMiruDemo(zapnuto: boolean, ukazka = false): void {
     k({ ...spolecne, id: 123, name: 'Chata Na Stráni', phone: '+420 606 100 123', email: 'stran@example.cz', status: 'upravy_ve_vyrobe', rating: 'A',
         live_url: 'https://chata-na-strani.example.app', first_proposal_at: daysAgo(12), last_our_reply_at: daysAgo(12),
         last_client_reply_at: daysAgo(1), status_changed_at: daysAgo(1), updated_at: daysAgo(1) }),
+    // zájem už za platnosti pravidla: hvězda z okna „Zavolal/a jsem“ mu weby objedná
+    k({ ...spolecne, id: 124, name: 'Srub Nad Potokem', phone: '+420 606 100 124', email: 'potok@example.cz', status: 'zajem', rating: 'B',
+        status_changed_at: now(), updated_at: now() }),
   );
-  for (const [kontakt_id, dni, rating] of [[121, 1, 'A'], [122, 6, 'B'], [123, 13, 'A']] as const) {
-    callLog.push({ id: nextCallLogId++, kontakt_id, user_id: 3, outcome: 'zajem', created_at: daysAgo(dni), rating });
-    kontrolaZapnuta.set(kontakt_id, { zapnul_id: 4, zapnul_jmeno: 'Mikuláš', zapnuto_at: daysAgo(dni), duvod: 'klient A nebo s hvězdou' });
+  for (const [kontakt_id, dni, rating] of [[121, 1, 'A'], [122, 6, 'B'], [123, 13, 'A'], [124, 0, 'B']] as const) {
+    callLog.push({ id: nextCallLogId++, kontakt_id, user_id: 3, outcome: 'zajem', created_at: dni ? daysAgo(dni) : now(), rating });
+    if (kontakt_id !== 124) kontrolaZapnuta.set(kontakt_id, { zapnul_id: 4, zapnul_jmeno: 'Mikuláš', zapnuto_at: daysAgo(dni), duvod: 'klient A nebo s hvězdou' });
   }
   const start = `${UKAZKA_WEBU}/`;
   objednavkyWebu.push(
@@ -9062,7 +9068,7 @@ const mockApiZaklad: Api = {
     authAdmin(token);
     if (!webyNaMiruOd) return { zapnuto: false, typy: [] };
     const veta = (n: number) => `Klient dostane ${n} návrhy webu na míru, obvykle do týdne. Neslibuj mu je na zítra.`;
-    return { zapnuto: true, typy_max: 2, veta_a: veta(2), veta_hvezda: veta(4), typy: TYPY_WEBU.map((t) => ({ ...t })) };
+    return { zapnuto: true, typy_max: 2, veta_a: veta(2), veta_hvezda: veta(4), plati_od: webyNaMiruOd, typy: TYPY_WEBU.map((t) => ({ ...t })) };
   },
 
   async nastavTypyWebu(token: string, kontaktId: number, typy: number[]): Promise<TypyWebuVysledek> {

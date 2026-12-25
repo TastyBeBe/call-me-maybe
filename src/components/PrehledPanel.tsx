@@ -18,6 +18,7 @@ import { getApi, type Kontakt, type KontaktPrehled, type PrehledFakta } from '..
 import { useSession } from '../auth';
 import { isSuperAdmin } from '../roles';
 import { AlarmIcon, HvezdaIcon } from '../icons';
+import type { KlientProHvezdu } from '../navrhyNaMiru';
 import {
   CENA_NA,
   OznaceniBadge,
@@ -100,6 +101,7 @@ export default function PrehledPanel({
 }: {
   /** migrace 062: i stav, náhled, poslední volající, skryto a označení řádku (tlačítko bez označení a texty okna) */
   kontakt: Pick<Kontakt, 'id' | 'name' | 'firma' | 'smi_upravit' | 'status' | 'first_proposal_at' | 'live_url' | 'last_caller' | 'skryto'> &
+    KlientProHvezdu &
     Partial<Pick<Kontakt, 'ozn_kategorie' | 'hvezda_at' | 'flag_note'>>;
   /** karta ve volání: kratší, bez stavu, bez zápisu hovoru; když nic neříká, nevykreslí nic */
   naKarte?: boolean;

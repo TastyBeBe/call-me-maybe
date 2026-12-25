@@ -7415,6 +7415,19 @@ await blok050('WM vypnuto', async () => {
     const z = await wmZapisy(page);
     over(`WM21 ${jmeno}`, JSON.stringify(z.map((v) => v.fn)) === '["resolveCall"]' && (await wmObjednavka(page, id)) === null && (await page.locator('.info-box').count()) === 0,
       'uloží se jen hovor, bez varování', JSON.stringify(z.map((v) => v.fn)));
+    // hvězda až v okně „Zavolal/a jsem“ u nového klienta B: s přepínačem by okno řeklo, co objedná (WM40)
+    const idB = await w.otevri();
+    await w.znamka('B');
+    await w.uloz();
+    const jmenoB = (await stav(page)).kontakty.find((k) => k.id === idB)?.name;
+    await jdi(page, '#/moji', 700);
+    await page.locator('table.kontakty tbody tr', { hasText: jmenoB }).first().locator('button.zavolal-btn').click(KRATKE);
+    await page.locator('.dovolani-okno .dovolani-hvezda input').check(KRATKE);
+    await klid(page, 300);
+    over(`WM42 ${jmeno}`, (await page.locator('.dovolani-okno').count()) === 1 && (await page.locator('.dovolani-weby').count()) === 0
+      && !(await volani(page)).some((v) => v.fn === 'webyNaMiruStav'), 'okno po hovoru: hvězda jako dřív, na objednávku se appka neptá');
+    await page.locator('.dovolani-okno').getByRole('button', { name: 'Zpět' }).click(KRATKE);
+    await jdi(page, '#/call', 900);
     // Web na míru ručně u B: cenu taky určují lidé
     await w.wnm.locator('input[type=checkbox]').click();
     await w.otevri();
@@ -7473,9 +7486,11 @@ await blok050('WM detail', async () => {
   };
   await otevri('Chalupa U Javoru');
   const t1 = txt(await radek.innerText().catch(() => ''));
-  over('WM24', t1 === 'Weby na míru: 2 návrhy, čeká na stavbu · Animovaná scéna, Velké fotky Změnit typy', 'detail: řádek se stavem objednávky a typy, jdou změnit', t1);
-  await snimek(page, 'wm-detail-1280');
   const prepWnm = drawer.locator('.web-na-miru-prepinac');
+  const p1 = txt(await prepWnm.innerText().catch(() => ''));
+  over('WM24', t1 === 'Weby na míru: 2 návrhy, čeká na stavbu · Animovaná scéna, Velké fotky Změnit typy' && p1.includes('objednané weby na míru (čeká na stavbu)')
+    && !p1.includes('čeká na zadání od klienta'), 'detail: řádek se stavem objednávky a typy, jdou změnit; Web na míru říká totéž', `${t1} | ${p1}`);
+  await snimek(page, 'wm-detail-1280');
   const wnmPred = await prepWnm.getAttribute('data-web-na-miru');
   await radek.getByRole('button', { name: 'Změnit typy' }).click(KRATKE);
   const box = (nazev) => radek.locator('.weby-typ label', { hasText: nazev }).locator('input');
@@ -7494,8 +7509,10 @@ await blok050('WM detail', async () => {
   await radek.getByRole('button', { name: 'Uložit typy' }).click(KRATKE);
   await klid(page, 500);
   const t3 = txt(await radek.innerText());
+  const p3 = txt(await prepWnm.innerText());
   over('WM27', /^Weby na míru: 2 návrhy, staví se · 3D model, Animovaná scéna/.test(t3) && /Weby už se staví, typ teď změnit nejde/.test(t3)
-    && (await radek.getByRole('button').count()) === 0 && JSON.stringify((await wmObjednavka(page, 121)).typy) === '[1,2]', 'po začátku stavby typy změnit nejde', t3);
+    && (await radek.getByRole('button').count()) === 0 && JSON.stringify((await wmObjednavka(page, 121)).typy) === '[1,2]'
+    && p3.includes('objednané weby na míru (staví se)'), 'po začátku stavby typy změnit nejde a Web na míru říká, že se staví', `${t3} | ${p3}`);
   await page.evaluate(() => globalThis.__volackaDemoTest.objednavkaWebu(121, 'ceka'));
   await otevri('Chalupa U Javoru');
   await drawer.locator('.field', { hasText: 'Známka zájmu' }).locator('select').selectOption('B');
@@ -7542,6 +7559,101 @@ await blok050('WM detail', async () => {
     'zrušení Web na míru v detailu objednávku ukončí a řádek zmizí', JSON.stringify([await mr.count(), await mp.getAttribute('data-web-na-miru')]));
   await m.ctx.close();
 });
+
+for (const [sirka, vyska] of [[375, 812], [1280, 900]]) {
+  await blok050(`WM okno po hovoru ${sirka}`, async () => {
+    // hvězda až v okně „Zavolal/a jsem“ (telefon ze seznamu, počítač z detailu): volající ví, co objedná, dřív, než hovor zapíše
+    const { ctx, page } = await novaStranka('honza', { sirka, vyska, ls: WM_ZAPNUTO });
+    const okno = page.locator('.dovolani-okno');
+    const hvezda = okno.locator('.dovolani-hvezda input');
+    const veta = okno.locator('.dovolani-weby');
+    const vysledek = (nazev) => okno.locator('.dovolani-volby').getByRole('radio', { name: nazev, exact: true }).click(KRATKE);
+    const otevri = async (jmeno) => {
+      await jdi(page, '#/', 200);
+      await jdi(page, '#/moji', 700);
+      const radek = page.locator('table.kontakty tbody tr', { hasText: jmeno }).first();
+      if (sirka > 700) await radek.click(KRATKE);
+      await (sirka > 700 ? page.locator('.drawer') : radek).locator('button.zavolal-btn').first().click(KRATKE);
+      await okno.waitFor(KRATKE);
+      await klid(page, 400);
+    };
+    const zapis = async () => {
+      await vysledek('Nedovolal/a jsem se');
+      await okno.getByRole('button', { name: 'Zapsat hovor' }).click(KRATKE);
+      await klid(page, 700);
+      return (await volani(page)).filter((v) => v.fn === 'zapisHovor').pop();
+    };
+    // zaškrtne hvězdu, když je u spodního okraje posouvaného okna (bez posunutí od Playwrightu); vrátí, jestli je věta pod ní vidět celá
+    const hvezdaUOkraje = async () => {
+      const posunPred = await page.evaluate(() => {
+        const telo = document.querySelector('.dovolani-okno .modal-body');
+        const h = telo.querySelector('.dovolani-hvezda');
+        telo.scrollTop += h.getBoundingClientRect().bottom - telo.getBoundingClientRect().bottom;
+        const posun = telo.scrollTop;
+        h.querySelector('input').click();
+        return posun;
+      });
+      await page.waitForTimeout(150);
+      return page.evaluate((pred) => {
+        const telo = document.querySelector('.dovolani-okno .modal-body');
+        const p = telo.querySelector('.dovolani-weby');
+        const [a, b] = [p?.getBoundingClientRect(), telo.getBoundingClientRect()];
+        return { cela: !!a && a.top >= b.top - 1 && a.bottom <= b.bottom + 1, posunulo: telo.scrollTop > pred, podHvezdou: p?.previousElementSibling?.className === 'dovolani-hvezda' };
+      }, posunPred);
+    };
+    // klient A s čekající objednávkou dvou webů
+    await otevri('Chalupa U Javoru');
+    const pred = await veta.count();
+    const v = await hvezdaUOkraje();
+    over(`WM37 ${sirka}`, pred === 0 && txt(await veta.innerText().catch(() => '')) === WM_VETA(4) && v.podHvezdou && v.cela && (await wmSirka(page)) <= sirka,
+      'A s objednávkou dvou webů: hned pod hvězdou věta o čtyřech', JSON.stringify([pred, v]));
+    await snimek(page, `wm-okno-hvezda-${sirka}`);
+    await vysledek('Nechce web');
+    const poOdmitnuti = await veta.count();
+    await vysledek('Mluvili jsme – co klient chce');
+    const zpet = await veta.count();
+    await hvezda.uncheck();
+    over(`WM38 ${sirka}`, poOdmitnuti === 0 && zpet === 1 && (await veta.count()) === 0, 'po odmítnutí a bez hvězdy věta není', JSON.stringify([poOdmitnuti, zpet]));
+    await hvezda.check();
+    const z1 = await zapis();
+    const o1 = await wmObjednavka(page, 121);
+    over(`WM39 ${sirka}`, z1?.ok === true && JSON.stringify(z1.args) === '[121,"nedovolano",null,true]' && o1?.pocet === 4 && o1.stav === 'ceka',
+      'zapsaná hvězda objednávku zvýšila na čtyři', JSON.stringify([z1?.args, o1]));
+    if (sirka < 700) {
+      // klient B s novým zájmem na malém telefonu (iPhone SE v Safari), kde se okno posouvá: hvězda objednávku založí, Web na míru
+      // zaškrtnutý v okně znamená, že web staví Albert
+      await page.setViewportSize({ width: 375, height: 553 });
+      await otevri('Srub Nad Potokem');
+      const bezObjednavky = await wmObjednavka(page, 124);
+      const m = await hvezdaUOkraje();
+      await snimek(page, 'wm-okno-hvezda-375x553');
+      over('WM37b', m.cela && m.posunulo && m.podHvezdou, 'malý telefon, hvězda u spodního okraje: okno se posune, ať je věta vidět celá', JSON.stringify(m));
+      const kroky = [await veta.count()];
+      const wnm = okno.locator('.web-na-miru-prepinac');
+      await wnm.locator('input[type=checkbox]').click(KRATKE);
+      kroky.push(await veta.count());
+      await wnm.locator('input[type=checkbox]').click(KRATKE);
+      await wnm.getByRole('button', { name: 'Zrušit Web na míru' }).click(KRATKE);
+      kroky.push(await veta.count());
+      await zapis();
+      const o2 = await wmObjednavka(page, 124);
+      over('WM40', bezObjednavky === null && kroky.join() === '1,0,1' && o2?.pocet === 4 && o2.stav === 'ceka',
+        'B s novým zájmem: věta je, s Webem na míru z okna ne, a zapsaná hvězda objednala čtyři weby', JSON.stringify([kroky, o2]));
+      await page.setViewportSize({ width: sirka, height: vyska });
+      // starší klient A s návrhem weby nedostane; klient, který hvězdu už má, taky nic nového
+      await otevri('Chata Na Stráni');
+      await hvezda.check();
+      const starsi = await veta.count();
+      await okno.getByRole('button', { name: 'Zpět' }).click(KRATKE);
+      await otevri('Roubenka Pod Kopcem');
+      const uzMa = await hvezda.isChecked();
+      await hvezda.uncheck();
+      await hvezda.check();
+      over('WM41', starsi === 0 && uzMa && (await veta.count()) === 0, 'klient, kterému hvězda nic neobjedná, a klient s dřívější hvězdou: žádná věta', JSON.stringify([starsi, uzMa]));
+    }
+    await ctx.close();
+  });
+}
 
 await blok050('WM Ke schválení', async () => {
   for (const [sirka, vyska] of [[375, 812], [1280, 900]]) {

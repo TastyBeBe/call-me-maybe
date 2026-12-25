@@ -55,7 +55,9 @@ import {
   useOkno,
 } from '../ui';
 import { zobrazenyStav } from '../zobrazeni';
+import { VetaPodHvezdou } from './NavrhyNaMiru';
 import { WebNaMiruPrepinac, ulozWebNaMiru } from './WebNaMiru';
+import type { KlientProHvezdu } from '../navrhyNaMiru';
 import type { WnmVolba } from '../superKlient';
 
 /** Nejvýš znaků poznámky dovolání (jako poznámka z hovoru v resolve_call, 2 000). */
@@ -281,7 +283,7 @@ export default function DovolaniOkno({
   onZavrit,
   onHotovo,
 }: {
-  kontakt: Pick<Kontakt, 'id' | 'name' | 'firma' | 'status' | 'first_proposal_at' | 'live_url' | 'last_caller' | 'segment'>;
+  kontakt: Pick<Kontakt, 'id' | 'name' | 'firma' | 'status' | 'first_proposal_at' | 'live_url' | 'last_caller' | 'segment'> & KlientProHvezdu;
   /** otevřené označení (kategorie); null = klient bez označení (migrace 062): neutrální věta nahoře a věty bez „Označení“ */
   kategorie: OznaceniKategorie | null;
   lhutaDo: string | null;
@@ -307,6 +309,7 @@ export default function DovolaniOkno({
   const [volbaDuvodu, setVolbaDuvodu] = useState<VolbaDuvodu>(PRAZDNA_VOLBA);
   // Web na míru (oprava 28. 11. 2026, nález 1d): volba se podrží a pošle až po zapsaném hovoru (server pak čte stav po hovoru)
   const [wnm, setWnm] = useState<WnmVolba | null>(null);
+  const [oznacen, setOznacen] = useState(false);   // Web na míru uložený před tímhle hovorem (načte ho přepínač dole)
   const ptatSeNaDuvod = vysledek === 'nechce' && chceDuvod(kontakt);
   const chybiDuvod = ptatSeNaDuvod && duvodChybi(volbaDuvodu) !== null;
   const okno = useRef<HTMLDivElement>(null);
@@ -492,9 +495,17 @@ export default function DovolaniOkno({
               <HvezdaIcon size={16} plna={hvezda} /> Velký zájem (hvězda)
             </label>
           )}
+          {/* migrace 119: kolik webů hvězda objedná; po odmítnutí ani s volbou Web na míru z tohohle okna žádné */}
+          {smiHvezdu && !maHvezdu && (
+            <VetaPodHvezdou
+              kontakt={kontakt}
+              dava={hvezda && !wnm && !(vysledek && ODMITNUTI_DOVOLANI.includes(vysledek))}
+              oznacen={oznacen}
+            />
+          )}
           {/* Web na míru (migrace 086, Albert 27. 11. 2026): Volající ho zapne i během hovoru; ⚠ od 28. 11. 2026 se volba
               uloží až po zapsání hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
-          <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
+          <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} onNacteno={(d) => setOznacen(!!d.oznacen)} />
         </div>
         {/* mimo posouvané tělo okna: chyba serveru i tlačítka jsou vidět vždy */}
         <ErrorBox>{chyba}</ErrorBox>

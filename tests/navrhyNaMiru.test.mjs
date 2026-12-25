@@ -136,6 +136,26 @@ over('n7', N.schvalovaniText({ rating: 'A', hvezda_at: null }) === 'Klient má z
   && /^Klient má hvězdu:/.test(N.schvalovaniText({ rating: 'B', hvezda_at: 'x' })) && /^Klient má známku A a hvězdu:/.test(N.schvalovaniText({ rating: 'A', hvezda_at: 'x' }))
   && N.schvalovaniText({ rating: 'B', hvezda_at: null }) === '', 'věta pro schvalovatele');
 
+// --- n8 hvězda až v okně „Zavolal/a jsem“: kdy klientovi objedná čtyři weby (okno zájem nezapisuje, rozhoduje uložený stav)
+const sZajmem = { ...novy, id: 9, status: 'zajem', rating: 'B', status_changed_at: '2026-12-24T14:14:00+00:00' };
+const ceka2 = { stav: 'ceka', pocet: 2, zdroj: 'znamka_a' };
+const klientA = { ...sZajmem, rating: 'A' };
+over('n8a', N.hvezdaObjedna(sZajmem, null, false) && N.hvezdaObjedna({ ...sZajmem, rating: 'C' }, null, false), 'B a C se zájmem od začátku pravidla: nová objednávka');
+over('n8b', ['2026-12-24T14:13:59+00:00', '2026-11-01T10:00:00Z', null, undefined].every((d) => !N.hvezdaObjedna({ ...sZajmem, status_changed_at: d }, null, false)),
+  'zájem starší než pravidlo nebo bez data: nic');
+over('n8c', !N.hvezdaObjedna(sZajmem, null, false, '2026-12-28T00:00:00Z') && N.hvezdaObjedna({ ...sZajmem, status_changed_at: '2026-12-01T10:00:00Z' }, null, false, '2026-11-30T00:00:00Z'),
+  'začátek pravidla ze serveru má přednost');
+over('n8d', ['zajem', 'eskalace', 'pozdeji'].every((status) => N.hvezdaObjedna({ ...klientA, status, status_changed_at: null }, ceka2, true)),
+  'čekající objednávka dvou webů se zvýší (klient je kvůli ní označený Web na míru)');
+over('n8e', ['stavi_se', 'ke_schvaleni', 'vraceno', 'schvaleno'].every((stav) => !N.hvezdaObjedna(klientA, { ...ceka2, stav }, true))
+  && !N.hvezdaObjedna(klientA, { ...ceka2, pocet: 4, zdroj: 'hvezda' }, true) && !N.hvezdaObjedna(klientA, { ...ceka2, zdroj: 'pokyn' }, true),
+  'rozdělané weby, čtyři objednané i ruční objednávku hvězda nemění');
+over('n8f', !N.hvezdaObjedna(klientA, null, false), 'klient A bez objednávky má překážku: nic');
+over('n8g', ['navrh_odeslan', 'pozdeji', 'eskalace', 'nedovolano', 'odmitnuto'].every((status) => !N.hvezdaObjedna({ ...sZajmem, status }, null, false)), 'bez objednávky jen klient ve stavu Zájem');
+over('n8h', !N.hvezdaObjedna(sZajmem, null, true) && !N.hvezdaObjedna({ ...sZajmem, first_proposal_at: '2026-12-25' }, null, false)
+  && !N.hvezdaObjedna({ ...sZajmem, live_url: 'https://x.example' }, null, false) && !N.hvezdaObjedna({ ...sZajmem, lovable_project_id: 'x' }, null, false),
+  'označený klient, klient s návrhem nebo s náhledem: nic, jako ve formuláři');
+
 // --- m demo mock (tokeny demo-<id>-test: 1 Albert, 2 Petra, 3 Honza, 4 Mikuláš)
 const P = 'demo-2-test', H = 'demo-3-test', M = 'demo-4-test';
 const objednavka = (kid) => hacek.stav().objednavkyWebu.filter((o) => o.kontakt_id === kid).pop() ?? null;
@@ -214,6 +234,30 @@ r = await mockApi.webyNaMiruStav(H, 121);
 over('m8a', stejne(r.objednavka?.typy, [2, 4]) && r.objednavka.ceka_na === null, 'ukázka: klient A s vybranými typy', JSON.stringify(r));
 const ks = await mockApi.keSchvaleni(M);
 over('m8b', [122, 123].every((id) => ks.navrhy.some((n) => n.kontakt.id === id && n.schvalovatel === 'Mikuláš')), 'ukázka: e-maily klienta s hvězdou a klienta A čekají na Mikuláše');
+const faze = async (token, kid) => { const d = await mockApi.superKlientDetail(token, kid); return [d.faze, d.faze_text]; };
+const texty = [];
+for (const s of ['stavi_se', 'ke_schvaleni', 'vraceno', 'ceka']) {
+  hacek.objednavkaWebu(121, s);
+  texty.push(await faze(H, 121));
+}
+over('m8c', stejne(texty, ['staví se', 'hotové, čeká na schválení', 'vrácené, upraví se podle připomínek', 'čeká na stavbu']
+  .map((s) => ['ceka_na_zadani', `objednané weby na míru (${s})`])), 'Web na míru v detailu: s otevřenou objednávkou říká, jak daleko je', JSON.stringify(texty));
+/** Hvězda v okně „Zavolal/a jsem“: [ukázala by appka větu o čtyřech webech, má je klient po zápisu opravdu objednané] */
+async function hvezdaVOkne(token, kid) {
+  const radek = (await mockApi.myKontakty(token, 500)).rows.find((x) => x.id === kid);
+  const slib = N.hvezdaObjedna(radek, (await mockApi.webyNaMiruStav(token, kid)).objednavka ?? null,
+    !!(await mockApi.superKlientDetail(token, kid)).oznacen, (await mockApi.webyNaMiruTypy(token)).plati_od);
+  await mockApi.zapisHovor(token, kid, 'nedovolano', null, true);
+  const o = objednavka(kid);
+  return [slib, o?.stav === 'ceka' && o.pocet === 4];
+}
+over('m9a', stejne(await hvezdaVOkne(H, 121), [true, true]), 'okno: čekající objednávka dvou webů se zvýší na čtyři a věta to řekne');
+over('m9b', objednavka(124) === null && stejne(await hvezdaVOkne(H, 124), [true, true]), 'okno: klientovi B s novým zájmem hvězda weby objedná a věta to řekne');
+over('m9c', stejne(await hvezdaVOkne(H, 123), [false, false]), 'okno: starší klient A s návrhem nedostane nic a věta není');
+over('m9d', stejne(await hvezdaVOkne(P, b), [false, false]), 'okno: klient B se zájmem starším než pravidlo nedostane nic a věta není');
+await mockApi.superKlientNastav(P, b, true, true);
+over('m8d', stejne([await faze(P, b), await faze(H, 122)], [['ceka_na_zadani', 'čeká na zadání od klienta'], ['prvni_verze', 'první verze webu na míru hotová, úpravy dělá automatizace']]),
+  'Web na míru bez otevřené objednávky: text jako dřív');
 
 // --- s co posílá supabase.ts a server bez migrace 119
 odpoved = { status: 200, telo: JSON.stringify({ zapnuto: true, typy: [TYP], veta_a: 'Věta' }) };

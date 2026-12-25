@@ -184,7 +184,7 @@ const hook = appSrc.slice(appSrc.indexOf('function useKeSchvaleniPocet'), appSrc
 over('s4h', /keSchvaleniPocet\(token\)/.test(hook) && !/keSchvaleni\(token\)/.test(hook) && /visibilityState === 'hidden'/.test(hook)
   && /visibilitychange/.test(hook), 'pilulka bere jen počet a jen když je stránka vidět');
 const dov = cti('src/components/DovolaniOkno.tsx');
-over('s4i', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} \/>/.test(dov)
+over('s4i', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} onNacteno=/.test(dov)
   && dov.indexOf('ulozWebNaMiru(') > dov.indexOf('getApi().zapisHovor('), 'okno po hovoru: Web na míru až po zapsaném hovoru');
 const call = cti('src/pages/CallPage.tsx');
 over('s4j', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} onNacteno=/.test(call)

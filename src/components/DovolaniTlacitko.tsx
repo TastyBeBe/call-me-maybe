@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import type { Kontakt } from '../api';
 import { AlarmIcon } from '../icons';
+import type { KlientProHvezdu } from '../navrhyNaMiru';
 import { dovolatSmi } from '../ui';
 import DovolaniOkno, { type DovolaniZapsano } from './DovolaniOkno';
 
@@ -23,6 +24,7 @@ export type DovolaniKontakt = Pick<
   Kontakt,
   'id' | 'name' | 'firma' | 'status' | 'skryto' | 'smi_upravit' | 'first_proposal_at' | 'live_url' | 'last_caller' | 'segment'
 > &
+  KlientProHvezdu &
   Partial<Pick<Kontakt, 'ozn_kategorie' | 'ozn_lhuta_do' | 'ozn_pokusy' | 'hvezda_at' | 'flag_note'>>;
 
 /** Název tlačítka (i aria-label a title, když je na telefonu jen ikona). */

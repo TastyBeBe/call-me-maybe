@@ -7093,6 +7093,12 @@ table.kontakty.kompakt .mlceni-bunka > * {
   font-weight: 600;
 }
 
+/* okno „Zavolal/a jsem“ (migrace 119): pod hvězdou, kolik webů na míru klient kvůli ní dostane */
+.dovolani-weby {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
 /* Weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. 12. 2026): výběr typů ve formuláři „Mají zájem“ a v detailu
    klienta. Zaškrtávátka jako u hvězdy; řádek i odkaz na ukázku mají aspoň 44 px, ať se na telefonu trefí prst. */
 .weby-na-miru {

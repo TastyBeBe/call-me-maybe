@@ -4,12 +4,13 @@
  * v src/navrhyNaMiru.ts; objednávku zakládá, mění a ruší server.
  */
 import { useEffect, useRef, useState } from 'react';
-import { getApi, type Kontakt, type ObjednavkaWebu, type WebyNaMiruNabidka } from '../api';
+import { getApi, type Kontakt, type ObjednavkaWebu, type WebyNaMiruNabidka, type WebyNaMiruStav } from '../api';
 import { audio } from '../audio';
 import { useSession } from '../auth';
 import { CheckIcon } from '../icons';
 import {
-  TYPU_NEJVYS, UKAZKA, VYBERTE_ZA_ME, VYPNUTO, WEBY_NA_MIRU, objednavkaText, pocitadlo, prepniTyp, vetaPoUlozeni, type PocetNavrhu,
+  TYPU_NEJVYS, UKAZKA, VYBERTE_ZA_ME, VYPNUTO, WEBY_NA_MIRU, hvezdaObjedna, objednavkaText, pocitadlo, prepniTyp, vetaPoUlozeni,
+  type KlientProHvezdu, type PocetNavrhu,
 } from '../navrhyNaMiru';
 import { ErrorBox, errMsg, kontaktJmeno } from '../ui';
 import { obnovOdznaky } from './WebNaMiru';
@@ -96,6 +97,35 @@ export function TypyWebu({ nabidka, ctyri = false, typy = [], onZmena, disabled 
       })}
     </div>
   );
+}
+
+/**
+ * Okno „Zavolal/a jsem“, pod hvězdou: věta z formuláře „Mají zájem“, když právě dávaná hvězda klientovi čtyři weby objedná nebo dva na
+ * čtyři zvýší (stavba stojí asi 15 hodin, ať to volající ví dřív, než hovor zapíše). `dava` = hvězda je zaškrtnutá teď a nic jiného
+ * v okně objednávku nezruší. Klient, který weby nedostane, vypnutý přepínač i nenačtený stav = nic.
+ */
+export function VetaPodHvezdou({ kontakt, dava, oznacen }: { kontakt: KlientProHvezdu; dava: boolean; oznacen: boolean }) {
+  const session = useSession();
+  const nabidka = useNabidkaWebu();
+  const [stav, setStav] = useState<WebyNaMiruStav | null>(null);
+  useEffect(() => {
+    if (!nabidka.zapnuto) return;
+    let zivy = true;
+    getApi().webyNaMiruStav(session.token, kontakt.id)
+      .then((r) => { if (zivy) setStav(r); })
+      .catch(() => undefined);
+    return () => { zivy = false; };
+  }, [session.token, kontakt.id, nabidka.zapnuto]);
+  const veta = dava && stav?.viditelne && hvezdaObjedna(kontakt, stav.objednavka ?? null, oznacen, nabidka.plati_od) ? nabidka.veta_hvezda : '';
+  const odstavec = useRef<HTMLParagraphElement>(null);
+  const videna = useRef(false);
+  useEffect(() => {
+    // tělo okna se posouvá: věta pod hvězdou u spodního okraje by zůstala schovaná; podruhé už okno neposkočí
+    if (!veta || videna.current) return;
+    videna.current = true;
+    odstavec.current?.scrollIntoView({ block: 'nearest' });
+  }, [veta]);
+  return veta ? <p ref={odstavec} className="dovolani-weby">{veta}</p> : null;
 }
 
 /**

@@ -909,6 +909,8 @@ export interface WebyNaMiruNabidka {
   typy_max?: number;
   veta_a?: string;
   veta_hvezda?: string;
+  /** začátek pravidla: starší zájem objednávku sám nezaloží; server ho zatím neposílá (PRAVIDLO_OD v navrhyNaMiru.ts) */
+  plati_od?: string;
 }
 export type StavWebuNaMiru = 'ceka' | 'stavi_se' | 'ke_schvaleni' | 'vraceno' | 'schvaleno';
 /**

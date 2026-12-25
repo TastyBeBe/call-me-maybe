@@ -57,8 +57,36 @@ export function pocetNavrhu(rating: string | null | undefined, hvezda: boolean, 
  * ze šablony, nebo ho člověk označil Web na míru a web staví Albert. Formulář u něj zůstane jako dřív, ať volající neslíbí weby, které
  * klient nedostane. Ostatní překážky (kolega z ateliéru, stejný e-mail) zná jen server a řekne je po uložení hovoru.
  */
-export function objednavkaNevznikne(k: Kontakt, oznacen: boolean): boolean {
+export function objednavkaNevznikne(
+  k: Pick<Kontakt, 'first_proposal_at' | 'live_url' | 'segment' | 'lovable_project_id'>,
+  oznacen: boolean
+): boolean {
   return oznacen || !!k.first_proposal_at || jeText(k.live_url) || (segmentOf(k) === 'chata' && !!k.lovable_project_id);
+}
+
+/** Začátek pravidla (navrhy_na_miru_pravidlo.plati_od v migraci 119), dokud ho server v nabídce neposílá. */
+export const PRAVIDLO_OD = '2026-12-24T15:14:00+01:00';
+
+/** Co o klientovi potřebuje hvezdaObjedna (okno „Zavolal/a jsem“ dostává řádek seznamu, detailu nebo kalendáře). */
+export type KlientProHvezdu = Pick<
+  Kontakt,
+  'id' | 'status' | 'rating' | 'status_changed_at' | 'first_proposal_at' | 'live_url' | 'segment' | 'lovable_project_id'
+>;
+
+/**
+ * Objedná klientovi čtyři weby hvězda, kterou volající dává až v okně „Zavolal/a jsem“? Okno na rozdíl od formuláře „Mají zájem“ zájem
+ * nezapisuje, takže rozhoduje, co už je uložené (navrhy_na_miru_srovnej_kontakt): čekající objednávku dvou webů hvězda zvýší, novou
+ * založí jen klientovi se zájmem od začátku pravidla, u kterého nic nebrání. Klient A bez objednávky nějakou překážku má, jinak by ji měl.
+ */
+export function hvezdaObjedna(
+  k: KlientProHvezdu,
+  objednavka: Pick<ObjednavkaWebu, 'stav' | 'pocet' | 'zdroj'> | null,
+  oznacen: boolean,
+  platiOd: string = PRAVIDLO_OD
+): boolean {
+  if (objednavka) return objednavka.stav === 'ceka' && objednavka.pocet === 2 && objednavka.zdroj !== 'pokyn';
+  return k.status === 'zajem' && k.rating !== 'A' && !objednavkaNevznikne(k, oznacen)
+    && Date.parse(k.status_changed_at ?? '') >= Date.parse(platiOd);
 }
 
 /** Klik na typ: zaškrtnutý odebere, nezaškrtnutý přidá, dokud jich není nejvýš `nejvys`. */

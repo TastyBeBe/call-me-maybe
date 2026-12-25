@@ -1743,6 +1743,9 @@ there's still like the old mark of whose client it initially was.“
   a „Jednoduchá šablona“ u nich nejsou a neposílají se. B a C beze změny. Typy, věty a ukázky posílá server (`weby_na_miru_typy`).
 - **Po uloženém hovoru** `nastav_typy_webu`; objednávku zakládá server spolu se zájmem nebo hvězdou. Chyba hovor nevrací: volající
   dostane větu nad další kartou a typy nastaví v detailu. Věta přijde i tehdy, když server objednal něco jiného, než formulář ukázal.
+- **Okno „Zavolal/a jsem“** (`VetaPodHvezdou`, pravidlo `hvezdaObjedna`): když právě dávaná hvězda čtyři weby objedná nebo dva na čtyři
+  zvýší, je hned pod ní stejná věta jako ve formuláři. Okno zájem nezapisuje, proto rozhoduje uložený stav, čekající objednávka
+  a jestli zájem není starší než pravidlo (`PRAVIDLO_OD`, stejné jako `plati_od` v migraci 119; pošle-li ho server, platí jeho).
 - **Detail klienta:** řádek se stavem objednávky a typy (`weby_na_miru_stav`); než stavba začne, jdou typy změnit. **Ke schválení:** věta,
   že klient má známku A nebo hvězdu, takže každý e-mail potřebuje schválení (migrace 118).
 - **Přepínač je na serveru.** Vypnutý, nebo server bez migrace 119 = appka jako dřív, i s dosavadním popiskem známek. Stejně tak
@@ -1750,7 +1753,7 @@ there's still like the old mark of whose client it initially was.“
 - **Ceny na přepínači nezávisí:** u známky A, hvězdy (i od automatizace) a Webu na míru formulář cenu nenapovídá a řekne, že se
   automatizace zeptá Alberta, Mikuláše nebo Pavla. NAHRAZUJE u těchto klientů „např. 4900“ a „Běžně u oborů: web …“.
 - **Demo:** přepínač je vypnutý; `localStorage.volacka_demo_weby_na_miru = 'zapnuto'` ho zapne i s Honzovými klienty 121 (A, čeká na
-  stavbu), 122 (hvězda, schválené návrhy) a 123 (starší klient A bez objednávky). Test `tests/navrhyNaMiru.test.mjs`, e2e blok WM.
+  stavbu), 122 (hvězda, schválené návrhy), 123 (starší klient A bez objednávky) a 124 (B s novým zájmem). Test `tests/navrhyNaMiru.test.mjs`, e2e blok WM.
 - **Pořadí nasazení:** na migraci 119 nezávisí (bez ní appka nic nového neukáže), pravidlo o cenách platí hned.
 
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
