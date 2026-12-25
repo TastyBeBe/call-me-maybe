@@ -99,6 +99,7 @@ import type {
   ChatThreadInfo,
   CilVstup,
   DruhSignalu,
+  DulezitaZpravaOdpoved,
   DuvodOdmitnutiKod,
   FazeOdmitnuti,
   FiltryMlceni,
@@ -2158,6 +2159,46 @@ function demoWebyZUloziste(): void {
   } catch {
     // úložiště není k dispozici: přepínač zůstane vypnutý
   }
+}
+
+/* ---- důležitá zpráva (migrace 121, Albert 25. 12. 2026) ----
+   Zrcadlí db/migration_121_dulezite_zpravy.sql. DEMO ve výchozím stavu žádnou zprávu nemá: localStorage volacka_demo_dulezita_zprava
+   = 1 nebo 2 zveřejní první jednu nebo dvě ukázkové, háček e2e dulezitaZprava další. Potvrzení drží localStorage (na serveru
+   tabulka dulezite_zpravy_precteno), ať přežijí znovunačtení ukázky. */
+interface MockDulezitaZprava {
+  id: number;
+  text: string;
+  komu: 'volajici' | 'vsichni';
+}
+const DULEZITE_ZPRAVY_UKAZKA: MockDulezitaZprava[] = [
+  { id: 1, komu: 'vsichni', text: [
+    'Ahoj, ve formuláři „Mají zájem“ je novinka.',
+    'Klient se známkou A dostane 2 návrhy webu na míru, klient s hvězdou 4. U áčka můžeš vybrat nejvýš dva typy webu (každý má ukázku), nebo nech „Vyberte za mě“.',
+    'Áčko proto dávej jen těm úplně nejlepším, běžný zájem je B.',
+    'Návrhy budou obvykle do týdne, neslibuj je na zítra. Nedohodnutou cenu nech prázdnou.',
+  ].join('\n') },
+  { id: 2, komu: 'volajici', text: 'Druhá ukázková zpráva, jen pro volající.' },
+];
+const LS_DULEZITE = 'volacka_demo_dulezita_zprava';
+const LS_DULEZITE_PRECTENO = 'volacka_demo_dulezita_zprava_precteno';
+const demoUloziste = (klic: string): string | null => {
+  try {
+    return localStorage.getItem(klic);
+  } catch {
+    return null;
+  }
+};
+const dulezitePribylo: MockDulezitaZprava[] = [];
+/** potvrzení „id zprávy:id člověka“ */
+const potvrzeniZprav = (): string[] => (demoUloziste(LS_DULEZITE_PRECTENO) ?? '').split(',').filter(Boolean);
+function neprecteneZpravy(me: MockUser): MockDulezitaZprava[] {
+  const ma = new Set(potvrzeniZprav());
+  return [...DULEZITE_ZPRAVY_UKAZKA.slice(0, Number(demoUloziste(LS_DULEZITE)) || 0), ...dulezitePribylo]
+    .filter((z) => (z.komu === 'vsichni' || me.role === 'admin') && !ma.has(`${z.id}:${me.id}`));
+}
+function dulezitaZpravaVen(me: MockUser): DulezitaZpravaOdpoved {
+  const [z, ...dalsi] = neprecteneZpravy(me);
+  return { zprava: z ? { id: z.id, nadpis: 'Důležitá zpráva', text: z.text } : null, zbyva: dalsi.length };
 }
 
 /**
@@ -9123,6 +9164,21 @@ const mockApiZaklad: Api = {
     };
   },
 
+  async dulezitaZpravaMoje(token: string): Promise<DulezitaZpravaOdpoved> {
+    await delay();
+    return dulezitaZpravaVen(auth(token));
+  },
+
+  async dulezitaZpravaPrecteno(token: string, zpravaId: number): Promise<DulezitaZpravaOdpoved> {
+    await delay();
+    const me = auth(token);
+    // cizí, zrušená nebo už potvrzená zpráva: nic se nezapíše a nic se neřekne
+    if (neprecteneZpravy(me).some((z) => z.id === zpravaId)) {
+      localStorage.setItem(LS_DULEZITE_PRECTENO, [...potvrzeniZprav(), `${zpravaId}:${me.id}`].join(','));
+    }
+    return dulezitaZpravaVen(me);
+  },
+
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {
     await delay(80);
     const me = authAdmin(token);
@@ -10612,6 +10668,8 @@ interface DemoTestHacek {
   webyNaMiru?: (zapnuto: boolean, ukazka?: boolean) => void;
   /** migrace 119: posune otevřenou objednávku klienta (stavba ji vzala, návrhy jsou hotové); false = klient objednávku nemá */
   objednavkaWebu?: (kid: number, stav: StavWebuNaMiru, startUrl?: string | null) => boolean;
+  /** migrace 121: zveřejní důležitou zprávu, jako by ji zveřejnila živá session (e2e blok DZ); zmizí se znovunačtením stránky */
+  dulezitaZprava?: (text: string, komu?: 'volajici' | 'vsichni') => number;
   /**
    * Migrace 104 (schvalování týmu): super adminovi `userId` zapne nebo vypne přepínač jako kontrola_tym_zapni/vypni živé session
    * (DEMO: jen klíč schvaluje_tym pro appku); false = člověk není super admin
@@ -10686,6 +10744,11 @@ function sDemoTestem(api: Api): Api {
     const o = otevrenaObjednavka(kid);
     if (o) Object.assign(o, { stav, start_url: startUrl });
     return !!o;
+  };
+  hacek.dulezitaZprava = (text: string, komu: 'volajici' | 'vsichni' = 'vsichni') => {
+    const id = 101 + dulezitePribylo.length;
+    dulezitePribylo.push({ id, komu, text });
+    return id;
   };
   hacek.schvalujeTym = (userId: number, zapnuto: boolean) => {
     const u = users.find((x) => x.id === userId);

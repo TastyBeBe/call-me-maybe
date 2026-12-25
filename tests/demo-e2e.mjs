@@ -65,6 +65,9 @@
 // Migrace 119 (weby na míru pro klienty A a s hvězdou, Albert 24. a 25. 12. 2026): blok WM (formulář „Mají zájem“ u B, C, A s dvěma
 // typy, A s „Vyberte za mě“ a s hvězdou při 375 a 1280 px, pořadí zápisů po hovoru, neuložené typy, vypnutý přepínač a server bez 119,
 // ceny bez nápovědy, objednávka v detailu a věta v Ke schválení, snímky wm-* do E2E_SNIMKY).
+// Migrace 121 (Albert 25. 12. 2026: „they need to like hit OK that they read it, and then the message disappears“): blok DZ (důležitá
+// zpráva hned po přihlášení a na kterékoli stránce při 390 a 1440 px, zavře ji jen OK, dvě po sobě, po znovunačtení se nevrátí, server
+// mlčí, otevřený formulář hovoru, dotaz nejvýš jednou za 10 minut, dlouhý text, snímky dz-* do E2E_SNIMKY). Ostatní bloky žádnou nemají.
 
 import { POSUN_MS, hodinyProStranku } from './hodiny.mjs';
 import { spawnSync } from 'node:child_process';
@@ -7672,6 +7675,217 @@ await blok050('WM Ke schválení', async () => {
   const { ctx, page } = await novaStranka('mikulas');
   await jdi(page, '#/ke-schvaleni?bezni=1&moje=0', 900);
   over('WM34', (await page.locator('.ke-schvaleni-karta').count()) >= 1 && (await page.locator('[data-schvaluje-znamka]').count()) === 0, 'vypnutý přepínač: žádná nová věta');
+  await ctx.close();
+});
+
+/* ============ DZ) důležitá zpráva po otevření appky (migrace 121, Albert 25. 12. 2026) ============ */
+// „when the caller from from now on loads the website for the first time, it will give them this message, and they need to like hit OK that
+// they read it, and then the message disappears“. Ukázkové zprávy zapíná ls volacka_demo_dulezita_zprava (v DEMO žádná není, takže všechny
+// ostatní bloky měří appku bez zprávy). Telefon 390 px i počítač 1440 px.
+const DZ_DVE = { volacka_demo_dulezita_zprava: '2' };
+const DZ_TEXT = 'Ahoj, ve formuláři „Mají zájem“ je novinka. Klient se známkou A dostane 2 návrhy webu na míru, klient s hvězdou 4. U áčka můžeš vybrat nejvýš dva typy webu (každý má ukázku), nebo nech „Vyberte za mě“. Áčko proto dávej jen těm úplně nejlepším, běžný zájem je B. Návrhy budou obvykle do týdne, neslibuj je na zítra. Nedohodnutou cenu nech prázdnou.';
+const dzOkno = (page) => page.locator('dialog.dulezita-zprava');
+const dzJe = async (page) => (await dzOkno(page).count()) === 1 && (await dzOkno(page).isVisible());
+const dzText = async (page) => txt(await dzOkno(page).locator('.dulezita-zprava-text').innerText());
+/** Stisk OK; appka ho hned po objevení zprávy schválně nebere (OCHRANA_MS). */
+const dzOk = async (page) => {
+  await page.waitForTimeout(700);
+  await dzOkno(page).getByRole('button', { name: 'OK, přečteno' }).click(KRATKE);
+  await klid(page, 250);
+};
+const dzDotazy = async (page) => (await volani(page)).filter((v) => v.fn === 'dulezitaZpravaMoje').length;
+const dzAdresa = (page) => page.evaluate(() => location.hash);
+/** Rozměry okna a tlačítka vůči obrazovce a co je za oknem. */
+const dzMira = (page) => page.evaluate(() => {
+  const d = document.querySelector('dialog.dulezita-zprava');
+  const r = d.getBoundingClientRect();
+  const b = d.querySelector('button').getBoundingClientRect();
+  const z = getComputedStyle(d, '::backdrop');
+  return {
+    nahore: Math.round(r.top), vlevo: Math.round(r.left), vpravo: Math.round(innerWidth - r.right), dole: Math.round(innerHeight - r.bottom),
+    vyskaTlacitka: Math.round(b.height), podTlacitkem: Math.round(innerHeight - b.bottom), nadTlacitkem: Math.round(b.top),
+    pismo: parseFloat(getComputedStyle(d.querySelector('p')).fontSize), sirkaStranky: document.documentElement.scrollWidth,
+    pozadi: getComputedStyle(d).backgroundColor, zavoj: z.backgroundColor, rozmazani: z.backdropFilter || 'none',
+    posouvaSe: d.scrollHeight > d.clientHeight, posunuto: Math.round(d.scrollTop), animace: d.getAnimations({ subtree: true }).length,
+  };
+});
+/** Další načtení stránky: server na dotaz odpoví až za `ms`, nebo vrátí chybu. */
+const dzServer = (ctx, ms, chyba = null) => ctx.addInitScript(({ zp, ch }) => {
+  globalThis.__volackaDemoTest.zpozdeni = (fn) => (fn === 'dulezitaZpravaMoje' ? zp : 0);
+  globalThis.__volackaDemoTest.selhani = (fn) => (fn === 'dulezitaZpravaMoje' ? ch : null);
+}, { zp: ms, ch: chyba });
+
+for (const [sirka, vyska] of [[390, 844], [1440, 900]]) {
+  await blok050(`DZ okno ${sirka}`, async () => {
+    const { ctx, page } = await novaStranka('petra', { sirka, vyska, ls: DZ_DVE });
+    await dzOkno(page).waitFor(KRATKE);
+    await page.waitForTimeout(450);
+    const popis = await dzOkno(page).evaluate((d) => ({
+      role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'),
+      nadpis: document.getElementById(d.getAttribute('aria-labelledby'))?.innerText.trim(),
+      text: document.getElementById(d.getAttribute('aria-describedby'))?.innerText.replace(/\s+/g, ' ').trim(),
+      odstavcu: d.querySelectorAll('p').length, tlacitka: [...d.querySelectorAll('button')].map((b) => b.innerText.trim()),
+    }));
+    over(`DZ1 ${sirka}`, popis.role === 'dialog' && popis.modal === 'true' && popis.nadpis === 'Důležitá zpráva' && popis.text === DZ_TEXT
+      && popis.odstavcu === 4 && popis.tlacitka.join() === 'OK, přečteno', 'hned po přihlášení okno se zprávou slovo od slova a jedním tlačítkem', JSON.stringify(popis));
+    const m = await dzMira(page);
+    over(`DZ2 ${sirka}`, m.nahore >= 8 && m.nahore <= 24 && m.vlevo >= 8 && m.vpravo >= 8 && m.dole >= 8 && m.podTlacitkem > 0 && m.vyskaTlacitka >= 44
+      && m.pismo >= 16 && m.sirkaStranky <= sirka, 'okno nahoře, celé na obrazovce, text aspoň 16 px, tlačítko aspoň 44 px', JSON.stringify(m));
+    over(`DZ3 ${sirka}`, m.zavoj === 'rgba(0, 0, 0, 0)' && m.rozmazani === 'none', 'stránka za oknem není ztmavená ani rozmazaná', JSON.stringify(m));
+    await snimek(page, `dz-domu-${sirka}-svetly`);
+
+    // stránka pod oknem neklikne ani se neposune; Escape a klepnutí mimo okno zprávu nezavřou
+    const volat = await page.locator(sirka < 981 ? '.hub-dock a[href$="/call"]' : '.hub-rail a[href$="/call"]').first().boundingBox();
+    await page.mouse.click(volat.x + volat.width / 2, volat.y + volat.height / 2);
+    await page.mouse.move(sirka / 2, vyska - 120);
+    await page.mouse.wheel(0, 600);
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    over(`DZ4 ${sirka}`, (await dzJe(page)) && (await dzText(page)) === DZ_TEXT && (await dzAdresa(page)) === '#/' && (await page.evaluate(() => scrollY)) === 0,
+      'klepnutí mimo okno, posouvání ani Escape zprávu nezavřou a stránka pod ní nereaguje', await dzAdresa(page));
+
+    // klávesnice: fokus je v okně, Enter bez výběru tlačítka nic nepotvrdí, Tab z okna neuteče
+    await page.reload();
+    await dzOkno(page).waitFor(KRATKE);
+    await page.waitForTimeout(700);
+    const fokus = () => page.evaluate(() => {
+      const a = document.activeElement;
+      return a?.matches('dialog.dulezita-zprava') ? 'okno' : a?.closest('dialog.dulezita-zprava') ? txt(a.innerText) : a === document.body ? 'body' : 'stránka';
+      function txt(s) { return s.replace(/\s+/g, ' ').trim(); }
+    });
+    const kroky = [await fokus()];
+    await page.keyboard.press('Enter');
+    kroky.push(await fokus());
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press('Tab');
+      kroky.push(await fokus());
+    }
+    over(`DZ5 ${sirka}`, kroky[0] === 'okno' && kroky[1] === 'okno' && kroky[2] === 'OK, přečteno' && !kroky.includes('stránka') && (await dzText(page)) === DZ_TEXT,
+      'fokus je v okně, Tab ho neopustí a Enter bez tlačítka nic nepotvrdí', kroky.join(' > '));
+
+    // tmavý systém a omezený pohyb: stejné okno, žádná animace (appka tmavý vzhled nemá)
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.reload();
+    await dzOkno(page).waitFor(KRATKE);
+    await page.waitForTimeout(120);
+    const t = await dzMira(page);
+    await page.mouse.click(volat.x + volat.width / 2, volat.y + volat.height / 2);
+    over(`DZ6 ${sirka}`, t.pozadi === m.pozadi && t.animace === 0 && (await dzMira(page)).animace === 0, 'tmavý systém a omezený pohyb: stejné okno bez animace', JSON.stringify(t));
+    await page.waitForTimeout(300);
+    await snimek(page, `dz-domu-${sirka}-tmavy`);
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+
+    // OK: druhá zpráva hned po první, pak konec; stránka zase funguje a po znovunačtení je klid
+    await dzOk(page);
+    over(`DZ7 ${sirka}`, (await dzJe(page)) && (await dzText(page)) === 'Druhá ukázková zpráva, jen pro volající.' && (await fokus()) === 'okno', 'po OK přijde druhá zpráva a fokus je zase v okně',
+      (await dzJe(page)) ? await dzText(page) : 'okno zmizelo');
+    await snimek(page, `dz-druha-${sirka}`);
+    await dzOk(page);
+    const zavrene = !(await dzJe(page));
+    const zapisy = (await volani(page)).filter((v) => v.fn === 'dulezitaZpravaPrecteno').map((v) => v.args[0]).join();
+    await page.locator(sirka < 981 ? '.hub-dock a[href$="/call"]' : '.hub-rail a[href$="/call"]').first().click(KRATKE);
+    over(`DZ8 ${sirka}`, zavrene && zapisy === '1,2' && (await dzAdresa(page)) === '#/call', 'po druhém OK okno zmizí, potvrzení šla jednou a stránka reaguje', JSON.stringify([zavrene, zapisy, await dzAdresa(page)]));
+    for (const h of ['#/', '#/moji']) {
+      await page.evaluate((x) => { location.hash = x; }, h);
+      await page.reload();
+      await klid(page, 500);
+      over(`DZ9 ${sirka} ${h}`, !(await dzJe(page)) && (await dzDotazy(page)) === 1, 'potvrzené se po znovunačtení nevrátí', String(await dzDotazy(page)));
+    }
+    await ctx.close();
+  });
+}
+
+await blok050('DZ stránka a server', async () => {
+  // Albert dostane jen zprávu pro všechny; nepotvrzená se po znovunačtení ukáže na stránce, která se načte první
+  const { ctx, page } = await novaStranka('admin', { ls: DZ_DVE });
+  await dzOkno(page).waitFor(KRATKE);
+  await page.evaluate(() => { location.hash = '#/moji'; });
+  await page.reload();
+  await dzOkno(page).waitFor(KRATKE);
+  over('DZ10', (await dzText(page)) === DZ_TEXT && (await dzAdresa(page)).startsWith('#/moji'), 'nepotvrzená zpráva je i na jiné stránce, hned po načtení', await dzAdresa(page));
+  // server do 3 s neodpoví, nebo spadne: jako by zpráva nebyla
+  await dzServer(ctx, 3600);
+  await page.reload();
+  await page.locator('h1').first().waitFor(KRATKE);
+  await page.evaluate(() => { location.hash = '#/'; });
+  await page.locator('.hub-home').waitFor(KRATKE);
+  await page.waitForTimeout(4200);
+  over('DZ11', !(await dzJe(page)) && (await dzDotazy(page)) === 1, 'server mlčí: appka jede bez zprávy a pozdní odpověď se neukáže', String(await dzDotazy(page)));
+  await dzServer(ctx, 0, 'Server neodpovídá.');
+  await page.reload();
+  await klid(page, 500);
+  over('DZ12', !(await dzJe(page)) && (await page.locator('.hub-home').count()) === 1, 'chyba serveru: appka jede bez zprávy');
+  await dzServer(ctx, 0);
+  await page.reload();
+  await dzOkno(page).waitFor(KRATKE);
+  await dzOk(page);
+  over('DZ13', !(await dzJe(page)), 'super admin zprávu jen pro volající nedostane');
+  // přihlášení mezitím vypršelo: okno zmizí s ním a přihlašovací stránku neblokuje
+  await ctx.addInitScript(() => {
+    localStorage.removeItem('volacka_demo_dulezita_zprava_precteno');
+    globalThis.__volackaDemoTest.zpozdeni = (fn) => (fn === 'me' ? 1500 : 0);
+    globalThis.__volackaDemoTest.selhani = (fn) => (fn === 'me' ? 'Neplatná nebo vypršelá relace. Přihlaste se znovu.' : null);
+  });
+  await page.reload();
+  await dzOkno(page).waitFor(KRATKE);
+  await page.locator('#username').waitFor(KRATKE);
+  await page.fill('#username', 'petra');
+  over('DZ21', !(await dzJe(page)) && (await page.locator('#username').inputValue()) === 'petra', 'po vypršení přihlášení okno zmizí a jde se znovu přihlásit');
+  await ctx.close();
+});
+
+await blok050('DZ rozdělaný hovor', async () => {
+  const { ctx, page } = await novaStranka('petra', { sirka: 390, vyska: 844, ls: DZ_DVE });
+  await dzOkno(page).waitFor(KRATKE);
+  await dzServer(ctx, 2600);
+  await page.evaluate(() => { location.hash = '#/call'; });
+  await page.reload();
+  await page.getByRole('button', { name: 'Mají zájem' }).click(KRATKE);
+  await page.fill('#interest-note', 'Chce fotky střech');
+  await page.waitForFunction(() => globalThis.__volackaDemoTest.volani.some((v) => v.fn === 'dulezitaZpravaMoje' && v.ok), null, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  over('DZ14', !(await dzJe(page)) && (await page.locator('#interest-note').inputValue()) === 'Chce fotky střech', 'přes otevřený formulář hovoru se zpráva neukáže');
+  await page.evaluate(() => { location.hash = '#/'; });
+  await dzOkno(page).waitFor(KRATKE);
+  over('DZ15', (await dzText(page)) === DZ_TEXT && (await dzDotazy(page)) === 1, 'počká na Domů a server se kvůli ní znovu neptá', String(await dzDotazy(page)));
+  await ctx.close();
+});
+
+await blok050('DZ nová zpráva', async () => {
+  const { ctx, page } = await novaStranka('honza', { sirka: 390, vyska: 640, hodiny: true });
+  await klid(page, 500);
+  over('DZ16', !(await dzJe(page)) && (await dzDotazy(page)) === 1, 'bez zveřejněné zprávy se neukáže nic');
+  const dlouhy = Array.from({ length: 12 }, (_, i) => `${i + 1}. <b>odstavec</b> <img src=x onerror="document.title='prošlo'"> dlouhé zprávy, kterou člověk na malém telefonu musí dočíst až dolů.`).join('\n');
+  await page.evaluate((t) => globalThis.__volackaDemoTest.dulezitaZprava(t), dlouhy);
+  await jdi(page, '#/moji');
+  await jdi(page, '#/');
+  over('DZ17', !(await dzJe(page)) && (await dzDotazy(page)) === 1, 'návrat na Domů do 10 minut: server se znovu neptá', String(await dzDotazy(page)));
+  await jdi(page, '#/moji');
+  await ctx.clock.runFor(10 * 60 * 1000);
+  await klid(page, 300);
+  const naMoji = [await dzJe(page), await dzDotazy(page)].join();
+  await jdi(page, '#/');
+  await dzOkno(page).waitFor(KRATKE);
+  over('DZ18', naMoji === 'false,1' && (await dzDotazy(page)) === 2, 'po 10 minutách se zeptá až na Domů a novou zprávu ukáže', JSON.stringify([naMoji, await dzDotazy(page)]));
+  await page.waitForTimeout(500);
+  const m = await dzMira(page);
+  await snimek(page, 'dz-dlouha-390');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(400);
+  const dole = await dzMira(page);
+  over('DZ19', m.posouvaSe && m.nahore >= 8 && m.dole >= 8 && m.podTlacitkem > 0 && m.nadTlacitkem > 0 && dole.posunuto > 100 && dole.podTlacitkem === m.podTlacitkem,
+    'dlouhý text se posouvá uvnitř okna a tlačítko zůstává na očích', JSON.stringify([m, dole]));
+  over('DZ20', (await dzOkno(page).locator('b, img').count()) === 0 && (await dzText(page)).includes('<b>odstavec</b>') && (await page.title()) !== 'prošlo', 'značky v textu jsou jen text');
+  // appka zůstane otevřená na Domů: sama se nic neukáže, až když se k ní člověk vrátí (rozsvítí telefon, přepne se zpátky)
+  await ctx.clock.runFor(1000);
+  await dzOk(page);
+  await page.evaluate(() => globalThis.__volackaDemoTest.dulezitaZprava('Další zpráva.'));
+  await ctx.clock.runFor(11 * 60 * 1000);
+  await klid(page, 300);
+  const naDomu = [await dzJe(page), await dzDotazy(page)].join();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await dzOkno(page).waitFor(KRATKE);
+  over('DZ22', naDomu === 'false,2' && (await dzText(page)) === 'Další zpráva.' && (await dzDotazy(page)) === 3, 'na otevřené Domů se sama neptá, po návratu k appce ano', naDomu);
   await ctx.close();
 });
 

@@ -41,6 +41,7 @@ import ZpravyPage from './pages/ZpravyPage';
 import KeSchvaleniPage from './pages/KeSchvaleniPage';
 import { LegendaTlacitko } from './components/Legenda';
 import { KartaKlientaHost } from './components/KartaKlienta';
+import { DulezitaZprava } from './components/DulezitaZprava';
 import { obnovOdznaky } from './components/WebNaMiru';
 import { nastavOdznaky, pilulkaTitulek, pocetBezni, pocetCeka } from './superKlient';
 import { mojeVychoziPro } from './zpravyFiltr';
@@ -411,6 +412,7 @@ export default function App() {
       <HubNavigation />
       <NetworkNotice />
       <ReviewNotice />
+      <DulezitaZprava />
       <Routes>
         <Route path="/install" element={<InstallPage />} />
         <Route path="/login" element={<LoginPage />} />

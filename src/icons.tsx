@@ -410,6 +410,16 @@ export function PartyIcon(props: IconProps) {
   );
 }
 
+/** Megafon (důležitá zpráva, migrace 121). */
+export function MegaphoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m3 11 18-5v12L3 14v-3z" />
+      <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+    </Icon>
+  );
+}
+
 /* ---- ikony nik oboru (migrace 064): appka je vybírá podle `ikona` z registru obor_niky, neznámá = BriefcaseIcon ---- */
 
 /** Klíč (autoservis). */

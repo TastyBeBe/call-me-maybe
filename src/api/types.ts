@@ -950,6 +950,19 @@ export interface WebyNaMiruStav {
   objednavka?: ObjednavkaWebu | null;
 }
 
+/* ---- důležitá zpráva (migrace 121, Albert 25. 12. 2026) ---- */
+/** Zpráva, kterou člověk dostane po otevření appky a musí ji potvrdit. `text` je prostý text, řádek = odstavec. */
+export interface DulezitaZprava {
+  id: number;
+  nadpis: string;
+  text: string;
+}
+/** Nejstarší nepřečtená zpráva přihlášeného (null = žádná) a kolik dalších čeká po ní. */
+export interface DulezitaZpravaOdpoved {
+  zprava: DulezitaZprava | null;
+  zbyva: number;
+}
+
 /** Položka „Co klient chce / napsal“ přehledu (automatizace, migrace 060); zdroj e-mail, hovor nebo zpráva v appce. */
 export interface PrehledKlientChce {
   datum: string;
@@ -2475,6 +2488,11 @@ export interface Api {
   nastavTypyWebu(token: string, kontaktId: number, typy: number[]): Promise<TypyWebuVysledek>;
   /** Stav objednávky webů na míru do detailu klienta. Server bez 119 = { zapnuto: false }. */
   webyNaMiruStav(token: string, kontaktId: number): Promise<WebyNaMiruStav>;
+  /* ---- důležitá zpráva (migrace 121, Albert 25. 12. 2026); zveřejňuje ji jen živá session ---- */
+  /** Nejstarší nepřečtená zpráva přihlášeného. Server bez 121 = žádná zpráva. */
+  dulezitaZpravaMoje(token: string): Promise<DulezitaZpravaOdpoved>;
+  /** „OK, přečteno“: zapíše potvrzení (opakovaný stisk nic nezmění) a vrátí další nepřečtenou. */
+  dulezitaZpravaPrecteno(token: string, zpravaId: number): Promise<DulezitaZpravaOdpoved>;
   /** Přehled klienta: fakta z dat a text automatizace (když už je). Jen vlastní klient, super admin, Albert. */
   kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled>;
   createUser(

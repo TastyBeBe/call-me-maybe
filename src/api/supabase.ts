@@ -3,6 +3,7 @@
 // POST {url}/rest/v1/rpc/{fn} s hlavičkami apikey + Authorization: Bearer {anon key}.
 
 import { getConfig } from '../config';
+import { ZADNA_ZPRAVA, zpravaZOdpovedi } from '../dulezitaZprava';
 import { nabidkaZOdpovedi, VYPNUTO } from '../navrhyNaMiru';
 import type {
   AdminMessage,
@@ -704,6 +705,22 @@ export const supabaseApi: Api = {
       if (neniNaServeru(e)) return { zapnuto: false };
       throw e;
     }
+  },
+
+  /* ---- důležitá zpráva (migrace 121); server bez 121 (PGRST202) = žádná zpráva ---- */
+
+  async dulezitaZpravaMoje(token: string) {
+    try {
+      return zpravaZOdpovedi(await rpc<unknown>('dulezita_zprava_moje', { p_token: token }));
+    } catch (e) {
+      if (neniNaServeru(e)) return ZADNA_ZPRAVA;
+      throw e;
+    }
+  },
+
+  // keepalive: potvrzení dojde, i když člověk po OK appku hned zavře
+  async dulezitaZpravaPrecteno(token: string, zpravaId: number) {
+    return zpravaZOdpovedi(await rpc<unknown>('dulezita_zprava_precteno', { p_token: token, p_zprava_id: zpravaId }, { keepalive: true }));
   },
 
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {

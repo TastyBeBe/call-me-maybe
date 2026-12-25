@@ -1756,6 +1756,25 @@ there's still like the old mark of whose client it initially was.“
   stavbu), 122 (hvězda, schválené návrhy), 123 (starší klient A bez objednávky) a 124 (B s novým zájmem). Test `tests/navrhyNaMiru.test.mjs`, e2e blok WM.
 - **Pořadí nasazení:** na migraci 119 nezávisí (bez ní appka nic nového neukáže), pravidlo o cenách platí hned.
 
+## Důležitá zpráva po otevření appky (migrace 121, Albert 25. 12. 2026)
+
+- Albert: „when the caller from from now on loads the website for the first time, it will give them this message, and they need to like
+  hit OK that they read it, and then the message disappears.“
+- **Okno** (`src/components/DulezitaZprava.tsx`, styly v `src/shell.css`): nahoře na stránce, nadpis, text a jediné tlačítko „OK, přečteno“.
+  Je to nativní `<dialog>` v horní vrstvě, takže stránka pod ním nereaguje; Escape ani klepnutí mimo ho nezavřou a pozadí není ztmavené ani
+  rozmazané. Text ze serveru se nikdy nevykresluje jako HTML, konec řádku je nový odstavec, dlouhý text se posouvá uvnitř.
+- **Kdy se ukáže** (`src/dulezitaZprava.ts`): po načtení stránky a po přihlášení, na stránce, která se načte první; při návratu na Domů (i do
+  appky, která tam zůstala otevřená) se ptá nejvýš jednou za 10 minut. Přes otevřený formulář hovoru, okno nebo rozepsané pole nikdy,
+  počká na Domů. Víc zpráv jde po sobě od nejstarší.
+- **OK** platí na všech zařízeních (`dulezita_zprava_precteno`, zápis doběhne, i když se stránka hned zavře). Když se nezapíše, zpráva se
+  v téhle otevřené appce nevrátí a potvrzení se pošle znovu při dalším dotazu. Prvních 0,6 s po objevení se OK nebere (stisk, který patřil
+  něčemu pod oknem).
+- **Bez serveru:** nemá-li migraci 121, neodpoví-li do 3 s nebo vrátí chybu, appka jede, jako by žádná zpráva nebyla.
+- **Zveřejňuje jen živá session na Albertovo slovo** (`dulezita_zprava_zverejni` v lib.sh repa webdomov), v appce na to nic není.
+- **Demo:** žádná zpráva; `localStorage.volacka_demo_dulezita_zprava = '1'` ukáže zprávu o novém formuláři, `'2'` po ní ještě druhou jen pro
+  Volající. Test `tests/dulezitaZprava.test.mjs`, e2e blok DZ.
+- **Pořadí nasazení:** na migraci 121 nezávisí.
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
