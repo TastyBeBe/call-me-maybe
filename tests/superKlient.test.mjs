@@ -187,7 +187,7 @@ const dov = cti('src/components/DovolaniOkno.tsx');
 over('s4i', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} \/>/.test(dov)
   && dov.indexOf('ulozWebNaMiru(') > dov.indexOf('getApi().zapisHovor('), 'okno po hovoru: Web na míru až po zapsaném hovoru');
 const call = cti('src/pages/CallPage.tsx');
-over('s4j', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} \/>/.test(call)
+over('s4j', /<WebNaMiruPrepinac kontaktId=\{kontakt\.id\} odlozit onVolba=\{setWnm\} onNacteno=/.test(call)
   && call.indexOf('ulozWebNaMiru(') > call.indexOf('getApi().resolveCall('), 'karta hovoru: Web na míru až po zapsaném výsledku');
 const wnmSrc = cti('src/components/WebNaMiru.tsx');
 over('s4k', !/chce_nahled \?\? true\)/.test(wnmSrc) && /setVybiram\(true\)/.test(wnmSrc) && /setPotvrdit\(true\)/.test(wnmSrc),

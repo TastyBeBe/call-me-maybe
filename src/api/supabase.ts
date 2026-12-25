@@ -3,6 +3,7 @@
 // POST {url}/rest/v1/rpc/{fn} s hlavičkami apikey + Authorization: Bearer {anon key}.
 
 import { getConfig } from '../config';
+import { nabidkaZOdpovedi, VYPNUTO } from '../navrhyNaMiru';
 import type {
   AdminMessage,
   Api,
@@ -71,12 +72,14 @@ import type {
   SuperKlientOdznak,
   ThreadScope,
   ThreadStatus,
+  TypyWebuVysledek,
   UpdatedUser,
   UpdateUserArgs,
   UserStats,
   Vyplata,
   VyplataVstup,
   VysledekDovolani,
+  WebyNaMiruStav,
   ZapisHovoruVysledek,
   ZajemPodleVolajicich,
   StatistikyHodnoceniWebu,
@@ -131,6 +134,7 @@ export const BEZ_060_OZNACENE =
 export const BEZ_060_HOVOR = 'Zápis hovoru s označeným klientem server ještě neumí (chybí na něm migrace 060).';
 export const BEZ_060_HVEZDA = 'Hvězdu server ještě neumí (chybí na něm migrace 060).';
 export const BEZ_112_JEDNODUCHA = 'Jednoduchou šablonu server ještě neumí (chybí na něm migrace 112).';
+export const BEZ_119_WEBY = 'Weby na míru server ještě neumí (chybí na něm migrace 119).';
 export const BEZ_060_PREHLED = 'Přehled klienta server ještě neumí (chybí na něm migrace 060).';
 /**
  * Migrace 061 (Albert 2. 11. 2026): pátý výsledek dovolání jine („Nic z toho výše“). Server s 060 bez 061 ho odmítne
@@ -669,6 +673,35 @@ export const supabaseApi: Api = {
     } catch (e) {
       // server bez migrace 112: zaškrtávátko se neukáže (prázdný seznam), jiná chyba jde volajícímu kódu
       if (neniNaServeru(e)) return [];
+      throw e;
+    }
+  },
+
+  /* ---- weby na míru pro klienty A a s hvězdou (migrace 119); server bez 119 (PGRST202) = přepínač vypnutý, appka jako před ní ---- */
+
+  async webyNaMiruTypy(token: string) {
+    try {
+      return nabidkaZOdpovedi(await rpc<unknown>('weby_na_miru_typy', { p_token: token }));
+    } catch (e) {
+      if (neniNaServeru(e)) return VYPNUTO;
+      throw e;
+    }
+  },
+
+  async nastavTypyWebu(token: string, kontaktId: number, typy: number[]) {
+    try {
+      return await rpc<TypyWebuVysledek>('nastav_typy_webu', { p_token: token, p_kontakt_id: kontaktId, p_typy: typy });
+    } catch (e) {
+      if (neniNaServeru(e)) throw new Error(BEZ_119_WEBY);
+      throw e;
+    }
+  },
+
+  async webyNaMiruStav(token: string, kontaktId: number) {
+    try {
+      return await rpc<WebyNaMiruStav>('weby_na_miru_stav', { p_token: token, p_kontakt_id: kontaktId });
+    } catch (e) {
+      if (neniNaServeru(e)) return { zapnuto: false };
       throw e;
     }
   },

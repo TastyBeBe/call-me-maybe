@@ -46,10 +46,12 @@ import { getApi, type KeSchvaleni, type KeSchvaleniPolozka, type KeSchvaleniSchv
 import { useSession } from '../auth';
 import KontaktDrawer from '../components/KontaktDrawer';
 import { NavrhKarta } from '../components/KontrolaOdpovedi';
+import { useNabidkaWebu } from '../components/NavrhyNaMiru';
 import PrehledPanel from '../components/PrehledPanel';
 import { WebNaMiruOdznak } from '../components/WebNaMiru';
 import { gmailOdkaz } from '../gmail';
 import { casKontroly, schvalujeBanner, schvalujeZAdresy } from '../kontrola';
+import { schvalovaniText } from '../navrhyNaMiru';
 import { poradiKaret, vlastnikRadek } from '../superKlient';
 import { ConfirmModal, ErrorBox, errMsg } from '../ui';
 import FiltryZprav from '../components/FiltryZprav';
@@ -76,6 +78,7 @@ function KeSchvaleniJeden({ schvaluje }: { schvaluje: number }) {
   const [potvrdit, setPotvrdit] = useState<number[] | null>(null);
   const [hromadne, setHromadne] = useState(false);
   const [vysledek, setVysledek] = useState<SchvalitVseVysledek | null>(null);
+  const { zapnuto: weby } = useNabidkaWebu();
   const nacti = useCallback(async () => {
     try {
       setData(await getApi().keSchvaleniSchvaluje(session.token, schvaluje));
@@ -161,7 +164,7 @@ function KeSchvaleniJeden({ schvaluje }: { schvaluje: number }) {
       <ErrorBox>{chyba}</ErrorBox>
       {!data && !chyba && <p className="muted">Načítám…</p>}
       {karty.map((p) => (
-        <Karta key={p.navrh.id} p={p} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
+        <Karta key={p.navrh.id} p={p} weby={weby} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
       ))}
       {profil && (
         <KontaktDrawer
@@ -182,6 +185,7 @@ function KeSchvaleniVse() {
   const [data, setData] = useState<KeSchvaleni | null>(null);
   const [chyba, setChyba] = useState('');
   const [profil, setProfil] = useState<Kontakt | null>(null);
+  const { zapnuto: weby } = useNabidkaWebu();
   const nacti = useCallback(async () => {
     try {
       setData(await getApi().keSchvaleni(session.token));
@@ -311,7 +315,7 @@ function KeSchvaleniVse() {
         <p className="muted" data-filtry-prazdne>Žádný návrh neodpovídá filtrům.</p>
       )}
       {karty.map((p) => (
-        <Karta key={p.navrh.id} p={p} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
+        <Karta key={p.navrh.id} p={p} weby={weby} onZmena={() => void nacti()} onProfil={() => setProfil(p.kontakt)} />
       ))}
       {/* migrace 088 (Albert 29. 11. 2026): uložený řádek jde zpátky do detailu (onSaved). Bez něj detail porovnával další
           úpravy se starým řádkem: po uložené změně stavu chtěl důvod znovu a Uložit změny nešlo. */}
@@ -329,9 +333,10 @@ function KeSchvaleniVse() {
   );
 }
 
-function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () => void; onProfil: () => void }) {
+function Karta({ p, weby, onZmena, onProfil }: { p: KeSchvaleniPolozka; weby: boolean; onZmena: () => void; onProfil: () => void }) {
   const gmail = gmailOdkaz(p.kontakt);
   const vlastnik = vlastnikRadek(p.super_klient);   // 099
+  const proc = weby ? schvalovaniText(p.kontakt) : '';   // 119: klient A nebo s hvězdou, jen se zapnutými weby na míru
   return (
     <section className="card ke-schvaleni-karta" data-ke-schvaleni={p.navrh.id}>
       <header className="ke-schvaleni-hlava">
@@ -347,6 +352,7 @@ function Karta({ p, onZmena, onProfil }: { p: KeSchvaleniPolozka; onZmena: () =>
             {vlastnik}
           </div>
         )}
+        {proc && <div className="muted ke-schvaleni-vlastnik" data-schvaluje-znamka>{proc}</div>}
       </header>
       <PrehledPanel kontakt={p.kontakt} naKarte />
       <NavrhKarta navrh={p.navrh} onZmena={onZmena} />

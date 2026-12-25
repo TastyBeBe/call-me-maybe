@@ -33,6 +33,8 @@ import { isSuperAdmin } from '../roles';
 import ZavolatModal, { PREPLANOVAT_NEJDRIV_MIN } from '../components/ZavolatModal';
 import PrehledPanel from '../components/PrehledPanel';
 import { WebNaMiruOdznak, WebNaMiruPrepinac, ulozWebNaMiru } from '../components/WebNaMiru';
+import { TypyWebu, ulozTypyWebu, useNabidkaWebu } from '../components/NavrhyNaMiru';
+import { CENU_URCUJI_LIDE, ZNAMKY, ZNAMKY_S_WEBY, cenuUrcujiLide, objednavkaNevznikne, pocetNavrhu } from '../navrhyNaMiru';
 import SoukromaPoznamka, { type SoukromaPoznamkaHandle } from '../components/SoukromaPoznamka';
 import type { WnmVolba } from '../superKlient';
 import DuvodOdmitnuti, { DUVOD_NEULOZEN, PRAZDNA_VOLBA, chceDuvod, duvodChybi, fazeOdmitnuti, ulozDuvod, type VolbaDuvodu } from '../components/DuvodOdmitnuti';
@@ -224,6 +226,14 @@ export default function CallPage() {
   const [vytoceno, setVytoceno] = useState(false);
   // Web na míru (oprava 28. 11. 2026, nález 1d): volba z karty se podrží a pošle až po zapsaném výsledku hovoru (spec 8.14)
   const [wnm, setWnm] = useState<WnmVolba | null>(null);
+  // migrace 119 (Albert 24. 12. 2026): klient A dostane dva weby na míru, klient s hvězdou čtyři. `weby` = kolik jich formulář slibuje
+  // (0 = nabídka vypnutá, B a C bez hvězdy, nebo klient, kterému objednávka nevznikne); `typyWebu` = zaškrtnuté typy, prázdné
+  // „Vyberte za mě“. `oznacen` = klienta už někdo označil Web na míru.
+  const nabidkaWebu = useNabidkaWebu(showZajem);   // znovu při otevření formuláře: karta může být otevřená hodiny
+  const [typyWebu, setTypyWebu] = useState<number[]>([]);
+  const [oznacen, setOznacen] = useState(false);
+  const webyMozne = !!kontakt && nabidkaWebu.zapnuto && !objednavkaNevznikne(kontakt, oznacen);
+  const weby = webyMozne ? pocetNavrhu(rating, hvezda, kontakt) : 0;
   // Migrace 092 (Albert 30. 11. 2026: „So once they call once again, they have the notes for these clients.“): soukromá poznámka
   // na kartě. Rozepsaná se uloží dřív, než výsledek hovoru nebo vrácení kartu uvolní (Volající u cizí karty smí psát jen se
   // zámkem); když se neuloží, karta zůstane a chyba se ukáže (poznámka se neztratí potichu).
@@ -267,6 +277,8 @@ export default function CallPage() {
     setNote('');
     setVytoceno(false);
     setWnm(null);
+    setTypyWebu([]);
+    setOznacen(false);
     let next: Kontakt | null = null;
     try {
       if (zavolatId === null && jeObor(seg) && !nikaVolatelna(seg)) {
@@ -584,16 +596,26 @@ export default function CallPage() {
       audio.play('success');
       // migrace 060: hvězda až po uloženém zájmu (kontakt je teď volajícího, smí ji dát); chyba hovor nevrací, jen se ukáže
       let hlaska = '';
+      let hvezdaDana = hvezda;
       if (outcome === 'zajem' && hvezda) {
         try {
           await getApi().nastavHvezdu(session.token, kontakt.id, true, null);
         } catch (e) {
+          hvezdaDana = false;
           hlaska = `Zájem je uložený, ale hvězdu se nepodařilo dát (${errMsg(e)}). Dej ji v detailu klienta v Moji klienti.`;
           audio.play('error');
         }
       }
+      // migrace 119: weby na míru objednal server se zájmem (nebo s hvězdou), tady jdou jen typy. Jednoduchou šablonu ani Web na míru
+      // formulář u nich neukazuje, takže se ani neposílají (označení člověkem by objednávku ukončilo).
+      const naMiru = outcome === 'zajem' && weby > 0;
+      const navrhu = naMiru ? pocetNavrhu(rating, hvezdaDana, kontakt) : 0;
+      if (navrhu > 0) {
+        const veta = await ulozTypyWebu(session.token, kontakt, navrhu === 2 ? typyWebu : [], navrhu);
+        hlaska = [hlaska, veta].filter(Boolean).join(' ');
+      }
       // migrace 112: jednoduchá šablona až po uloženém zájmu (kontakt je teď volajícího); jen segment ze seznamu, chyba hovor nevrací
-      if (outcome === 'zajem' && jednoducha && jednoduchaSeg.includes(segmentOf(kontakt))) {
+      if (!naMiru && outcome === 'zajem' && jednoducha && jednoduchaSeg.includes(segmentOf(kontakt))) {
         try {
           await getApi().nastavJednoduchouSablonu(session.token, kontakt.id, true);
         } catch (e) {
@@ -603,7 +625,7 @@ export default function CallPage() {
         }
       }
       // Web na míru až po uloženém výsledku (server čte stav po hovoru); chyba hovor nevrací, jen se ukáže nad další kartou
-      const wnmVeta = await ulozWebNaMiru(session.token, kontakt.id, wnm);
+      const wnmVeta = await ulozWebNaMiru(session.token, kontakt.id, naMiru ? null : wnm);
       if (wnmVeta) hlaska = [hlaska, `${kontaktJmeno(kontakt)}:${wnmVeta}`].filter(Boolean).join(' ');
       // úkol 12 (D8): důvod odmítnutí až po uloženém výsledku; chyba hovor nevrací, jen se ukáže nad další kartou
       if (outcome === 'odmitnuto' && extra.duvod) {
@@ -742,6 +764,8 @@ export default function CallPage() {
   const rodina = rodinaOf(segmentOf(kontakt));
   const architekt = rodina === 'architekt';
   const jednoduchaNabidka = jednoduchaSeg.includes(segmentOf(kontakt));
+  // Albert 25. 12. 2026 („always ask us first“): cenu klienta A, s hvězdou nebo Web na míru určují lidé, formulář žádnou nenapoví
+  const cenuLide = cenuUrcujiLide(rating, hvezda, wnm ? wnm.zapnout : oznacen, kontakt);
   // Od migrace 064 (návrh 6.3): firma oboru má vlastní větev karty s panelem „jejich web“
   const obor = rodina === 'obor';
   const nikaKarty = obor ? nikaInfo(segmentOf(kontakt)) : undefined;
@@ -916,7 +940,10 @@ export default function CallPage() {
           )}
           {/* Web na míru (migrace 086, Albert 27. 11. 2026): přepínač i u karty, kterou Volající právě volá (server pozná zámek);
               ⚠ od 28. 11. 2026 se volba uloží až po zapsání výsledku hovoru (odlozit), NAHRAZUJE „uloží se hned“ */}
-          <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} />
+          {/* migrace 119: u klienta, kterému se objednají weby na míru, není (jen schovaný, volba přežije změnu známky) */}
+          <div hidden={showZajem && weby > 0}>
+            <WebNaMiruPrepinac kontaktId={kontakt.id} odlozit onVolba={setWnm} onNacteno={(d) => setOznacen(!!d.oznacen)} />
+          </div>
 
           {/* Migrace 060 (Albert 1. 11. 2026): přehled klienta nad poznámkami jen u vlastního klienta (opakovaný hovor,
               karta z kalendáře); karta kontaktu, kterému Volající ještě nevolal, ho nemá (045). Bez faktů navíc se neukáže. */}
@@ -980,7 +1007,7 @@ export default function CallPage() {
                     id="zajem-cena-web"
                     value={cenaWeb}
                     onChange={(e) => setCenaWeb(e.target.value)}
-                    placeholder={obor ? `např. ${nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}` : architekt ? 'např. 6500' : 'např. 4900'}
+                    placeholder={cenuLide ? undefined : obor ? `např. ${nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}` : architekt ? 'např. 6500' : 'např. 4900'}
                     aria-describedby="zajem-cena-napoveda"
                     autoFocus
                   />
@@ -991,20 +1018,24 @@ export default function CallPage() {
                     id="zajem-cena-hosting"
                     value={cenaHosting}
                     onChange={(e) => setCenaHosting(e.target.value)}
-                    placeholder={obor ? `např. ${nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}` : architekt ? 'např. 1000/rok' : 'např. 190/měs'}
+                    placeholder={cenuLide ? undefined : obor ? `např. ${nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}` : architekt ? 'např. 1000/rok' : 'např. 190/měs'}
                     aria-describedby="zajem-cena-napoveda"
                   />
                 </div>
               </div>
               <p id="zajem-cena-napoveda" className="muted zajem-cena-napoveda" style={{ fontSize: 12.5, margin: '-6px 0 12px' }}>
-                Nech prázdné = n/a, cena zatím nedohodnutá. Až klient web bude chtít, agent se na cenu zeptá ve Zprávách
-                (tebe, super admina nebo Alberta) a tu pak klientovi napíše. Doplnit ji jde i v detailu klienta.
-                {obor && (
+                {cenuLide ? CENU_URCUJI_LIDE : (
                   <>
-                    {' '}
-                    Běžně u oborů: web {nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}, hosting{' '}
-                    {nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}, funkce navíc {nikaKarty?.cena_funkce_vzor ?? CENA_OBORU.funkce}.
-                    Domluvíš-li jinou cenu, napiš ji, platí tvoje.
+                    Nech prázdné = n/a, cena zatím nedohodnutá. Až klient web bude chtít, agent se na cenu zeptá ve Zprávách
+                    (tebe, super admina nebo Alberta) a tu pak klientovi napíše. Doplnit ji jde i v detailu klienta.
+                    {obor && (
+                      <>
+                        {' '}
+                        Běžně u oborů: web {nikaKarty?.cena_web_vzor ?? CENA_OBORU.web}, hosting{' '}
+                        {nikaKarty?.hosting_vzor ?? CENA_OBORU.hosting}, funkce navíc {nikaKarty?.cena_funkce_vzor ?? CENA_OBORU.funkce}.
+                        Domluvíš-li jinou cenu, napiš ji, platí tvoje.
+                      </>
+                    )}
                   </>
                 )}
               </p>
@@ -1036,7 +1067,7 @@ export default function CallPage() {
                   ))}
                 </div>
                 <span className="muted" style={{ fontSize: 12.5 }}>
-                  A = žhaví · B = zájem · C = chtějí, ale vlažně
+                  {webyMozne ? ZNAMKY_S_WEBY : ZNAMKY}
                 </span>
                 {/* migrace 060 (Albert 1. 11. 2026): hvězda = velký zájem nad známkou, bez ohledu na ni; jiný obrázek než
                     tlačítko „Mají zájem“ */}
@@ -1044,14 +1075,22 @@ export default function CallPage() {
                   <input type="checkbox" checked={hvezda} disabled={busy} onChange={(e) => setHvezda(e.target.checked)} />{' '}
                   <HvezdaIcon size={17} plna={hvezda} /> Velký zájem (hvězda)
                 </label>
-                {/* migrace 112: jednoduchá šablona jen u segmentů ze seznamu jednoducha_segmenty (⚠ 12. 12. 2026) */}
-                {jednoduchaNabidka && (
-                  <label className="zajem-jednoducha">
-                    <input type="checkbox" checked={jednoducha} disabled={busy} onChange={(e) => setJednoducha(e.target.checked)} />{' '}
-                    Jednoduchá šablona (Siemens)
-                  </label>
+                {/* migrace 112: jednoduchá šablona jen u segmentů ze seznamu jednoducha_segmenty (⚠ 12. 12. 2026); od migrace 119 ne
+                    u klienta, kterému se objednají weby na míru */}
+                {weby === 0 && (
+                  <>
+                    {jednoduchaNabidka && (
+                      <label className="zajem-jednoducha">
+                        <input type="checkbox" checked={jednoducha} disabled={busy} onChange={(e) => setJednoducha(e.target.checked)} />{' '}
+                        Jednoduchá šablona (Siemens)
+                      </label>
+                    )}
+                  </>
                 )}
               </div>
+              {weby > 0 && (
+                <TypyWebu nabidka={nabidkaWebu} ctyri={weby === 4} typy={typyWebu} onZmena={setTypyWebu} disabled={busy} />
+              )}
               <div className="field">
                 <label htmlFor="interest-note">Poznámka (nepovinná)</label>
                 <textarea

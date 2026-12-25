@@ -1734,6 +1734,25 @@ there's still like the old mark of whose client it initially was.“
 - Beze změny: filtr Volající v Kontaktech a statistiky jdou dál podle `last_caller` (předaný klient tedy pod super adminem); vybraný
   Volající v Moji klienti ukáže i klienty, kterým volal (call_log), se značkou.
 
+## Weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. a 25. 12. 2026)
+
+- Albert: „build them two if they are just the grade A“, „the star should mean all four options“, „they should be able to select
+  which“; A je jen pro „the best of the best“ a cenu webů na míru určují lidé („always ask us first“).
+- **Formulář „Mají zájem“** (`src/pages/CallPage.tsx`, `src/components/NavrhyNaMiru.tsx`): u známky A blok „Weby na míru“ se čtyřmi typy
+  (název, věta, odkaz Ukázka), nejvýš dva, výchozí „Vyberte za mě“; s hvězdou všechny čtyři jako rozhodnuté. „Web na míru“
+  a „Jednoduchá šablona“ u nich nejsou a neposílají se. B a C beze změny. Typy, věty a ukázky posílá server (`weby_na_miru_typy`).
+- **Po uloženém hovoru** `nastav_typy_webu`; objednávku zakládá server spolu se zájmem nebo hvězdou. Chyba hovor nevrací: volající
+  dostane větu nad další kartou a typy nastaví v detailu. Věta přijde i tehdy, když server objednal něco jiného, než formulář ukázal.
+- **Detail klienta:** řádek se stavem objednávky a typy (`weby_na_miru_stav`); než stavba začne, jdou typy změnit. **Ke schválení:** věta,
+  že klient má známku A nebo hvězdu, takže každý e-mail potřebuje schválení (migrace 118).
+- **Přepínač je na serveru.** Vypnutý, nebo server bez migrace 119 = appka jako dřív, i s dosavadním popiskem známek. Stejně tak
+  karta, u které objednávka nevznikne (klient už má první návrh nebo náhled ze šablony, nebo ho člověk označil Web na míru).
+- **Ceny na přepínači nezávisí:** u známky A, hvězdy (i od automatizace) a Webu na míru formulář cenu nenapovídá a řekne, že se
+  automatizace zeptá Alberta, Mikuláše nebo Pavla. NAHRAZUJE u těchto klientů „např. 4900“ a „Běžně u oborů: web …“.
+- **Demo:** přepínač je vypnutý; `localStorage.volacka_demo_weby_na_miru = 'zapnuto'` ho zapne i s Honzovými klienty 121 (A, čeká na
+  stavbu), 122 (hvězda, schválené návrhy) a 123 (starší klient A bez objednávky). Test `tests/navrhyNaMiru.test.mjs`, e2e blok WM.
+- **Pořadí nasazení:** na migraci 119 nezávisí (bez ní appka nic nového neukáže), pravidlo o cenách platí hned.
+
 ## Přehled vedení: kanály odpovědí, odmítnutí a přijetí po návrhu (migrace 096, Albert 30. 11. 2026, otázka 10)
 
 - Albert: odmítnutí při dovolání se počítá jako odpověď, a „make sure that these replies are like counted differently, so we have the
