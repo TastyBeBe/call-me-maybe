@@ -7092,3 +7092,65 @@ table.kontakty.kompakt .mlceni-bunka > * {
 .predani-text {
   font-weight: 600;
 }
+
+/* Weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. 12. 2026): výběr typů ve formuláři „Mají zájem“ a v detailu
+   klienta. Zaškrtávátka jako u hvězdy; řádek i odkaz na ukázku mají aspoň 44 px, ať se na telefonu trefí prst. */
+.weby-na-miru {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.weby-na-miru > p {
+  margin: 0 0 6px;
+}
+.weby-nadpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.weby-typ {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: var(--border);
+}
+.weby-typ > label,
+.weby-dany {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 0;
+}
+.weby-typ > label {
+  cursor: pointer;
+}
+.weby-typ > label:has(input:disabled) {
+  cursor: default;
+  opacity: 0.7;
+}
+.weby-typ span > strong {
+  display: block;
+}
+.weby-typ input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--orange);
+}
+.weby-dany > svg {
+  flex: none;
+  color: var(--green);
+}
+.weby-typ > a {
+  flex: none;
+  min-height: 44px;
+  padding: 11px 0 11px 6px;
+}
+.objednavka-tlacitka {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}

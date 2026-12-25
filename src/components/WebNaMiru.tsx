@@ -49,11 +49,13 @@ export async function ulozWebNaMiru(token: string, kontaktId: number, v: WnmVolb
  * `odlozit` (okno „Zavolal/a jsem“ a karta hovoru): volba se jen podrží a pošle ji stránka až po zapsání výsledku hovoru
  * (`onVolba`; spec 8.14), aby server četl stav klienta po hovoru.
  */
-export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba }: {
+export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba, onNacteno }: {
   kontaktId: number;
   onZmena?: (d: SuperKlientDetail) => void;
   odlozit?: boolean;
   onVolba?: (v: WnmVolba | null) => void;
+  /** uložený stav klienta po načtení (karta hovoru podle něj pozná označeného klienta) */
+  onNacteno?: (d: SuperKlientDetail) => void;
 }) {
   const session = useSession();
   const [d, setD] = useState<SuperKlientDetail | null>(null);
@@ -71,7 +73,11 @@ export function WebNaMiruPrepinac({ kontaktId, onZmena, odlozit = false, onVolba
     setPotvrdit(false);
     setVolba(null);
     getApi().superKlientDetail(session.token, kontaktId)
-      .then((x) => { if (zivy) setD(x); })
+      .then((x) => {
+        if (!zivy) return;
+        setD(x);
+        onNacteno?.(x);
+      })
       .catch((e) => { if (zivy) setChyba(errMsg(e)); });
     return () => { zivy = false; };
   }, [session.token, kontaktId]);

@@ -128,7 +128,8 @@ import {
 } from '../icons';
 import { useZobrazenyStav } from '../zobrazeni';
 import { KontrolaOdpovediPanel, NavrhKarta, useKontrola } from './KontrolaOdpovedi';
-import { WebNaMiruOdznak, WebNaMiruPrepinac } from './WebNaMiru';
+import { ObjednavkaRadek } from './NavrhyNaMiru';
+import { WebNaMiruOdznak, WebNaMiruPrepinac, obnovOdznaky } from './WebNaMiru';
 import SoukromaPoznamka from './SoukromaPoznamka';
 import { predaniNapoveda, predaniText } from './PredaniZnacka';
 import { navrhProZpravu } from '../kontrola';
@@ -808,6 +809,10 @@ export default function KontaktDrawer({
   const [obnovaVlaken, setObnovaVlaken] = useState(0);
   // kontrola odpovědí (migrace 083): jen super admin dostane přepínač a karty návrhů (useKontrola jinak nic nenačte)
   const kontrola = useKontrola(kontakt.id, obnovaVlaken);
+  // migrace 119: objednávka webů na míru klienta sama označí Web na míru a zapne kontrolu odpovědí a označení člověkem ji ukončí,
+  // takže se po změně jednoho načte znovu i druhé (starý nezaškrtnutý přepínač by sváděl k označení, které weby zruší)
+  const [verzeWebu, setVerzeWebu] = useState(0);
+  const [verzeObjednavky, setVerzeObjednavky] = useState(0);
 
   // Obsah kontaktu (stav, e-mail, ceny, poznámku) smí měnit jen ten, komu kontakt patří,
   // jeho super admin a Albert — rozhoduje server (smi_upravit, migrace 024). Příznak
@@ -997,6 +1002,18 @@ export default function KontaktDrawer({
             </a>
           </p>
         )}
+        {/* migrace 119 (Albert 24. 12. 2026): weby na míru klienta A nebo s hvězdou; jen se zapnutým přepínačem a s objednávkou. Klíč
+            není samotné číslo klienta: to má v tomhle rodiči soukromá poznámka a React by řádek zdvojil */}
+        <ObjednavkaRadek
+          key={`weby-${kontakt.id}`}
+          kontakt={kontakt}
+          verze={verzeWebu}
+          onZmena={() => {
+            setVerzeObjednavky((n) => n + 1);
+            obnovOdznaky(session.token);
+            void kontrola.nacti();
+          }}
+        />
         {/* 13. 11. 2026 (Albert: „a link to the email conversation which the automation is having with them“, volba „Gmail
             link only“ a „the Gmail link should be only visible to the super admins“): hledání adres klienta v Gmailu
             automatizace (src/gmail.ts); otevře se jen tomu, kdo je do domovwebu@gmail.com přihlášený */}
@@ -1226,7 +1243,14 @@ export default function KontaktDrawer({
             podle smi_upravit (migrace 024). Server to hlídá sám. */}
         {/* Kontrola odpovědí (migrace 083, Albert 26. 11. 2026): jen super admin; zapnout a vypnout smí, kdo klienta smí upravit */}
         {/* Web na míru (migrace 086): označení zapne kontrolu odpovědí, proto se panel kontroly po změně načte znovu */}
-        <WebNaMiruPrepinac kontaktId={kontakt.id} onZmena={() => void kontrola.nacti()} />
+        <WebNaMiruPrepinac
+          key={`prepinac-${verzeObjednavky}`}
+          kontaktId={kontakt.id}
+          onZmena={() => {
+            setVerzeWebu((n) => n + 1);
+            void kontrola.nacti();
+          }}
+        />
         <KontrolaOdpovediPanel kontrola={kontrola} kontaktId={kontakt.id} />
         <KontaktThreads
           kontakt={kontakt}

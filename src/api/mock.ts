@@ -145,8 +145,11 @@ import type {
   SuperKlientFaze,
   SuperKlientOdznak,
   NavrhStav,
+  StavWebuNaMiru,
   ThreadScope,
   ThreadStatus,
+  TypWebuNaMiru,
+  TypyWebuVysledek,
   UpdatedUser,
   UpdateUserArgs,
   UserStats,
@@ -156,6 +159,8 @@ import type {
   VyplataVstup,
   VysledekDovolani,
   VysledekHovoru,
+  WebyNaMiruNabidka,
+  WebyNaMiruStav,
   ZajemPocty,
   ZajemPodleVolajicich,
   HodnoceniKategorie,
@@ -2029,6 +2034,126 @@ function superDetailMock(u: MockUser, kid: number): SuperKlientDetail {
   return d;
 }
 
+/* ---- weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. 12. 2026) ----
+   Zrcadlí db/migration_119_navrhy_na_miru.sql, kolik z ní appka potřebuje: klientovi se zájmem a známkou A se objednají dva návrhy,
+   s hvězdou od člověka čtyři; čekající objednávka se se známkou, hvězdou a stavem mění a končí. Stavbu, události a schválení návrhů
+   DEMO nemá. Přepínač je vypnutý jako na serveru: zapne ho localStorage volacka_demo_weby_na_miru = zapnuto (i s ukázkovými klienty),
+   ukázka pro recenzi a háček e2e webyNaMiru. */
+interface MockObjednavkaWebu {
+  kontakt_id: number;
+  pocet: 2 | 4;
+  stav: StavWebuNaMiru | 'zruseno';
+  zdroj: 'znamka_a' | 'hvezda';
+  typy: number[];
+  /** zrušil ji člověk (zruseno_pokynem): sama se už nevrátí */
+  pokynem: boolean;
+  objednano_at: string;
+  start_url: string | null;
+}
+/** od kdy pravidlo platí (navrhy_na_miru_pravidlo.plati_od); null = přepínač je vypnutý */
+let webyNaMiruOd: string | null = null;
+const objednavkyWebu: MockObjednavkaWebu[] = [];
+const UKAZKA_WEBU = 'https://tastybebe.github.io/anticor-nahled';
+const TYPY_WEBU: TypWebuNaMiru[] = [
+  { cislo: 1, nazev: '3D model', ukazka_url: `${UKAZKA_WEBU}/1-warstwy/cs/`,
+    veta: 'Hlavní věc, kterou klient vyrábí nebo opravuje, se na webu složí ve 3D a návštěvník si ji otočí.' },
+  { cislo: 2, nazev: 'Animovaná scéna', ukazka_url: `${UKAZKA_WEBU}/2-pod-ziemia/cs/`,
+    veta: 'Kreslená scéna z klientovy práce, která se při posouvání stránky hýbe.' },
+  { cislo: 3, nazev: 'Výrazná grafika', ukazka_url: `${UKAZKA_WEBU}/3-tasma/cs/`,
+    veta: 'Obří písmo, výrazné barvy a jeden předmět z oboru, který prochází celou stránkou.' },
+  { cislo: 4, nazev: 'Velké fotky', ukazka_url: `${UKAZKA_WEBU}/4-na-budowie/cs/`,
+    veta: 'Klientovy vlastní fotky přes celou obrazovku; hodí se, když má hezké fotky.' },
+];
+const STAV_WEBU_TEXT: Record<StavWebuNaMiru, string> = {
+  ceka: 'čeká na stavbu', stavi_se: 'staví se', ke_schvaleni: 'hotové, čeká na schválení',
+  vraceno: 'vrácené, upraví se podle připomínek', schvaleno: 'schválené',
+};
+const NENI_VAS_TYP_WEBU = 'Tohle není váš klient: typ webu mu vybere ten, kdo mu volá, jeho super admin nebo Albert.';
+const otevrenaObjednavka = (kid: number): (MockObjednavkaWebu & { stav: StavWebuNaMiru }) | undefined =>
+  objednavkyWebu.find((o): o is MockObjednavkaWebu & { stav: StavWebuNaMiru } =>
+    o.kontakt_id === kid && o.stav !== 'zruseno' && o.stav !== 'schvaleno');
+/** navrhy_na_miru_narok: 4 s hvězdou od člověka, 2 se známkou A, jinak 0 */
+const narokNaWeby = (c: Kontakt): 0 | 2 | 4 => (c.hvezda_at && c.hvezda_kdo !== HVEZDA_AUTO ? 4 : c.rating === 'A' ? 2 : 0);
+
+/** navrhy_na_miru_ukonci: zruší jen označení Web na míru, které vzniklo s objednávkou; kontrola odpovědí zůstane zapnutá */
+function zrusObjednavkuWebu(o: MockObjednavkaWebu, pokynem: boolean): void {
+  o.stav = 'zruseno';
+  o.pokynem = pokynem;
+  if (superKlienti.get(o.kontakt_id)?.faze !== 'prvni_verze') superKlienti.delete(o.kontakt_id);
+}
+/** navrhy_na_miru_prekazka: proč objednávka sama nevznikne (bez ateliéru a stejného e-mailu, ty DEMO nemá) */
+function prekazkaWebu(c: Kontakt): boolean {
+  const zajem = callLog.filter((l) => l.kontakt_id === c.id && l.outcome === 'zajem').map((l) => l.created_at).sort().pop() ?? c.status_changed_at ?? c.created_at;
+  return !webyNaMiruOd || zajem < webyNaMiruOd || !!c.first_proposal_at || superKlienti.has(c.id) || jednoduchaSablona.has(c.id)
+    || !!c.live_url || (segmentOf(c) === 'chata' && !!c.lovable_project_id)
+    || objednavkyWebu.some((o) => o.kontakt_id === c.id && (o.stav === 'schvaleno' || o.pokynem));
+}
+/** navrhy_na_miru_srovnej_kontakt: na serveru spoušť na kontakty, tady po každé změně stavu, známky a hvězdy */
+function srovnejWebyNaMiru(c: Kontakt): void {
+  const pocet = narokNaWeby(c);
+  const o = otevrenaObjednavka(c.id);
+  if (o) {
+    const odmitl = ['odmitnuto', 'sleva_nabidnuta', 'nekontaktovat', 'nerelevantni'].includes(c.status);
+    if (!odmitl && o.stav !== 'ceka') return;
+    if (odmitl || VE_FRONTE(c.status) || pocet === 0) zrusObjednavkuWebu(o, false);
+    else Object.assign(o, { pocet, zdroj: pocet === 4 ? 'hvezda' : 'znamka_a' });
+    return;
+  }
+  if (c.status !== 'zajem' || pocet === 0 || prekazkaWebu(c)) return;
+  objednavkyWebu.push({ kontakt_id: c.id, pocet, stav: 'ceka', zdroj: pocet === 4 ? 'hvezda' : 'znamka_a', typy: [], pokynem: false,
+                        objednano_at: now(), start_url: null });
+  // objednávka klienta sama označí Web na míru (bez našeho náhledu) jménem toho, kdo mu volal; e-maily klienta A a s hvězdou
+  // schvaluje Mikuláš (migrace 118)
+  superKlienti.set(c.id, { chce_nahled: false, faze: 'ceka_na_zadani', oznacil: users.find((u) => u.active && u.display_name === c.last_caller)?.display_name ?? 'Albert',
+                           oznaceno_at: now(), zadani_shrnuti: null, zadani_at: null, web_url: null });
+  if (!kontrolaZapnuta.has(c.id)) kontrolaZapnuta.set(c.id, { zapnul_id: 4, zapnul_jmeno: 'Mikuláš', zapnuto_at: now(), duvod: 'objednané weby na míru' });
+}
+/** navrhy_na_miru_ceka_na: proč objednávku teď stavba nedostane */
+function webyCekajiNa(o: MockObjednavkaWebu, c: Kontakt): string | null {
+  if (o.stav !== 'ceka' && o.stav !== 'vraceno') return null;
+  if (c.status === 'eskalace') return 'klient je v eskalaci, rozhoduje člověk';
+  if (c.status === 'pozdeji') return 'klient chce web později';
+  return oriznoutMezery(c.email ?? '') === '' ? 'klient nemá zapsaný e-mail' : null;
+}
+/** Zapne nebo vypne přepínač v DEMO; `ukazka` přidá Honzovy ukázkové klienty (A s čekající objednávkou, hvězda, starší klient A). */
+export function nastavWebyNaMiruDemo(zapnuto: boolean, ukazka = false): void {
+  webyNaMiruOd = zapnuto ? now() : null;
+  if (!zapnuto || !ukazka || kontakty.some((c) => c.id === 121)) return;
+  const spolecne = { last_caller: 'Honza', obor: 'chata', ma_web: 'nemá web' };
+  kontakty.push(
+    k({ ...spolecne, id: 121, name: 'Chalupa U Javoru', phone: '+420 606 100 121', email: 'javor@example.cz', status: 'zajem', rating: 'A',
+        status_changed_at: daysAgo(1), updated_at: daysAgo(1) }),
+    k({ ...spolecne, id: 122, name: 'Roubenka Pod Kopcem', phone: '+420 606 100 122', email: 'kopec@example.cz', status: 'zajem', rating: 'B',
+        hvezda_at: daysAgo(6), hvezda_kdo: 'Honza', status_changed_at: daysAgo(6), updated_at: daysAgo(6) }),
+    k({ ...spolecne, id: 123, name: 'Chata Na Stráni', phone: '+420 606 100 123', email: 'stran@example.cz', status: 'upravy_ve_vyrobe', rating: 'A',
+        live_url: 'https://chata-na-strani.example.app', first_proposal_at: daysAgo(12), last_our_reply_at: daysAgo(12),
+        last_client_reply_at: daysAgo(1), status_changed_at: daysAgo(1), updated_at: daysAgo(1) }),
+  );
+  for (const [kontakt_id, dni, rating] of [[121, 1, 'A'], [122, 6, 'B'], [123, 13, 'A']] as const) {
+    callLog.push({ id: nextCallLogId++, kontakt_id, user_id: 3, outcome: 'zajem', created_at: daysAgo(dni), rating });
+    kontrolaZapnuta.set(kontakt_id, { zapnul_id: 4, zapnul_jmeno: 'Mikuláš', zapnuto_at: daysAgo(dni), duvod: 'klient A nebo s hvězdou' });
+  }
+  const start = `${UKAZKA_WEBU}/`;
+  objednavkyWebu.push(
+    { kontakt_id: 121, pocet: 2, stav: 'ceka', zdroj: 'znamka_a', typy: [2, 4], pokynem: false, objednano_at: daysAgo(1), start_url: null },
+    { kontakt_id: 122, pocet: 4, stav: 'schvaleno', zdroj: 'hvezda', typy: [], pokynem: false, objednano_at: daysAgo(6), start_url: start },
+  );
+  const oznaceni = { chce_nahled: false, oznacil: 'Honza', zadani_shrnuti: null, zadani_at: null };
+  superKlienti.set(121, { ...oznaceni, faze: 'ceka_na_zadani', oznaceno_at: daysAgo(1), web_url: null });
+  superKlienti.set(122, { ...oznaceni, faze: 'prvni_verze', oznaceno_at: daysAgo(6), web_url: start });
+  ulozDemoNavrh(122, 'Návrhy webu pro Roubenku Pod Kopcem', `Dobrý den,\n\npřipravili jsme vám čtyři návrhy webu. Všechny najdete tady: ${start}`
+    + '\n\nNapište nám, který se vám líbí nejvíc.\n\nS pozdravem\nAlbert Brunda', 'web_na_miru');
+  ulozDemoNavrh(123, 'Re: Návrh webu', 'Dobrý den,\n\nděkuji za odpověď, úpravy ceníku připravím a ozvu se.\n\nS pozdravem\nAlbert Brunda');
+}
+/** localStorage `volacka_demo_weby_na_miru` = zapnuto (jen DEMO): přepínač webů na míru zapnutý i s ukázkovými klienty. */
+function demoWebyZUloziste(): void {
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('volacka_demo_weby_na_miru') === 'zapnuto') nastavWebyNaMiruDemo(true, true);
+  } catch {
+    // úložiště není k dispozici: přepínač zůstane vypnutý
+  }
+}
+
 /**
  * app_kontakt_klice_cizi (migrace 045, Albert 20. 10. 2026: Volající vidí stav jen u svých klientů): klíče, které
  * Volající dostane u kontaktu, kterému nevolal (identifikace a kontakt pro hovor). Stejný seznam jako na serveru;
@@ -3339,6 +3464,7 @@ function zapisHvezdu(c: Kontakt, kdo: MockUser, hvezda: boolean, duvod: string |
     hvezdyVzate.set(c.id, [...(hvezdyVzate.get(c.id) ?? []), { kdo: kdo.display_name, at: now() }]);
   }
   c.updated_at = now();
+  srovnejWebyNaMiru(c);   // migrace 119
   return true;
 }
 
@@ -8023,6 +8149,7 @@ const mockApiZaklad: Api = {
       kontakt.note = kontakt.note ? `${kontakt.note}\n${stamp}` : stamp;
     }
     kontakt.updated_at = now();
+    srovnejWebyNaMiru(kontakt);   // migrace 119: klientovi A nebo s hvězdou se objednají weby na míru
     // Migrace 050: kalendář hovorů. Přeplánováno = vlastní čekající hovor kontaktu se přesune, nebo vznikne (cizí
     // čekající hovor téhož kontaktu se zruší: hovor teď převzal on). Každý jiný výsledek vlastní čekající hovor uzavře
     // (hotovo) a cizí zruší, jen když kontakt frontu opustil.
@@ -8474,6 +8601,7 @@ const mockApiZaklad: Api = {
     }
     // migrace 050: trigger trg_kontakty_prodano (kdy se kontakt prodal, pro výdělek „tento týden“)
     if ('status' in patch) zapisProdej(kontakt, stavPred);
+    srovnejWebyNaMiru(kontakt);   // migrace 119
     // migrace 060: ruční odmítnutí (na serveru událost stav_rucne) = klient odmítl, jeho nabídku z kampaně tick neoznačí
     if (kontakt.status === 'odmitnuto' && stavPred !== 'odmitnuto') rucniOdmitnuti.add(kontakt.id);
     // migrace 062 (D19): změna stavu na nekontaktovat, nerelevantni nebo odmitnuto zruší čekající naplánovaný hovor kontaktu
@@ -8857,6 +8985,7 @@ const mockApiZaklad: Api = {
       dovolaniUspesna.set(c.id, [...(dovolaniUspesna.get(c.id) ?? []), now()]);
     }
     const zmenaHvezdy = typeof hvezda === 'boolean' ? zapisHvezdu(c, me, hvezda, hvezda ? 'Velký zájem při dovolání' : null) : null;
+    srovnejWebyNaMiru(c);   // migrace 119: i když se změnil jen stav
     // událost dovolani (server: každý výsledek, výsledek je první slovo detailu); od migrace 096 z ní Přehled bere kanály po návrhu
     dovolaniVysledky.push({ kontakt_id: c.id, vysledek, at: now() });
     // dovolání není nový hovor (Albert 1. 11. 2026): call_log, statistiky, Rozvrh, výdělek ani fronta se nemění
@@ -8925,6 +9054,67 @@ const mockApiZaklad: Api = {
     await delay();
     authAdmin(token);
     return [...JEDNODUCHA_SEGMENTY];
+  },
+
+  /* ---- weby na míru pro klienty A a s hvězdou (migrace 119): pořadí kontrol a odpovědi jako na serveru ---- */
+  async webyNaMiruTypy(token: string): Promise<WebyNaMiruNabidka> {
+    await delay();
+    authAdmin(token);
+    if (!webyNaMiruOd) return { zapnuto: false, typy: [] };
+    const veta = (n: number) => `Klient dostane ${n} návrhy webu na míru, obvykle do týdne. Neslibuj mu je na zítra.`;
+    return { zapnuto: true, typy_max: 2, veta_a: veta(2), veta_hvezda: veta(4), typy: TYPY_WEBU.map((t) => ({ ...t })) };
+  },
+
+  async nastavTypyWebu(token: string, kontaktId: number, typy: number[]): Promise<TypyWebuVysledek> {
+    await delay();
+    const me = authAdmin(token);
+    if (!webyNaMiruOd) return { zapnuto: false, ulozeno: false };
+    // Volající napřed: podle hlášky nepozná, jestli cizí kontakt existuje
+    if (me.role !== 'super_admin' && !myKontaktIds(me).has(kontaktId)) fail(NENI_VAS_TYP_WEBU);
+    const c = kontakty.find((x) => x.id === kontaktId);
+    if (!c) fail(`Kontakt id=${kontaktId} neexistuje.`);
+    if (!canEdit(me, c.id)) fail(NENI_VAS_TYP_WEBU);
+    const o = otevrenaObjednavka(c.id);
+    if (!o) return { zapnuto: true, kontakt_id: c.id, ulozeno: false, proc: 'Klient nemá objednané weby na míru.' };
+    const ven = { zapnuto: true, kontakt_id: c.id, pocet: o.pocet, stav: o.stav };
+    const vybrane = [...new Set(typy)].sort((a, b) => a - b);
+    const overTypy = () => {
+      const spatny = vybrane.find((t) => !TYPY_WEBU.some((x) => x.cislo === t));
+      if (spatny !== undefined) fail(`Typ webu ${spatny} neexistuje (1 až 4).`);
+    };
+    if (o.pocet === 4) {
+      overTypy();
+      return { ...ven, ulozeno: false, typy: [1, 2, 3, 4], proc: 'Klient dostane všechny čtyři typy.' };
+    }
+    if (o.stav !== 'ceka') {
+      return { ...ven, ulozeno: false, typy: [...o.typy], proc: 'Weby už se staví, typ teď změnit nejde. Co má být jinak, napiš do vlákna klienta.' };
+    }
+    overTypy();
+    if (vybrane.length > 2) fail('Vyber nejvýš dva typy webu.');
+    o.typy = vybrane;
+    return { ...ven, ulozeno: true, typy: [...vybrane] };
+  },
+
+  async webyNaMiruStav(token: string, kontaktId: number): Promise<WebyNaMiruStav> {
+    await delay();
+    const me = authAdmin(token);
+    if (!webyNaMiruOd) return { zapnuto: false };
+    const zaklad = { zapnuto: true, kontakt_id: kontaktId };
+    const sup = me.role === 'super_admin';
+    if (!sup && !canEdit(me, kontaktId)) return { ...zaklad, viditelne: false };
+    const c = kontakty.find((x) => x.id === kontaktId);
+    const o = otevrenaObjednavka(kontaktId) ?? objednavkyWebu.filter((x) => x.kontakt_id === kontaktId && x.stav !== 'zruseno').pop();
+    if (!c || !o || o.stav === 'zruseno') return { ...zaklad, viditelne: true, objednavka: null };
+    return {
+      ...zaklad, viditelne: true,
+      objednavka: {
+        stav: o.stav, stav_text: STAV_WEBU_TEXT[o.stav], pocet: o.pocet, zdroj: o.zdroj,
+        typy: o.pocet === 4 ? [1, 2, 3, 4] : [...o.typy], typy_max: 2,
+        typy_smi_zmenit: o.stav === 'ceka' && o.pocet === 2 && canEdit(me, kontaktId),
+        objednano_at: o.objednano_at, nejdrive: null, ceka_na: webyCekajiNa(o, c),
+        start_url: sup || o.stav === 'schvaleno' ? o.start_url : null,
+      },
+    };
   },
 
   async kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled> {
@@ -9468,6 +9658,15 @@ const mockApiZaklad: Api = {
     if (!superSmiOznacit(user, kontaktId)) fail('Web na míru u tohoto klienta smí označit jen jeho Volající (i během hovoru) nebo super admin.');
     let prevzeti: SuperKlientDetail['prevzeti'] = 'beze_zmeny';
     let zruseno = 0;
+    // migrace 119: dokud objednávka webů na míru jen čeká, vyhrává člověk (označení = web staví Albert, zrušení ji zruší); potom ne
+    const obj = otevrenaObjednavka(kontaktId);
+    if (obj && obj.stav !== 'ceka') {
+      const stav = STAV_WEBU_TEXT[obj.stav];
+      if (!zapnout) fail(`Klient má objednané weby na míru (${stav}), označení Web na míru teď zrušit nejde. Když je nechce, napiš to do jeho vlákna.`);
+      if (chceNahled && !superKlienti.get(kontaktId)?.chce_nahled) {
+        fail(`Klient má objednané weby na míru (${stav}), web ze šablony se vedle nich nestaví. Když má dostat šablonu, napiš to do jeho vlákna.`);
+      }
+    } else if (obj) zrusObjednavkuWebu(obj, !zapnout);
     if (!zapnout) {
       superKlienti.delete(kontaktId);   // kontrola odpovědí zůstává zapnutá
       return { ...superDetailMock(user, kontaktId), prevzeti, zruseno_navrhu: 0 };
@@ -10403,6 +10602,10 @@ interface DemoTestHacek {
    * s ním jako schvalovatelem) a uloží mu návrh ke schválení; vrátí id návrhu, null = kontakt nebo člověk není
    */
   superOznacZa?: (kid: number, userId: number, predmet: string) => number | null;
+  /** migrace 119: přepínač webů na míru, jako by ho zapnula nebo vypnula živá session; `ukazka` přidá i ukázkové klienty (e2e blok WM) */
+  webyNaMiru?: (zapnuto: boolean, ukazka?: boolean) => void;
+  /** migrace 119: posune otevřenou objednávku klienta (stavba ji vzala, návrhy jsou hotové); false = klient objednávku nemá */
+  objednavkaWebu?: (kid: number, stav: StavWebuNaMiru, startUrl?: string | null) => boolean;
   /**
    * Migrace 104 (schvalování týmu): super adminovi `userId` zapne nebo vypne přepínač jako kontrola_tym_zapni/vypni živé session
    * (DEMO: jen klíč schvaluje_tym pro appku); false = člověk není super admin
@@ -10472,6 +10675,12 @@ function sDemoTestem(api: Api): Api {
     return u ? (kontakty.find((c) => c.id !== 95 && !canEdit(u, c.id) && c.lock_by !== u.id)?.id ?? null) : null;
   };
   hacek.pripominkaOdeslana = pripominkaOznaceniOdeslana;
+  hacek.webyNaMiru = nastavWebyNaMiruDemo;
+  hacek.objednavkaWebu = (kid: number, stav: StavWebuNaMiru, startUrl: string | null = null) => {
+    const o = otevrenaObjednavka(kid);
+    if (o) Object.assign(o, { stav, start_url: startUrl });
+    return !!o;
+  };
   hacek.schvalujeTym = (userId: number, zapnuto: boolean) => {
     const u = users.find((x) => x.id === userId);
     if (!u || u.role !== 'super_admin') return false;
@@ -10627,6 +10836,9 @@ function sDemoTestem(api: Api): Api {
     })),
     // migrace 112: kontakty se zaškrtnutou jednoduchou šablonou (e2e blok J112)
     jednoducha: [...jednoduchaSablona].sort((a, b) => a - b),
+    // migrace 119: objednávky webů na míru a kdo je označený Web na míru (e2e blok WM)
+    objednavkyWebu: objednavkyWebu.map((o) => ({ ...o, typy: [...o.typy] })),
+    webNaMiru: [...superKlienti.keys()].sort((a, b) => a - b),
   });
   return new Proxy(api, {
     get(target, prop, receiver) {
@@ -10664,11 +10876,13 @@ function sDemoTestem(api: Api): Api {
 }
 
 demoOboryZUloziste();
+demoWebyZUloziste();
 
 // Give the review account a representative personal list by adding fictional
 // past calls. Normal demo fixtures and the server-backed build are unchanged.
 declare const __SHOWCASE__: boolean;
 if (typeof __SHOWCASE__ !== 'undefined' && __SHOWCASE__) {
+  nastavWebyNaMiruDemo(true, true);
   // Show every current reason in the review, including overlapping reasons.
   const examples: [number, FlagKind, string][] = [
     [93, 'jine', 'Ověřit, kdo bude spravovat kalendář obsazenosti.'],

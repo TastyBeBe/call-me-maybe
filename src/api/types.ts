@@ -890,6 +890,64 @@ export interface JednoduchaSablonaVysledek {
   zmena: boolean;
 }
 
+/* ---- weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. 12. 2026) ---- */
+/** Jeden ze čtyř typů webu na míru (navrhy_na_miru_typy): název, jedna věta pro volajícího a odkaz na ukázku. */
+export interface TypWebuNaMiru {
+  cislo: number;
+  nazev: string;
+  veta: string;
+  ukazka_url: string | null;
+}
+/**
+ * Nabídka u známky A a u hvězdy (weby_na_miru_typy). `zapnuto` false = přepínač na serveru je vypnutý, nebo server migraci 119
+ * nemá: appka pak neukáže z webů na míru nic. Věty pro volajícího posílá server, takže jejich změna nepotřebuje novou appku.
+ */
+export interface WebyNaMiruNabidka {
+  zapnuto: boolean;
+  typy: TypWebuNaMiru[];
+  /** kolik typů smí volající u známky A vybrat (server posílá 2) */
+  typy_max?: number;
+  veta_a?: string;
+  veta_hvezda?: string;
+}
+export type StavWebuNaMiru = 'ceka' | 'stavi_se' | 'ke_schvaleni' | 'vraceno' | 'schvaleno';
+/**
+ * Odpověď nastav_typy_webu. Co je běžný stav (klient objednávku nemá, weby se už staví, u hvězdy platí všechny čtyři), vrací server
+ * jako `ulozeno` false s větou `proc`, ne chybou.
+ */
+export interface TypyWebuVysledek {
+  zapnuto: boolean;
+  ulozeno: boolean;
+  kontakt_id?: number;
+  pocet?: number;
+  stav?: StavWebuNaMiru;
+  typy?: number[];
+  proc?: string;
+}
+/** Objednávka webů na míru v detailu klienta (weby_na_miru_stav). `start_url` pošle server super adminovi, Volajícímu až po schválení. */
+export interface ObjednavkaWebu {
+  stav: StavWebuNaMiru;
+  stav_text: string;
+  pocet: number;
+  zdroj: 'znamka_a' | 'hvezda' | 'pokyn';
+  /** vybrané typy; prázdné = „Vyberte za mě“, u čtyř návrhů všechny */
+  typy: number[];
+  typy_max?: number;
+  typy_smi_zmenit: boolean;
+  objednano_at: string | null;
+  nejdrive: string | null;
+  /** proč objednávku teď stavba nedostane (třeba „klient nemá zapsaný e-mail“); null = nic nebrání */
+  ceka_na: string | null;
+  start_url: string | null;
+}
+/** `viditelne` false = cizí klient Volajícího; `objednavka` null = klient weby na míru objednané nemá. */
+export interface WebyNaMiruStav {
+  zapnuto: boolean;
+  kontakt_id?: number;
+  viditelne?: boolean;
+  objednavka?: ObjednavkaWebu | null;
+}
+
 /** Položka „Co klient chce / napsal“ přehledu (automatizace, migrace 060); zdroj e-mail, hovor nebo zpráva v appce. */
 export interface PrehledKlientChce {
   datum: string;
@@ -2408,6 +2466,13 @@ export interface Api {
    * neukáže); zaškrtnutí jiného segmentu server odmítne.
    */
   jednoduchaSegmenty(token: string): Promise<string[]>;
+  /* ---- weby na míru pro klienty A a s hvězdou (migrace 119, Albert 24. 12. 2026; co kdo smí, hlídá server) ---- */
+  /** Čtyři typy webu na míru a věty pro volajícího. Vypnutý přepínač i server bez 119 = { zapnuto: false, typy: [] }. */
+  webyNaMiruTypy(token: string): Promise<WebyNaMiruNabidka>;
+  /** Uloží typy objednaných webů (nejvýš dva, prázdné = „Vyberte za mě“); jde to, dokud stavba nezačala. Server bez 119 = BEZ_119_WEBY. */
+  nastavTypyWebu(token: string, kontaktId: number, typy: number[]): Promise<TypyWebuVysledek>;
+  /** Stav objednávky webů na míru do detailu klienta. Server bez 119 = { zapnuto: false }. */
+  webyNaMiruStav(token: string, kontaktId: number): Promise<WebyNaMiruStav>;
   /** Přehled klienta: fakta z dat a text automatizace (když už je). Jen vlastní klient, super admin, Albert. */
   kontaktPrehled(token: string, kontaktId: number): Promise<KontaktPrehled>;
   createUser(
